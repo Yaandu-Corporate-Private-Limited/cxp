@@ -37,3 +37,7 @@ Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The casewor
 ## Sprint 8 customer portal
 
 Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The synthetic customer opened the case with an anonymous receipt, read the released response, replied and requested reopening. Staff then read the reply and reason. The three portal captures in `test-results/sprint-08` were visually reviewed for wrapping and readable actions.
+
+## Sprint 9 reports and actions
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The browser workflow covered a branch filter, response coverage with no satisfaction rating, keyboard focus on the drill-down heading, CSV download and navigation to the underlying case. Visual review covered desktop summary cards and tablet and mobile detail layouts. Captures are under `test-results/sprint-09-verified`.

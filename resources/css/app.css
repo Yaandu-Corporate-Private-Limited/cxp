@@ -92,3 +92,17 @@ button[aria-pressed="true"].secondary { border-color: #09665f; background: #e6f3
 .case-activity time { font-size: .875rem; }
 @media (max-width: 1100px) { .casework-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .casework-board { grid-template-columns: minmax(0, 1fr); } }
+
+.reports-page { display: grid; gap: 1rem; max-width: 66rem; }
+.reports-page .panel { max-width: none; }
+.reports-page h1, .reports-page h2 { margin: 0; }
+.report-filters, .report-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.report-filters { align-items: end; }
+.report-filters > button { justify-self: start; }
+.report-filters select { min-width: 0; }
+.report-value { font-size: 2rem; font-weight: 750; margin: .5rem 0; }
+.reports-metrics li { flex-wrap: nowrap; }
+.reports-metrics button { text-align: start; }
+.report-records li { overflow-wrap: anywhere; }
+.report-records p { margin-bottom: 0; }
+.report-records time { display: block; font-size: .875rem; }

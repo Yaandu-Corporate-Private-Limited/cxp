@@ -51,3 +51,9 @@ After approval, **Release response** adds a private message to the customer prev
 Link first-party feedback when creating a case to make it available through **Track feedback**. In the case, **Customer replies and validation** shows customer messages, survey ratings and reopening reasons. A reopening may require selecting a replacement owner when nobody else is currently eligible.
 
 Set `CUSTOMER_OTP_ENABLED=true` when the installation has an approved mail transport. Local Compose uses Mailpit. The scheduler command `customer:follow-up` records portal follow-ups and unverified administrative closure. The default cadence and survey version are configured in `config/customer.php` and copied when a validation begins.
+
+## Sprint 9 reports and actions
+
+Open **Reports and actions** and apply a date range, branch or department. Select a metric or a quick action to see the records it counts. A record reference opens its case, ticket or feedback detail when you have the corresponding staff permission.
+
+**Response coverage** compares customer decisions with cases offered validation. **Customer satisfaction** averages explicit survey scores. Closed cases with no customer confirmation contribute to eligible cases and have no satisfaction score. Use **Export CSV** to download authorised rows from the selected metric. Database updates between report requests can change live counts.

@@ -196,7 +196,7 @@ class CaseController
         return response()->json(['message' => 'Case updated.']);
     }
 
-    private function scope(Request $request): Builder
+    public function scope(Request $request): Builder
     {
         return $this->access->scope($request->user(), DB::table('cases'), 'cases.branch_id', permission: 'case.view');
     }

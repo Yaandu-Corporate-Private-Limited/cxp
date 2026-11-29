@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 
 type Branch = { id: number; name: string; active: boolean }
@@ -15,6 +16,7 @@ type Detail = Feedback & {
   duplicates: { reference: string; status: string }[]
   events: { action: string; occurred_at: string; note: string | null }[]
 }
+const route = useRoute()
 const statuses = ['new', 'reviewed', 'dismissed']
 const sentiments = ['unclassified', 'positive', 'neutral', 'negative', 'mixed']
 const priorities = ['low', 'normal', 'high', 'urgent']
@@ -84,6 +86,7 @@ onMounted(async () => {
   try {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
     await load()
+    if (typeof route.query.record === 'string' && /^[0-9A-Z]{26}$/.test(route.query.record)) await open(route.query.record)
   } catch (failure) {
     error.value = errorMessage(failure, 'The organisation directory could not be loaded.')
     loading.value = false

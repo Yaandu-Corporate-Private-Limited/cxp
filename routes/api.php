@@ -14,6 +14,8 @@ use App\Modules\Feedback\IntakeController;
 use App\Modules\Intelligence\ReviewController;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
+use App\Modules\Reports\ReportController;
+use App\Modules\Reports\ReportQueries;
 use App\Modules\Resolution\CaseResponseController;
 use App\Modules\Workflow\NoticeController;
 use App\Modules\Workflow\TicketSlaController;
@@ -55,6 +57,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
             'name' => $user->name, 'email' => $user->email,
             'administrator' => (bool) $user->is_administrator,
             'branding' => $branding,
+            'canViewReports' => app(ReportQueries::class)->allowed($request),
             'verified' => app(StaffAccess::class)->verified($user),
             'preferred_locale' => $user->preferred_locale,
             'email_notifications' => $user->email_notifications,
@@ -81,6 +84,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
     Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
 
+    Route::get('/reports', [ReportController::class, 'index'])->middleware('throttle:60,1');
+    Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');
+    Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');
     Route::get('/workflow-policies', [WorkflowPolicyController::class, 'index'])->can('manage-organisation');
     Route::post('/workflow-policies', [WorkflowPolicyController::class, 'publish'])->can('manage-organisation');
     Route::get('/tickets/{reference}/sla', [TicketSlaController::class, 'show'])->where('reference', '[0-9A-Z]{26}');

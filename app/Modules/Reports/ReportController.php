@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Modules\Reports;
+
+use App\Modules\Access\StaffAccess;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class ReportController
+{
+    public function __construct(private ReportQueries $reports, private StaffAccess $access) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $filters = $this->filters($request);
+        $metrics = [];
+        foreach (config('reporting.metrics') as $key => [$label, $kind, $definition]) {
+            $metrics[$key] = [
+                'key' => $key, 'label' => $label, 'kind' => $kind, 'definition' => $definition,
+                'count' => $this->reports->rows($request, $filters, $key)->count(),
+            ];
+        }
+        $eligible = $metrics['validation_eligible']['count'];
+        $decided = $metrics['validation_decided']['count'];
+        $rated = $metrics['validation_rated']['count'];
+        $average = $rated === 0 ? null : round((float) $this->reports->rows($request, $filters, 'validation_rated')->avg('validation.rating'), 2);
+        $user = $request->user();
+
+        return $this->json([
+            'filters' => $filters, 'metrics' => array_values($metrics), 'actions' => config('reporting.actions'),
+            'response_coverage' => ['decided' => $decided, 'eligible' => $eligible, 'percentage' => $eligible === 0 ? null : round(100 * $decided / $eligible, 1)],
+            'satisfaction' => ['rated' => $rated, 'average' => $average, 'scale' => 5],
+            'can_export' => $this->reports->allowed($request, 'report.export'),
+            'branches' => $this->access->scope($user, DB::table('branches'), 'id', permission: 'report.view')->orderBy('name')->get(['id', 'name']),
+            'departments' => $this->access->scope($user, DB::table('departments'), 'branch_id', 'id', 'report.view')->orderBy('name')->get(['id', 'name', 'branch_id']),
+        ]);
+    }
+
+    public function detail(Request $request, string $metric): JsonResponse
+    {
+        $filters = $this->filters($request);
+        $page = $this->reports->rows($request, $filters, $metric)->orderByDesc('event_time')->orderByDesc('record_id')->paginate(25);
+        [, $kind] = config('reporting.metrics')[$metric];
+        [$allowed, $path, $parameter] = $this->reports->destinations($request, $kind, collect($page->items())->pluck('record_id')->all());
+        $rows = collect($page->items())->map(function (object $row) use ($allowed, $path, $parameter): array {
+            $destination = isset($allowed[$row->record_id]) ? ['path' => $path, 'query' => [$parameter => $row->reference]] : null;
+
+            return [...$this->projection($row), 'destination' => $destination];
+        });
+
+        $exportable = $this->reports->allowed($request, 'report.export')
+            ? $this->reports->rows($request, $filters, $metric, export: true)->count() : 0;
+
+        return $this->json([
+            'data' => $rows, 'total' => $page->total(), 'page' => $page->currentPage(),
+            'has_more' => $page->hasMorePages(), 'exportable_count' => $exportable,
+        ]);
+    }
+
+    public function export(Request $request, string $metric): StreamedResponse
+    {
+        $filters = $this->filters($request);
+        abort_unless($this->reports->allowed($request, 'report.export'), 403);
+        if (isset($filters['branch_id']) || isset($filters['department_id'])) {
+            $scope = $this->access->scope($request->user(), DB::table('branches'), 'branches.id', permission: 'report.export');
+            if (isset($filters['branch_id'])) {
+                $scope->where('branches.id', $filters['branch_id']);
+            }
+            if (isset($filters['department_id'])) {
+                $scope->join('departments', 'departments.branch_id', '=', 'branches.id')->where('departments.id', $filters['department_id']);
+            }
+            abort_unless($scope->exists(), 403);
+        }
+        $query = $this->reports->rows($request, $filters, $metric, export: true)->orderByDesc('event_time')->orderByDesc('record_id');
+        $limit = config('reporting.export_limit');
+        abort_if((clone $query)->count() > $limit, 422, 'Narrow the report period or scope before exporting.');
+        DB::table('audit_events')->insert([
+            'actor_id' => $request->user()->id, 'action' => 'report.exported', 'resource_id' => $metric,
+            'changed_fields' => json_encode($filters, JSON_THROW_ON_ERROR), 'occurred_at' => now(),
+        ]);
+
+        return response()->streamDownload(function () use ($query, $limit): void {
+            $stream = fopen('php://output', 'wb');
+            fputcsv($stream, ['Reference', 'Branch', 'Department', 'Status', 'Cohort date (UTC)', 'Rating'], escape: '');
+            foreach ($query->limit($limit)->cursor() as $row) {
+                $safe = array_map(function ($value) {
+                    return is_string($value) && preg_match('/^(?:[\pZ\x00-\x20]*[=+\-@]|[\t\r\n])/u', $value) ? "'".$value : $value;
+                }, $this->projection($row));
+                fputcsv($stream, $safe, escape: '');
+            }
+            fclose($stream);
+        }, 'yaandu-'.$metric.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store']);
+    }
+
+    private function projection(object $row): array
+    {
+        return [
+            'reference' => $row->reference, 'branch' => $row->branch, 'department' => $row->department,
+            'status' => $row->status, 'event_time' => Carbon::parse($row->event_time, 'UTC')->toISOString(), 'rating' => $row->rating,
+        ];
+    }
+
+    private function filters(Request $request): array
+    {
+        abort_unless($this->reports->allowed($request), 403);
+        $filters = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'branch_id' => ['nullable', 'integer', 'min:1'],
+            'department_id' => ['nullable', 'integer', 'min:1'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
+        ]);
+        unset($filters['page']);
+        $to = Carbon::parse($filters['to'] ?? now('UTC')->toDateString(), 'UTC');
+        $from = Carbon::parse($filters['from'] ?? $to->copy()->subDays(29)->toDateString(), 'UTC');
+        abort_if($from->gt($to) || $from->diffInDays($to) > 365, 422, 'Choose a report period of up to 366 days.');
+        $filters['from'] = $from->toDateString();
+        $filters['to'] = $to->toDateString();
+
+        return $filters;
+    }
+
+    private function json(array $payload): JsonResponse
+    {
+        return response()->json($payload)->header('Cache-Control', 'no-store');
+    }
+}

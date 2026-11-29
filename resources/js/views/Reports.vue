@@ -1,0 +1,188 @@
+<script setup lang="ts">
+import axios from 'axios'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { api } from '../session'
+import { caseError, label } from '../casework/types'
+
+type Filters = { from: string; to: string; branch_id?: number; department_id?: number }
+type Metric = { key: string; label: string; definition: string; count: number; kind: string }
+type Summary = {
+  filters: Filters; metrics: Metric[]; actions: string[]; can_export: boolean
+  response_coverage: { decided: number; eligible: number; percentage: number | null }
+  satisfaction: { rated: number; average: number | null; scale: number }
+  branches: { id: number; name: string }[]
+  departments: { id: number; name: string; branch_id: number }[]
+}
+type Row = {
+  reference: string; branch: string; department: string | null; status: string; event_time: string; rating: number | null
+  destination: { path: string; query: Record<string, string> } | null
+}
+type Detail = { data: Row[]; total: number; page: number; has_more: boolean; exportable_count: number }
+const filters = ref<Filters>({ from: '', to: '' })
+const summary = ref<Summary>()
+const active = ref<Metric>()
+const details = ref<Detail>()
+const detailHeading = ref<HTMLElement>()
+const loading = ref(false)
+const loadingRows = ref(false)
+const exporting = ref(false)
+const error = ref('')
+const departments = computed(() => summary.value?.departments.filter(item => !filters.value.branch_id || item.branch_id === filters.value.branch_id) ?? [])
+const actions = computed(() => summary.value?.actions.map(key => summary.value?.metrics.find(metric => metric.key === key)).filter((metric): metric is Metric => Boolean(metric)) ?? [])
+const metrics = computed(() => summary.value?.metrics.filter(metric => !summary.value?.actions.includes(metric.key)) ?? [])
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+
+function params() {
+  return Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value))
+}
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const result = await api.get<Summary>('/api/v1/reports', { params: params() })
+    summary.value = result.data
+    filters.value = { ...result.data.filters }
+    active.value = undefined
+    details.value = undefined
+  } catch (failure) {
+    error.value = caseError(failure, 'Reports could not be loaded.')
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+async function drill(metric: Metric, page = 1, focus = true) {
+  if (!summary.value) return
+  loadingRows.value = true
+  active.value = metric
+  details.value = undefined
+  error.value = ''
+  try {
+    const { data } = await api.get<Detail>('/api/v1/reports/' + metric.key, { params: { ...summary.value.filters, page } })
+    details.value = data
+    if (focus) {
+      await nextTick()
+      detailHeading.value?.focus()
+    }
+  } catch (failure) {
+    error.value = caseError(failure, 'Matching records could not be loaded.')
+  } finally {
+    loadingRows.value = false
+  }
+}
+
+async function exportRows() {
+  if (!summary.value || !active.value) return
+  exporting.value = true
+  error.value = ''
+  try {
+    const { data } = await api.get<Blob>('/api/v1/reports/' + active.value.key + '/export', {
+      params: summary.value.filters, responseType: 'blob',
+    })
+    const url = URL.createObjectURL(data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'yaandu-' + active.value.key + '.csv'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (failure) {
+    if (axios.isAxiosError(failure) && failure.response?.status === 422) {
+      error.value = 'Narrow the report period or scope before exporting.'
+    } else {
+      error.value = caseError(failure, 'The CSV could not be exported.')
+    }
+  } finally {
+    exporting.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="reports-page" :aria-busy="loading">
+    <h1>Reports and actions</h1>
+    <form class="panel report-filters" aria-label="Report filters" @submit.prevent="load">
+      <label>From (UTC) <input v-model="filters.from" type="date" :max="filters.to || undefined"></label>
+      <label>To (UTC) <input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
+      <label>Branch
+        <select v-model="filters.branch_id" @change="filters.department_id = undefined">
+          <option :value="undefined">All permitted branches</option>
+          <option v-for="branch in summary?.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
+        </select>
+      </label>
+      <label>Department
+        <select v-model="filters.department_id">
+          <option :value="undefined">All permitted departments</option>
+          <option v-for="department in departments" :key="department.id" :value="department.id">
+            {{ filters.branch_id ? department.name : (summary?.branches.find(branch => branch.id === department.branch_id)?.name ?? 'Branch') + ' · ' + department.name }}
+          </option>
+        </select>
+      </label>
+      <button class="primary" :disabled="loading || loadingRows || exporting">Apply report filters</button>
+    </form>
+    <p v-if="loading" role="status">Loading reports…</p>
+    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <template v-if="summary">
+      <div class="report-cards">
+        <section class="panel">
+          <h2>Response coverage</h2>
+          <p class="report-value">{{ summary.response_coverage.percentage === null ? '—' : summary.response_coverage.percentage + '%' }}</p>
+          <p>{{ summary.response_coverage.decided }} of {{ summary.response_coverage.eligible }} eligible {{ summary.response_coverage.eligible === 1 ? 'case' : 'cases' }} responded</p>
+        </section>
+        <section class="panel">
+          <h2>Customer satisfaction</h2>
+          <p class="report-value">{{ summary.satisfaction.average === null ? '—' : summary.satisfaction.average + ' / ' + summary.satisfaction.scale }}</p>
+          <p>{{ summary.satisfaction.rated }} rated responses</p>
+        </section>
+      </div>
+      <section class="panel" aria-labelledby="quick-actions-heading">
+        <h2 id="quick-actions-heading">Quick actions</h2>
+        <ul class="record-list reports-metrics">
+          <li v-for="metric in actions" :key="metric.key">
+            <button class="text-button" :disabled="loading || loadingRows || exporting" @click="drill(metric)">{{ metric.label }}</button>
+            <strong>{{ metric.count }}</strong>
+          </li>
+        </ul>
+      </section>
+      <section class="panel" aria-labelledby="report-metrics-heading">
+        <h2 id="report-metrics-heading">Report metrics</h2>
+        <ul class="record-list reports-metrics">
+          <li v-for="metric in metrics" :key="metric.key">
+            <button class="text-button" :disabled="loading || loadingRows || exporting" @click="drill(metric)">{{ metric.label }}</button>
+            <strong>{{ metric.count }}</strong>
+          </li>
+        </ul>
+      </section>
+      <section v-if="active" class="panel" aria-labelledby="report-detail-heading">
+        <div class="section-heading">
+          <h2 id="report-detail-heading" ref="detailHeading" tabindex="-1">{{ active.label }}</h2>
+          <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
+        </div>
+        <p>{{ active.definition }}</p>
+        <p v-if="loadingRows" role="status">Loading matching records…</p>
+        <template v-if="details">
+          <p>{{ details.total }} matching {{ details.total === 1 ? 'record' : 'records' }}<template v-if="details.exportable_count > 0 && details.exportable_count < details.total"> · {{ details.exportable_count }} available to export</template></p>
+          <ul v-if="details.data.length" class="record-list report-records">
+            <li v-for="row in details.data" :key="row.reference">
+              <div>
+                <RouterLink v-if="row.destination" :to="row.destination">{{ row.reference }}</RouterLink>
+                <code v-else>{{ row.reference }}</code>
+                <p>{{ row.branch }}<template v-if="row.department"> · {{ row.department }}</template></p>
+              </div>
+              <div>
+                <span>{{ label(row.status) }}<template v-if="row.rating !== null"> · {{ row.rating }}/5</template></span>
+                <time :datetime="row.event_time">{{ date.format(new Date(row.event_time)) }} UTC</time>
+              </div>
+            </li>
+          </ul>
+          <nav v-if="details.page > 1 || details.has_more" class="button-row" aria-label="Report pages">
+            <button class="secondary" :disabled="details.page === 1 || exporting" @click="drill(active, details.page - 1)">Previous</button>
+            <span>Page {{ details.page }}</span>
+            <button class="secondary" :disabled="!details.has_more || exporting" @click="drill(active, details.page + 1)">Next</button>
+          </nav>
+        </template>
+      </section>
+    </template>
+  </div>
+</template>

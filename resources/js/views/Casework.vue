@@ -162,6 +162,8 @@ onMounted(async () => {
     if (typeof route.query.ticket === 'string' && /^[0-9A-Z]{26}$/.test(route.query.ticket)) {
       await setView('tickets')
       openTicket(route.query.ticket)
+    } else if (typeof route.query.case === 'string' && /^[0-9A-Z]{26}$/.test(route.query.case)) {
+      await openCase(route.query.case)
     } else if (typeof route.query.feedback === 'string' && createBranches.value.length) {
       await startCase()
       draft.value.feedback_reference = route.query.feedback

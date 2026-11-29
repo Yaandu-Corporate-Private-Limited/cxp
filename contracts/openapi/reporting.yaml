@@ -1,0 +1,64 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Reports and Actions
+  version: 0.9.0
+security: [{staffSession: []}]
+paths:
+  /api/v1/reports:
+    parameters:
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+    get:
+      summary: Read scoped counts, response coverage, satisfaction and action queues
+      responses:
+        '200': {description: Applied filters, metric counts and definitions, scope choices and aggregate measures}
+        '403': {description: Verified staff reporting permission required}
+        '422': {description: Invalid filters or a period longer than 366 days}
+  /api/v1/reports/{metric}:
+    parameters:
+      - $ref: '#/components/parameters/Metric'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+    get:
+      summary: Page through the records counted by one metric
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Matching records, total, page and number eligible for export. Links appear only for records the user can open.}
+        '403': {description: Verified staff reporting permission required}
+        '404': {description: Unknown metric}
+  /api/v1/reports/{metric}/export:
+    parameters:
+      - $ref: '#/components/parameters/Metric'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+    get:
+      summary: Export matching report metadata in the caller's authorised export scope
+      responses:
+        '200':
+          description: Audited CSV download. The response contains references, branch, department, status, date and rating.
+          content:
+            text/csv:
+              schema: {type: string}
+        '403': {description: Export permission required in the requested scope}
+        '422': {description: The selected scope or period exceeds the CSV row limit}
+components:
+  parameters:
+    From: {name: from, in: query, schema: {type: string, format: date}, description: Inclusive UTC cohort start}
+    To: {name: to, in: query, schema: {type: string, format: date}, description: Inclusive UTC cohort end}
+    Branch: {name: branch_id, in: query, schema: {type: integer, minimum: 1}}
+    Department: {name: department_id, in: query, schema: {type: integer, minimum: 1}}
+    Metric:
+      name: metric
+      in: path
+      required: true
+      schema:
+        enum: [feedback_received, feedback_new, cases_open, tickets_open, tickets_unassigned, tickets_verification, tickets_overdue, response_review, validation_eligible, validation_decided, validation_confirmed, validation_rejected, validation_unverified, validation_rated]
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: yaandu-cx-session}

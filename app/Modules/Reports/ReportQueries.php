@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Modules\Reports;
+
+use App\Modules\Access\StaffAccess;
+use App\Modules\Cases\CaseController;
+use App\Modules\Cases\TicketController;
+use App\Modules\Feedback\InboxController;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class ReportQueries
+{
+    public function __construct(private StaffAccess $access, private CaseController $cases, private TicketController $tickets, private InboxController $feedback) {}
+
+    public function allowed(Request $request, string $permission = 'report.view'): bool
+    {
+        return $this->access->allows($request->user(), $permission)
+            || $this->access->scope($request->user(), DB::table('branches'), 'id', permission: $permission)->exists();
+    }
+
+    public function rows(Request $request, array $filters, string $metric, bool $export = false): Builder
+    {
+        $definition = config('reporting.metrics')[$metric] ?? null;
+        abort_if($definition === null, 404);
+        [, $kind] = $definition;
+        $executive = $this->access->allows($request->user(), 'report.executive');
+        [$query, $table, $department, $cohort, $status, $rating] = match ($kind) {
+            'feedback' => [$executive ? DB::table('feedback')->where('feedback.expires_at', '>', now())->where('feedback.source', '<>', 'google_fixture') : $this->feedback->records($request),
+                'feedback', 'feedback.department_id', 'feedback.created_at', 'feedback.status', 'feedback.rating'],
+            'ticket' => [$executive ? DB::table('tickets as ticket') : $this->tickets->scope($request),
+                'ticket', 'ticket.department_id', 'ticket.created_at', 'ticket.status', null],
+            'case' => [$executive ? DB::table('cases') : $this->cases->scope($request),
+                'cases', null, 'cases.created_at', 'cases.status', null],
+            'validation' => [$this->validations($request, $executive), 'cases', null, 'response.published_at', 'validation.state', 'validation.rating'],
+        };
+
+        if ($metric === 'response_review') {
+            $query = $this->cases->scope($request);
+            $this->access->scope($request->user(), $query, 'cases.branch_id', permission: 'response.review');
+        }
+        if ($export) {
+            $this->access->scope($request->user(), $query, $table.'.branch_id', $department, 'report.export');
+        }
+        if (isset($filters['branch_id'])) {
+            $query->where($table.'.branch_id', $filters['branch_id']);
+        }
+        if (isset($filters['department_id'])) {
+            if ($department !== null) {
+                $query->where($department, $filters['department_id']);
+            } else {
+                $related = ($executive && $metric !== 'response_review') ? DB::table('tickets as ticket') : $this->tickets->scope($request);
+                $query->whereExists($related->selectRaw('1')->whereColumn('ticket.case_id', 'cases.id')
+                    ->where('ticket.department_id', $filters['department_id']));
+            }
+        }
+        $query->where($cohort, '>=', $filters['from'].' 00:00:00')
+            ->where($cohort, '<', Carbon::parse($filters['to'], 'UTC')->addDay());
+
+        match ($metric) {
+            'feedback_new' => $query->where('feedback.status', 'new'),
+            'cases_open' => $query->where('cases.status', 'open'),
+            'tickets_open' => $query->where('ticket.status', '<>', 'resolved'),
+            'tickets_unassigned' => $query->where('ticket.status', '<>', 'resolved')->whereNull('ticket.assignee_id'),
+            'tickets_verification' => $query->where('ticket.status', 'pending_verification'),
+            'tickets_overdue' => $query->where('ticket.status', '<>', 'resolved')
+                ->whereExists(fn (Builder $timer) => $timer->from('ticket_sla_timers as timer')->whereColumn('timer.ticket_id', 'ticket.id')
+                    ->where('timer.state', 'running')->where('timer.due_at', '<=', now())),
+            'response_review' => $query->whereExists(fn (Builder $response) => $response->from('case_responses as review')
+                ->whereColumn('review.case_id', 'cases.id')->where('review.state', 'in_review')->where('review.authored_by', '<>', $request->user()->id)),
+            'validation_decided' => $query->whereIn('validation.state', ['confirmed', 'rejected']),
+            'validation_confirmed' => $query->where('validation.state', 'confirmed'),
+            'validation_rejected' => $query->where('validation.state', 'rejected'),
+            'validation_unverified' => $query->where('validation.state', 'unverified_closed'),
+            'validation_rated' => $query->whereIn('validation.state', ['confirmed', 'rejected'])->whereNotNull('validation.rating'),
+            default => null,
+        };
+
+        $query->join('branches as report_branch', 'report_branch.id', '=', $table.'.branch_id');
+        if ($department !== null) {
+            $query->leftJoin('departments as report_department', 'report_department.id', '=', $department);
+        }
+
+        return $query->select([
+            $table.'.id as record_id', $table.'.reference', 'report_branch.name as branch', $cohort.' as event_time', $status.' as status',
+            $department === null ? DB::raw('NULL as department') : 'report_department.name as department',
+            $rating === null ? DB::raw('NULL as rating') : $rating.' as rating',
+        ]);
+    }
+
+    private function validations(Request $request, bool $executive): Builder
+    {
+        $query = $executive ? DB::table('cases') : $this->cases->scope($request);
+
+        return $query->join('customer_validations as validation', 'validation.case_id', '=', 'cases.id')
+            ->join('case_responses as response', 'response.id', '=', 'validation.case_response_id')
+            ->where('validation.id', fn (Builder $latest) => $latest->from('customer_validations as candidate')
+                ->whereColumn('candidate.case_id', 'cases.id')->selectRaw('max(candidate.id)'))
+            ->whereIn('validation.state', ['pending', 'confirmed', 'rejected', 'unverified_closed']);
+    }
+
+    public function destinations(Request $request, string $kind, array $ids): array
+    {
+        [$query, $column, $path, $parameter] = match ($kind) {
+            'feedback' => [$this->feedback->records($request), 'feedback.id', '/feedback-inbox', 'record'],
+            'ticket' => [$this->tickets->scope($request), 'ticket.id', '/casework', 'ticket'],
+            default => [$this->cases->scope($request), 'cases.id', '/casework', 'case'],
+        };
+
+        return [$query->whereIn($column, $ids)->pluck($column)->flip(), $path, $parameter];
+    }
+}

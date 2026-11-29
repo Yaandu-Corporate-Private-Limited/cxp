@@ -1,0 +1,126 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class ReportingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_dashboard_and_drill_down_reconcile_and_distinguish_ratings_from_coverage(): void
+    {
+        [$branch, $department, $case, $ticket] = $this->records('North');
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($admin);
+        $this->validation($case, 'unverified_closed', null, $admin->id, 1);
+        $this->validation($case, 'confirmed', 5, $admin->id, 2);
+        [, , $unverified] = $this->records('South');
+        $this->validation($unverified, 'unverified_closed', null, $admin->id, 1);
+        [, , $unrated] = $this->records('East');
+        $this->validation($unrated, 'rejected', null, $admin->id, 1);
+        foreach (['acknowledgement', 'first_response'] as $milestone) {
+            DB::table('ticket_sla_timers')->insert([
+                'ticket_id' => $ticket, 'cycle' => 1, 'milestone' => $milestone, 'state' => 'running', 'due_at' => now()->subMinute(),
+            ]);
+        }
+        $metrics = $this->getJson('/api/v1/reports')->assertOk()
+            ->assertJsonPath('response_coverage.decided', 2)->assertJsonPath('response_coverage.eligible', 3)
+            ->assertJsonPath('response_coverage.percentage', 66.7)
+            ->assertJsonPath('satisfaction.rated', 1)->assertJsonPath('satisfaction.average', 5)
+            ->json('metrics');
+        foreach ($metrics as $metric) {
+            $this->getJson('/api/v1/reports/'.$metric['key'])->assertOk()
+                ->assertJsonPath('total', $metric['count'])->assertJsonCount($metric['count'], 'data');
+        }
+        $this->getJson('/api/v1/reports/tickets_overdue?department_id='.$department)->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.destination.path', '/casework');
+        $this->getJson('/api/v1/reports/validation_eligible?branch_id='.$branch)->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/reports/tickets_open?from=2000-01-01&to=2000-01-02')->assertJsonPath('total', 0);
+        $this->getJson('/api/v1/reports?from=2000-01-01')->assertUnprocessable();
+    }
+
+    public function test_detail_destinations_and_export_follow_separate_live_grants(): void
+    {
+        [$north, $department, , $northTicket] = $this->records('=North');
+        [$south, $southDept, , $southTicket] = $this->records('South');
+        $worker = User::factory()->create();
+        $this->grant($worker->id, 'branch_manager', $north);
+        $this->grant($worker->id, 'department_executive', $south, $southDept);
+        DB::table('tickets')->where('id', $southTicket)->update(['assignee_id' => $worker->id]);
+        [, , , $hidden] = $this->records('West');
+
+        $this->signIn($worker);
+        $this->getJson('/api/v1/reports/tickets_open')->assertJsonPath('total', 2)->assertJsonPath('exportable_count', 1);
+        $this->getJson('/api/v1/reports/tickets_open/export?branch_id='.$south)->assertForbidden();
+        $csv = $this->get('/api/v1/reports/tickets_open/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString("'=North", $csv);
+        $this->assertStringContainsString(DB::table('tickets')->find($northTicket)->reference, $csv);
+        $this->assertStringNotContainsString(DB::table('tickets')->find($southTicket)->reference, $csv);
+        $this->assertStringNotContainsString(DB::table('tickets')->find($hidden)->reference, $csv);
+        $this->assertDatabaseHas('audit_events', ['actor_id' => $worker->id, 'action' => 'report.exported', 'resource_id' => 'tickets_open']);
+
+        $quality = User::factory()->create();
+        $this->grant($quality->id, 'quality_assurance_manager', $north, $department);
+        $this->signIn($quality);
+        $this->getJson('/api/v1/reports/tickets_open')->assertJsonPath('total', 1)->assertJsonPath('exportable_count', 0);
+        $this->getJson('/api/v1/reports/tickets_open/export')->assertForbidden();
+        $this->getJson('/api/v1/reports/cases_open')->assertJsonPath('total', 0);
+
+        $executive = User::factory()->create();
+        $this->grant($executive->id, 'executive_management');
+        $this->signIn($executive);
+        $this->getJson('/api/v1/reports/tickets_open')->assertJsonPath('total', 3)
+            ->assertJsonPath('data.0.destination', null)->assertJsonMissingPath('data.0.title');
+        $this->getJson('/api/v1/reports/tickets_open/export')->assertForbidden();
+        $this->signIn(User::factory()->create());
+        $this->getJson('/api/v1/reports')->assertForbidden();
+    }
+
+    private function records(string $name): array
+    {
+        $branch = DB::table('branches')->insertGetId(['name' => $name, 'code' => Str::random(12), 'timezone' => 'UTC']);
+        $department = DB::table('departments')->insertGetId(['branch_id' => $branch, 'name' => 'Billing', 'code' => 'billing']);
+        $owner = User::factory()->create();
+        $case = DB::table('cases')->insertGetId([
+            'reference' => (string) Str::ulid(), 'branch_id' => $branch, 'owner_id' => $owner->id, 'title' => 'Synthetic case', 'created_at' => now(),
+        ]);
+        $ticket = DB::table('tickets')->insertGetId([
+            'reference' => (string) Str::ulid(), 'case_id' => $case, 'branch_id' => $branch, 'department_id' => $department,
+            'title' => 'Synthetic ticket', 'created_at' => now(),
+        ]);
+
+        return [$branch, $department, $case, $ticket];
+    }
+
+    private function validation(int $case, string $state, ?int $rating, int $actor, int $version): void
+    {
+        $response = DB::table('case_responses')->insertGetId([
+            'case_id' => $case, 'audience' => 'private', 'version' => $version, 'state' => 'published', 'body' => Crypt::encryptString('Synthetic'),
+            'authored_by' => $actor, 'published_at' => now(), 'created_at' => now(),
+        ]);
+        DB::table('customer_validations')->insert([
+            'case_id' => $case, 'case_response_id' => $response, 'state' => $state, 'rating' => $rating,
+            'follow_up_hours' => 48, 'follow_up_limit' => 2, 'survey_version' => 1,
+        ]);
+    }
+
+    private function grant(int $user, string $role, ?int $branch = null, ?int $department = null): void
+    {
+        DB::table('staff_grants')->insert(['user_id' => $user, 'role' => $role, 'branch_id' => $branch, 'department_id' => $department]);
+    }
+
+    private function signIn(User $user): void
+    {
+        $user->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
+        config(['sanctum.stateful' => ['localhost']]);
+        app('auth')->forgetGuards();
+        $this->actingAs($user, 'web')->withHeader('Origin', 'http://localhost')
+            ->withSession(['staff.mfa_fingerprint' => $user->mfaFingerprint()]);
+    }
+}

@@ -146,7 +146,7 @@ class InboxController
         return response()->json(['message' => 'Note added.'], 201);
     }
 
-    private function records(Request $request): Builder
+    public function records(Request $request): Builder
     {
         return $this->access->scope($request->user(), DB::table('feedback'), 'branch_id', 'department_id', 'feedback.view')
             ->when(! config('feedback.synthetic_google_enabled') || ! app()->environment('local', 'testing'),
