@@ -11,6 +11,7 @@ use App\Modules\Customer\CustomerSignInController;
 use App\Modules\Feedback\ChannelController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
+use App\Modules\Improvement\ImprovementController;
 use App\Modules\Intelligence\ReviewController;
 use App\Modules\Operations\FeedbackWebhook;
 use App\Modules\Organisation\SettingsController;
@@ -61,6 +62,8 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
             'name' => $user->name, 'email' => $user->email,
             'administrator' => (bool) $user->is_administrator,
             'branding' => $branding,
+            'canViewCapa' => app(StaffAccess::class)->allows($user, 'capa.view')
+                || app(StaffAccess::class)->scope($user, DB::table('departments'), 'branch_id', 'id', 'capa.view')->exists(),
             'canViewReports' => app(ReportQueries::class)->allowed($request),
             'verified' => app(StaffAccess::class)->verified($user),
             'preferred_locale' => $user->preferred_locale,
@@ -87,6 +90,18 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::put('/branches/{branch}/categories/{id}', [StructureController::class, 'saveCategory'])->whereNumber(['branch', 'id']);
     Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
     Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
+
+    Route::get('/improvement-plans', [ImprovementController::class, 'index']);
+    Route::post('/improvement-plans', [ImprovementController::class, 'create']);
+    Route::prefix('/improvement-plans/{reference}')->whereUlid('reference')->group(function (): void {
+        Route::get('/', [ImprovementController::class, 'show']);
+        Route::put('/', [ImprovementController::class, 'revise']);
+        Route::post('/tickets', [ImprovementController::class, 'link']);
+        Route::post('/actions', [ImprovementController::class, 'action']);
+        Route::put('/actions/{action}', [ImprovementController::class, 'complete'])->whereNumber('action');
+        Route::post('/monitor', [ImprovementController::class, 'monitor']);
+        Route::post('/review', [ImprovementController::class, 'review']);
+    });
 
     Route::get('/reports', [ReportController::class, 'index'])->middleware('throttle:60,1');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');

@@ -13,3 +13,7 @@ To pause or resume a deadline, select a timer and give a reason. Another scoped 
 Attach scanned evidence in the ticket before submitting a resolution summary. Use **Supporting evidence for verification** to select the files the verifier should review. The attachment list identifies files included in the latest submission. A high-risk case needs this evidence to release its response.
 
 In a parent case, use **Resolution responses** to choose an audience and save a draft. Submit the exact version for review. A reviewer can return it with a reason. Use **Copy latest wording** to revise it as a new version. **Preview customer messages** shows released private messages for this case.
+
+## Corrective and preventive actions
+
+Open **Improvement plans** and choose the service category linked to the recurring tickets. Record the root cause and add corrective and preventive actions. Complete each action with a note before starting monitoring. An independent reviewer can record effectiveness when the monitoring period ends. The review shows the before and after ticket proportions and flags insufficient volume.

@@ -6,7 +6,7 @@ export const api = axios.create({
   withXSRFToken: true,
 })
 
-export type Staff = { id: number; realtime: { key: string; port: number } | null; name: string; email: string; administrator: boolean; mfaEnabled: boolean; canManageOrganisation: boolean; canViewReports: boolean; verified: boolean; preferred_locale: string; email_notifications: boolean; branding: { display_name: string | null; accent_colour: string | null } }
+export type Staff = { id: number; realtime: { key: string; port: number } | null; name: string; email: string; administrator: boolean; mfaEnabled: boolean; canManageOrganisation: boolean; canViewReports: boolean; canViewCapa: boolean; verified: boolean; preferred_locale: string; email_notifications: boolean; branding: { display_name: string | null; accent_colour: string | null } }
 
 export const useSession = defineStore('session', {
   state: () => ({ staff: null as Staff | null }),

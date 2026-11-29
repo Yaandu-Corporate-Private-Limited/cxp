@@ -45,3 +45,7 @@ Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The browser
 ## Sprint 11 keyboard and pilot viewports
 
 The synthetic staff and customer journey ran at 1920×1080, 1440×900, 1280×800, 768×1024 and 390×844. The checks cover skip-link activation, main-content focus on navigation, scroll reset, report drill-down focus and overflow at the tested widths. The wide reporting view and compact customer portal were visually reviewed. Captures are under `test-results/sprint-11-verified`. Screen-reader review remains a human sign-off item.
+
+## Sprint 12.1 improvement plans
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff journey exercised plan creation, the related-ticket link, action completion and monitoring dates. The monitoring captures in `test-results/sprint-12-capa` were visually reviewed at all three widths.

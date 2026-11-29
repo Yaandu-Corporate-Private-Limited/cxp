@@ -1,6 +1,6 @@
 # Sprint 0 completion report
 
-See the [Sprint 11 technical pilot rehearsal](sprint-11.md) for current implementation status and the [Sprint 10 operational readiness report](sprint-10.md) for the previous release.
+See the [Sprint 12.1 improvement plans report](sprint-12-capa.md) and the [Sprint 11 technical pilot rehearsal](sprint-11.md) for current implementation and pilot status.
 
 **Date** 29 November 2026
 
