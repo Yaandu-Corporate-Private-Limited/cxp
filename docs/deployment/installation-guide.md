@@ -1,0 +1,11 @@
+# Local development setup plan
+
+Implementation begins only after Sprint 0 approval. The existing host is macOS arm64 with PHP 8.5.11, Composer 2.10.3, Node 26.0.0, npm 11.12.1, Python 3.15.2 and Docker Compose 5.1.3. The Docker client could not connect to its configured daemon. Use containers to standardise PHP 8.4, Node 24 LTS and Python 3.13 as candidate baselines, with exact supported versions verified and pinned in Sprint 1. Laravel's support table includes PHP 8.4, and Vite 8 documents its Node minimums. No dependency resolution or container startup has been proven. [Laravel support](https://laravel.com/docs/12.x/releases), [Vite 8](https://vite.dev/blog/announcing-vite8)
+
+1. Resolve the Laravel support decision and verify Docker Engine and Compose can start arm64 containers. CI also exercises Linux amd64. Pin audited images for NGINX, PHP, PostgreSQL, Redis and the frontend toolchain. Verify PHP extensions for database, Redis, internationalisation, queues and cryptography.
+2. Add Laravel with Sanctum, Horizon, Reverb, Scheduler and test dependencies. Resolve Vue 3, TypeScript, Vite, Pinia, Vue Router, Tailwind, Reka candidate and ECharts together. Pin dependency manifests and lockfiles. Add a FastAPI/Pydantic image and evaluation tooling at Sprint 4.
+3. Create an ignored local environment from an example with secret placeholders. Generate unique local keys. Use loopback developer ingress and internal networks for stores. Direct email to a local test sink. Enable only synthetic data and rules mode.
+4. Define the Compose startup, readiness, migration and fixture commands as a documented local bootstrap. Run setup and login smoke tests, then prove Redis worker processing and authorised broadcast. Add object storage and malware scanning profile before attachments. Verify provider support and licensing first.
+5. Run PHPUnit or Pest, Vitest, Playwright and contract compatibility checks locally and in GitHub Actions. Build and audit platform images and dependencies. Keep logs and screenshots synthetic.
+
+Production onboarding will use the startup wizard for organisation, industry, administrator, branch, departments, branding, email, AI, intake channels, workflow and SLA. Keep bootstrap one-time and restricted. Fresh-install and upgrade command examples belong with their implemented scripts.

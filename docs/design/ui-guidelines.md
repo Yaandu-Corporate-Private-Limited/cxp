@@ -1,0 +1,5 @@
+# Interaction guidelines
+
+Use persistent filter summaries, URL-backed list state and visible record counts. Present compact table rows on desktop and labelled cards or intentional horizontal scrolling within the component on mobile. Kanban has keyboard move controls and a list equivalent. Drawers preserve list context and focus return. Show timestamps in the selected time zone and use plain language for SLA deadlines and paused states. Confirm significant transitions, explain required evidence inline and prevent duplicate submits.
+
+Customer entry starts with branch and feedback intent, followed by a short configurable form and optional contact. Confirmation displays the case reference and explains secure tracking. Use generic access failure copy, preserve form input on recoverable errors, and allow back navigation. A portal service worker may cache the static shell and assets only. Network-only routes include case data, authentication and forms with sensitive inputs. Test English and Tamil labels, responsive translation expansion, focus order, reduced motion and screen-reader announcements.

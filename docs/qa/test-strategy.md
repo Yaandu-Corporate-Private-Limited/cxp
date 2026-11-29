@@ -1,0 +1,5 @@
+# Test strategy
+
+Run unit tests for business calendars, deterministic routing, rules, transitions and retention. Run Laravel feature tests against real PostgreSQL and Redis for API, database integrity, diverse grant scopes, auth, consent, idempotency, timers, approval, notification and storage boundaries. Include parallel submissions, stale updates, queue crash/replay and rollback. Verify OpenAPI validation, webhook signatures and integration degradation. Vitest covers components and state. Playwright exercises all mandatory journeys with multiple roles, locales and real API-backed data.
+
+Use synthetic data only. Add automated accessibility checks and manual screen-reader and keyboard passes. Redact browser artifacts. At hardening, run representative load, dependency and image scans, isolated backup restore and network-restricted flows. Trace results to [the acceptance criteria](../product/acceptance-criteria.md). A failing critical acceptance test blocks release. For each suite record version, setup, command, actual result, artifacts and defect references.

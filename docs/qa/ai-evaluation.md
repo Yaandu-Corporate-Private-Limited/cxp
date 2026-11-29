@@ -1,0 +1,5 @@
+# AI evaluation plan
+
+Sprint 4 will create an independently labelled synthetic English, Tamil and code-mixed dataset with multiple same-text aspects, negation, mixed sentiment, critical safety, PII-like canaries and malicious instructions. Hold out examples by scenario family. Two reviewers label sentiment, aspect spans, department, category, criticality and allowed sensitivity handling, then adjudicate disagreements.
+
+Measure sentiment accuracy and per-class F1, aspect precision/recall/F1, eligible department and category routing accuracy, critical recall and false positives, and post-review correction rate. Report each language, model revision, prompt and policy version, counts and confidence thresholds. Compare rules and local provider on the same held-out set and test malformed output, outages and invalid taxonomy IDs. Agree numeric release thresholds and minimum subgroup sizes with clinical safety and product owners before UAT. No evaluation claims or datasets are delivered in Sprint 0.

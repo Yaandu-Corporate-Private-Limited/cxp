@@ -1,0 +1,5 @@
+# ADR 0003 — Framework and storage release gates
+
+Proposed for approval. The brief specifies Laravel 12. Laravel lists 24 February 2027 as its final security-fix date. A hypothetical 16-week schedule starting 29 November 2026 ends in March 2027. Recommend approving the currently supported Laravel 13 baseline for Sprint 1 following a package compatibility check. If Laravel 12 is retained, add and staff a tested 13 migration before the end of security support and require a supported runtime at pilot. [Laravel support policy](https://laravel.com/docs/12.x/releases)
+
+Use the S3 interface across all environments. The community MinIO repository is archived. Evaluate vendor-supported MinIO AIStor for self-hosting, subject to licence and commercial review, or obtain approval for a maintained S3-compatible alternative. Put/delete, private buckets, signed downloads, lifecycle expiry, backup and restore are acceptance tests for either provider. [Upstream MinIO repository](https://github.com/minio/minio)
