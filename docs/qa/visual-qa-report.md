@@ -29,3 +29,7 @@ Playwright passed the casework flow at 1440×900, 768×1024 and 390×844. Screen
 ## Sprint 6 workflow and deadlines
 
 Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The verified staff flow published a policy, recorded a follow-up and opened a verified ticket from its notice. Screenshots in `test-results/sprint-06-verified` show the policy editor and ticket deadlines at all three widths. Visual review covered the desktop editor and the ticket deadline rows on tablet and mobile.
+
+## Sprint 7 response approval and release
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The casework flow uses separate author and reviewer sessions, exercises the release guard and confirms a released private message in the customer preview. Captures are in `test-results/sprint-07-verified`. Visual inspection covered the desktop draft, tablet release error and mobile preview.

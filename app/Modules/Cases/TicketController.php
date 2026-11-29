@@ -82,6 +82,11 @@ class TicketController
             'can_manage_dependencies' => $this->access->allows($request->user(), 'case.manage', $branch),
             'dependencies' => $visibleDependencies,
             'has_blockers' => $this->hasBlockers($row->id),
+            'verification_evidence' => DB::table('ticket_verification_requests as review')
+                ->join('verification_evidence as item', 'item.verification_request_id', '=', 'review.id')
+                ->join('ticket_attachments as attachment', 'attachment.id', '=', 'item.attachment_id')
+                ->where('review.id', fn ($latest) => $latest->from('ticket_verification_requests')
+                    ->where('ticket_id', $row->id)->selectRaw('max(id)'))->pluck('attachment.reference'),
             'activity' => $this->activity->timeline($row->case_id, $row->id),
         ]]);
     }
@@ -208,6 +213,8 @@ class TicketController
             'status' => ['required', Rule::in(config('casework.ticket_statuses'))],
             'reason' => ['nullable', 'string', 'max:1000'],
             'resolution_summary' => ['nullable', 'required_if:status,pending_verification', 'string', 'max:4000'],
+            'evidence' => ['prohibited_unless:status,pending_verification', 'array', 'list', 'max:20'],
+            'evidence.*' => ['required', 'string', 'regex:/^[0-9A-Z]{26}$/', 'distinct'],
         ]);
         DB::transaction(function () use ($request, $reference, $values): void {
             [$row, $case] = $this->locked($request, $reference);
@@ -222,8 +229,15 @@ class TicketController
                 throw ValidationException::withMessages(['reason' => 'The workflow requires a reason for this transition.']);
             }
 
+            $evidence = [];
             $fields = ['status' => $target, 'updated_at' => now()];
             if ($target === 'pending_verification') {
+                $references = $values['evidence'] ?? [];
+                $evidence = DB::table('ticket_attachments')->where('ticket_id', $row->id)
+                    ->whereNotNull('scanned_at')->whereIn('reference', $references)->pluck('id')->all();
+                if (count($evidence) !== count($references)) {
+                    throw ValidationException::withMessages(['evidence' => 'Select scanned evidence belonging to this ticket.']);
+                }
                 $fields['resolution_summary'] = Crypt::encryptString($values['resolution_summary']);
                 $fields['submitted_for_verification_by'] = $actor->id;
             }
@@ -249,7 +263,7 @@ class TicketController
             }
 
             DB::table('tickets')->where('id', $row->id)->update($fields);
-            $this->workflow->onTransition($row, $target, $actor->id);
+            $this->workflow->onTransition($row, $target, $actor->id, $evidence);
             $this->activity->record($row->case_id, $row->id, $actor->id, 'ticket_status_changed', [
                 'from' => $row->status, 'to' => $target, 'reason' => $values['reason'] ?? null,
             ]);

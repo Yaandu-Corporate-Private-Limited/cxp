@@ -1,0 +1,90 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Resolution Responses
+  version: 0.7.0
+security:
+  - staffSession: []
+paths:
+  /api/v1/cases/{reference}/responses:
+    parameters:
+      - $ref: '#/components/parameters/Case'
+    get:
+      summary: Read scoped response versions and approval history
+      responses:
+        '200': {description: Staff response permissions, version history and draft text}
+        '404': {description: Case unavailable to this staff member}
+    post:
+      summary: Save a new immutable response body
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audience, body, base_version]
+              properties:
+                audience: {enum: [public, private]}
+                body: {type: string, minLength: 1, maxLength: 4000}
+                base_version: {type: integer, minimum: 0}
+      responses:
+        '201': {description: Draft stored}
+        '409': {description: Draft is stale or the latest version needs a reviewer decision}
+  /api/v1/cases/{reference}/responses/{response}:
+    parameters:
+      - $ref: '#/components/parameters/Case'
+      - {name: response, in: path, required: true, schema: {type: integer}}
+    put:
+      summary: Submit, review, return, or release one exact response version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [submit, approve, return, publish]}
+                reason: {type: [string, 'null'], maxLength: 1000, description: Required for returning a response to rework}
+                privacy_confirmed: {type: boolean, const: true, description: Required to approve a public response}
+      responses:
+        '200': {description: State updated. Public release records publication readiness within Yaandu CX. Private release adds a message to the permitted case projection.}
+        '403': {description: Action permission or independent reviewer required}
+        '404': {description: Case or response unavailable to this staff member}
+        '409': {description: Version or readiness conflict}
+        '422': {description: Incomplete review or possible sensitive content in the public text}
+  /api/v1/cases/{reference}/resolution-preview:
+    parameters:
+      - $ref: '#/components/parameters/Case'
+    get:
+      summary: Preview the customer message projection with a verified staff session
+      responses:
+        '200':
+          description: Released private messages for this case
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      required: [version, message, published_at]
+                      properties:
+                        version: {type: integer}
+                        message: {type: string}
+                        published_at: {type: string, format: date-time}
+        '404': {description: Case unavailable to this staff member}
+components:
+  parameters:
+    Case:
+      name: reference
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[0-9A-Z]{26}$'}
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-cx-session

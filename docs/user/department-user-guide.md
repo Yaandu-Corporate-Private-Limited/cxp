@@ -7,3 +7,9 @@ The product is in discovery. The pilot guide will use synthetic examples to walk
 Open a departmental ticket in **Cases and tickets**. The buttons and required fields reflect the ticket’s published policy. **Service-level deadlines** shows milestone status and local deadline times. Record first response, containment or post-resolution follow-up when the corresponding timer is active.
 
 To pause or resume a deadline, select a timer and give a reason. Another scoped verifier must decide the request. An approved pause preserves the remaining working time. Acknowledge escalations from the deadline activity list. Open **Workflow notices** to review reminders and verification decisions. Use **Open ticket** to return to a ticket you can still access.
+
+## Sprint 7 corrective actions and responses
+
+Attach scanned evidence in the ticket before submitting a resolution summary. Use **Supporting evidence for verification** to select the files the verifier should review. The attachment list identifies files included in the latest submission. A high-risk case needs this evidence to release its response.
+
+In a parent case, use **Resolution responses** to choose an audience and save a draft. Submit the exact version for review. A reviewer can return it with a reason. Use **Copy latest wording** to revise it as a new version. **Preview customer messages** shows released private messages for this case.

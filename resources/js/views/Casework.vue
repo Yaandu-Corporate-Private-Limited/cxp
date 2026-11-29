@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../session'
 import ActivityList from '../casework/ActivityList.vue'
+import CaseResponses from '../casework/CaseResponses.vue'
 import TicketDetail from '../casework/TicketDetail.vue'
 import TicketFields from '../casework/TicketFields.vue'
 import { caseError, label, newTicket, priorities, ticketStates, type Activity, type Category, type Department, type Option, type TicketInput, type TicketRow } from '../casework/types'
@@ -29,7 +30,7 @@ const openingCase = ref(false)
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
-const filter = ref({ branch_id: '', department_id: '', status: '', mine: false })
+const filter = ref({ branch_id: '', department_id: '', status: '', mine: false, responseReview: false })
 const creating = ref(false)
 const addingTicket = ref(false)
 const recognitionCount = ref(0)
@@ -50,7 +51,7 @@ async function load(targetPage = 1) {
   try {
     const params = { page: targetPage, branch_id: filter.value.branch_id || undefined, status: filter.value.status || undefined }
     if (view.value === 'cases') {
-      const { data } = await api.get<{ data: CaseRow[]; has_more: boolean; create_branches: number[] }>('/api/v1/cases', { params })
+      const { data } = await api.get<{ data: CaseRow[]; has_more: boolean; create_branches: number[] }>('/api/v1/cases', { params: { ...params, response_review: filter.value.responseReview ? 1 : undefined } })
       caseRows.value = data.data
       createBranches.value = data.create_branches
       hasMore.value = data.has_more
@@ -285,6 +286,7 @@ function closeTicket() {
       <h3>Positive recognition recommendations</h3>
       <ul class="record-list"><li v-for="(item, index) in detail.recognition" :key="index">{{ label(item.topic) }}<span>{{ directory.departments.find(dept => dept.id === item.department_id)?.name }}</span></li></ul>
     </template>
+    <CaseResponses :key="detail.reference" :reference="detail.reference" />
     <ActivityList :items="detail.activity" />
   </section>
 
@@ -292,6 +294,7 @@ function closeTicket() {
     <label>Filter by branch<select v-model="filter.branch_id" @change="filter.department_id = ''"><option value="">All branches</option><option v-for="branch in directory.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option></select></label>
     <label v-if="view !== 'cases'">Filter by department<select v-model="filter.department_id"><option value="">All departments</option><option v-for="dept in filterDepartments" :key="dept.id" :value="String(dept.id)">{{ dept.name }}</option></select></label>
     <label>Status filter<select v-model="filter.status"><option value="">All statuses</option><option v-for="status in view === 'cases' ? ['open', 'closed'] : ticketStates" :key="status" :value="status">{{ label(status) }}</option></select></label>
+    <label v-if="view === 'cases'" class="check-label"><input v-model="filter.responseReview" type="checkbox"> Responses I can review</label>
     <label v-if="view !== 'cases'" class="check-label"><input v-model="filter.mine" type="checkbox"> My tickets</label>
     <button class="secondary" :disabled="loading">Apply filters</button>
   </form>

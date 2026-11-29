@@ -72,7 +72,7 @@ class TicketWorkflow
         return $policy;
     }
 
-    public function onTransition(object $ticket, string $target, int $actor): void
+    public function onTransition(object $ticket, string $target, int $actor, array $evidence): void
     {
         if ($ticket->status === 'resolved' && $target === 'in_progress') {
             DB::table('ticket_sla_timers')->where('ticket_id', $ticket->id)->whereIn('state', ['waiting', 'running', 'paused'])
@@ -91,6 +91,9 @@ class TicketWorkflow
             $id = DB::table('ticket_verification_requests')->insertGetId([
                 'ticket_id' => $ticket->id, 'requested_by' => $actor, 'created_at' => now(),
             ]);
+            DB::table('verification_evidence')->insert(array_map(
+                fn (int $attachment): array => ['verification_request_id' => $id, 'attachment_id' => $attachment], $evidence
+            ));
             $this->notices->verification($ticket, $id, $actor);
         }
         if ($ticket->status === 'pending_verification') {

@@ -39,3 +39,9 @@ For automatic assignment, set a department strategy and optionally select defaul
 Open **Workflow policies** with your verified administrator session. Select **Copy as draft** on a published version, choose a department and priority, and adjust the transition rules and working-minute targets. Publish to start a new version. Policy selection prefers a department and priority match, then department, then priority, then the installation baseline. Existing tickets retain their version and calendar at enrolment.
 
 Set branch time zone, working hours and holidays in **Organisation structure**. Department hours override branch hours when present. A calendar with no configured hours runs all day with branch holidays excluded. Assign the relevant department, branch, quality and executive roles for escalation routing. Staff can opt in to email notices in **My account**.
+
+## Sprint 7 response approval
+
+In **Cases and tickets**, apply **Responses I can review** to see pending reviews within your scope. Open the case and choose the relevant audience under **Resolution responses**. Public responses require explicit review for personal and clinical information. Reviewers must be independent of the author.
+
+After approval, **Release response** adds a private message to the customer preview, subject to the corrective-action checks. **Record public release approval** records readiness for later publication. Use **Version history** to review earlier wording and decisions.

@@ -33,6 +33,18 @@ class SyntheticStaffSeeder extends Seeder
                 'two_factor_confirmed_at' => now(),
             ])->save();
 
+            $reviewer = new User([
+                'name' => 'Synthetic Response Reviewer',
+                'email' => "reviewer-{$viewport}@example.test",
+                'password' => 'synthetic-browser-password',
+            ]);
+            $reviewer->forceFill([
+                'is_administrator' => true,
+                'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+                'two_factor_recovery_codes' => encrypt(json_encode(['synthetic-browser-recovery'], JSON_THROW_ON_ERROR)),
+                'two_factor_confirmed_at' => now(),
+            ])->save();
+
             $branch = DB::table('branches')->insertGetId([
                 'name' => 'Synthetic analysis '.$viewport, 'code' => 'analysis-'.$viewport, 'timezone' => 'UTC',
             ]);

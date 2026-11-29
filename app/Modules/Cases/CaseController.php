@@ -26,8 +26,16 @@ class CaseController
             'status' => ['nullable', Rule::in(['open', 'closed'])],
             'branch_id' => ['nullable', 'integer'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'response_review' => ['sometimes', 'boolean'],
         ]);
-        $page = $this->scope($request)
+        $cases = $this->scope($request);
+        if ($filters['response_review'] ?? false) {
+            $this->access->scope($request->user(), $cases, 'cases.branch_id', permission: 'response.review')
+                ->whereExists(fn (Builder $query) => $query->from('case_responses')
+                    ->whereColumn('case_responses.case_id', 'cases.id')->where('state', 'in_review')
+                    ->where('authored_by', '<>', $request->user()->id));
+        }
+        $page = $cases
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('cases.status', $filters['status']))
             ->when(isset($filters['branch_id']), fn (Builder $query) => $query->where('cases.branch_id', $filters['branch_id']))
             ->join('users as owner', 'owner.id', '=', 'cases.owner_id')
@@ -171,6 +179,8 @@ class CaseController
             if ($statusChanges && $values['status'] === 'closed') {
                 abort_if(DB::table('tickets')->where('case_id', $case->id)
                     ->where('mandatory', true)->where('status', '<>', 'resolved')->exists(), 409, 'Resolve all mandatory tickets before closing this case.');
+                abort_if(DB::table('case_responses')->where('case_id', $case->id)
+                    ->whereIn('state', ['in_review', 'approved'])->exists(), 409, 'Finish or return pending response reviews before closing this case.');
             }
 
             DB::table('cases')->where('id', $case->id)->update([

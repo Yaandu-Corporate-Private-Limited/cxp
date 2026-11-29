@@ -12,6 +12,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: branch_id, in: query, schema: {type: integer}}
         - {name: status, in: query, schema: {type: string, enum: [open, closed]}}
+        - {name: response_review, in: query, schema: {type: boolean}, description: Limit results to cases the current reviewer can independently review}
       responses:
         '200': {description: Case page and branches eligible for case creation}
     post:
@@ -172,6 +173,12 @@ paths:
                 status: {$ref: '#/components/schemas/TicketStatus'}
                 reason: {type: [string, 'null'], maxLength: 1000}
                 resolution_summary: {type: [string, 'null'], maxLength: 4000}
+                evidence:
+                  type: array
+                  maxItems: 20
+                  uniqueItems: true
+                  description: Same-ticket scanned attachment references selected for the verification request
+                  items: {type: string, pattern: '^[0-9A-Z]{26}$'}
       responses:
         '200': {description: State updated}
         '403': {description: Required permission or independent verifier missing}

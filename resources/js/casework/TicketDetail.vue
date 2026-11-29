@@ -9,6 +9,7 @@ import { caseError, label, newTicket, type Activity, type Category, type Departm
 type Detail = TicketRow & {
   case_reference: string; category_id: number | null; mandatory: boolean; investigation: string | null; resolution_summary: string | null
   can_view_case: boolean; can_reject_assignment: boolean; can_work: boolean; can_assign: boolean; can_verify: boolean; can_manage_dependencies: boolean; evidence_enabled: boolean
+  verification_evidence: string[]
   workflow: { name: string; version: number }; transitions: { status: string; reason_required: boolean }[]
   dependencies: { reference: string; title: string; status: string }[]; has_blockers: boolean; activity: Activity[]
 }
@@ -20,6 +21,7 @@ const attachments = ref<Attachment[]>([])
 const candidates = ref<{ reference: string; title: string }[]>([])
 const investigation = ref('')
 const summary = ref('')
+const verificationEvidence = ref<string[]>([])
 const comment = ref('')
 const reasons = ref<Record<string, string>>({})
 const slaRevision = ref(0)
@@ -81,10 +83,11 @@ async function perform(action: () => Promise<unknown>, message: string) {
 
 function transition(status: string) {
   return perform(async () => {
-    await api.post(path.value + '/transition', { status, reason: reasons.value[status] || null, resolution_summary: summary.value || null })
+    await api.post(path.value + '/transition', { status, reason: reasons.value[status] || null, resolution_summary: summary.value || null, evidence: status === 'pending_verification' ? verificationEvidence.value : undefined })
     reasons.value = {}
     slaRevision.value++
     summary.value = ''
+    verificationEvidence.value = []
   }, 'Ticket status updated.')
 }
 
@@ -219,7 +222,16 @@ async function download(reference: string) {
       <p v-else-if="detail.investigation" class="feedback-message">{{ detail.investigation }}</p>
       <p v-if="detail.resolution_summary" class="feedback-message">Resolution summary {{ detail.resolution_summary }}</p>
       <form v-for="edge in detail.transitions" :key="edge.status" class="structure-editor" @submit.prevent="transition(edge.status)">
-        <label v-if="edge.status === 'pending_verification'">Resolution action summary <textarea v-model="summary" rows="3" maxlength="4000" required></textarea></label>
+        <template v-if="edge.status === 'pending_verification'">
+          <label>Resolution action summary <textarea v-model="summary" rows="3" maxlength="4000" required></textarea></label>
+          <p v-if="['high', 'urgent'].includes(detail.priority)" class="form-help">Select scanned evidence to support release of a customer response.</p>
+          <fieldset v-if="attachments.length" class="structure-editor">
+            <legend>Supporting evidence for verification</legend>
+            <label v-for="item in attachments" :key="item.reference" class="check-label">
+              <input v-model="verificationEvidence" type="checkbox" :value="item.reference"> {{ item.name }}
+            </label>
+          </fieldset>
+        </template>
         <label v-if="edge.reason_required">
           {{ transitionLabel(edge.status) === 'Return to investigation' ? 'Reason for returning to investigation' : 'Reason to ' + transitionLabel(edge.status).toLowerCase() }}
           <textarea v-model="reasons[edge.status]" maxlength="1000" rows="2" required></textarea>
@@ -244,7 +256,7 @@ async function download(reference: string) {
 
       <h3>Evidence</h3>
       <p v-if="!attachments.length">No attachments.</p>
-      <ul class="record-list"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB</span></li></ul>
+      <ul class="record-list"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB<template v-if="detail.verification_evidence.includes(item.reference)"> · Included in latest verification</template></span></li></ul>
       <form v-if="detail.can_work && detail.evidence_enabled" class="structure-editor" @submit.prevent="upload">
         <label>Evidence file <input ref="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required @change="file = ($event.target as HTMLInputElement).files?.[0]"></label>
         <button class="secondary" :disabled="busy">Scan and attach</button>

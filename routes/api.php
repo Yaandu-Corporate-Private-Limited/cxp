@@ -11,6 +11,7 @@ use App\Modules\Feedback\IntakeController;
 use App\Modules\Intelligence\ReviewController;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
+use App\Modules\Resolution\CaseResponseController;
 use App\Modules\Workflow\NoticeController;
 use App\Modules\Workflow\TicketSlaController;
 use App\Modules\Workflow\WorkflowPolicyController;
@@ -83,6 +84,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/cases/suggestions/{reference}', [CaseController::class, 'suggestions'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/cases/{reference}', [CaseController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/cases/{reference}', [CaseController::class, 'update'])->where('reference', '[0-9A-Z]{26}');
+    Route::get('/cases/{reference}/responses', [CaseResponseController::class, 'show'])->whereUlid('reference');
+    Route::post('/cases/{reference}/responses', [CaseResponseController::class, 'draft'])->whereUlid('reference');
+    Route::put('/cases/{reference}/responses/{response}', [CaseResponseController::class, 'transition'])->whereUlid('reference')->whereNumber('response');
+    Route::get('/cases/{reference}/resolution-preview', [CaseResponseController::class, 'preview'])->whereUlid('reference');
     Route::post('/cases/{reference}/tickets', [TicketController::class, 'create'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/tickets', [TicketController::class, 'index']);
     Route::get('/tickets/{reference}', [TicketController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
