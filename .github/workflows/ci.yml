@@ -93,3 +93,5 @@ jobs:
         working-directory: services/feedback-ai
       - run: python evaluate.py
         working-directory: services/feedback-ai
+      - run: python evaluate.py --dataset tests/pilot_evaluation.json
+        working-directory: services/feedback-ai

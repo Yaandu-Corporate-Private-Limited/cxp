@@ -20,7 +20,12 @@ class SyntheticStaffSeeder extends Seeder
         }
 
         config(['feedback_ai.use_service' => false]);
-        foreach (['desktop', 'tablet', 'mobile'] as $viewport) {
+        $viewports = ['desktop', 'tablet', 'mobile'];
+        if (getenv('YAANDU_PILOT_VIEWPORTS') === '1') {
+            $viewports = [...$viewports, 'wide', 'compact'];
+        }
+
+        foreach ($viewports as $viewport) {
             $user = new User([
                 'name' => 'Synthetic Administrator',
                 'email' => "browser-{$viewport}@example.test",

@@ -26,6 +26,7 @@ const notice = ref('')
 const loaded = ref(false)
 const busy = ref(false)
 const navigationOpen = ref(true)
+const mainContent = ref<HTMLElement>()
 const password = ref('')
 const secret = ref('')
 const code = ref('')
@@ -113,7 +114,7 @@ function revoke() {
 </script>
 
 <template>
-  <a class="skip" href="#content">Skip to content</a>
+  <a class="skip" href="#content" @click.prevent="mainContent?.focus()">Skip to content</a>
   <div class="workspace" :class="{ 'navigation-collapsed': !navigationOpen }">
     <aside class="rail">
       <div class="rail-heading">
@@ -146,7 +147,7 @@ function revoke() {
         <span>{{ session.staff.name }}</span>
         <button class="secondary" :disabled="busy" @click="perform(async () => { await session.signOut(); await router.push('/login') })">Sign out</button>
       </header>
-      <main id="content" tabindex="-1">
+      <main id="content" ref="mainContent" tabindex="-1">
         <p v-if="!loaded" role="status">Loading workspace…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>

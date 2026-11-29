@@ -23,5 +23,9 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'tablet', use: { viewport: { width: 768, height: 1024 } } },
     { name: 'mobile', use: { viewport: { width: 390, height: 844 } } },
+    ...(process.env.YAANDU_PILOT_VIEWPORTS === '1' ? [
+      { name: 'wide', use: { viewport: { width: 1920, height: 1080 } } },
+      { name: 'compact', use: { viewport: { width: 1280, height: 800 } } },
+    ] : []),
   ],
 })

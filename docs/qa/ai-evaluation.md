@@ -27,3 +27,19 @@ The clinician-facing release thresholds and pilot corpus are future gates. This 
 | Safety false alarms | 1/14 noncritical examples |
 
 The rules missed an indirect wrong-medication report and flagged a generic statement about patient safety. Sentiment misses included implicit praise or delay and a negated negative experience. Routing scores are conditional on an exact aspect match. No live customer data, real Ollama model results or field correction-rate data are included. Use human review for all consequential action.
+
+## Sprint 11 supplemental pilot rehearsal
+
+Use `python evaluate.py --dataset tests/pilot_evaluation.json` with the locked service environment. The new nine-example set is supplemental synthetic QA. It has three examples per language group and has not been independently adjudicated.
+
+| Measure | Result |
+|---|---:|
+| Overall sentiment exact match | 7/9 |
+| Language exact match | 9/9 |
+| Exact topic and sentiment matches | 10/12 expected and 10/12 predicted |
+| Department and category routing on matched aspects | 10/10 each |
+| Critical safety detection | 1/3 |
+| Critical false alarms | 0/6 |
+| Embedded instruction detection | 2/2 |
+
+The rules missed indirect wrong-medication reports in English and Tamil. The earlier 18-example baseline reproduced its previous results. No provider or rules changes were made based on these examples. The pilot safety gate remains pending.

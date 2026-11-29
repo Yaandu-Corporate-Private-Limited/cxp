@@ -11,6 +11,9 @@ import '../css/app.css'
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, savedPosition) {
+    return savedPosition ?? (to.path !== from.path ? { top: 0 } : undefined)
+  },
   routes: [
     { path: '/login', component: SignIn },
     { path: '/forgot-password', component: SignIn, props: { mode: 'forgot' } },

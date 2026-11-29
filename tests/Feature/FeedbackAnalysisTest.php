@@ -23,7 +23,7 @@ class FeedbackAnalysisTest extends TestCase
     public function test_intake_queues_once_and_transport_failure_uses_rules(): void
     {
         $branch = $this->branch('north');
-        $this->department($branch, 'Billing');
+        $billing = $this->department($branch, 'Billing');
         $reference = $this->feedback($branch, 'Billing delay.');
         $this->assertDatabaseCount('feedback_analyses', 1);
         $id = DB::table('feedback_analyses')->value('id');
@@ -42,6 +42,17 @@ class FeedbackAnalysisTest extends TestCase
         $this->assertSame('billing', $result['aspects'][0]['topic']);
         $this->assertSame('negative', $result['sentiment']);
         $this->assertDatabaseHas('feedback', ['reference' => $reference, 'sentiment' => 'unclassified', 'status' => 'new']);
+
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->putJson('/api/v1/feedback/'.$reference.'/triage', ['status' => 'reviewed', 'sentiment' => 'negative', 'priority' => 'normal', 'department_id' => $billing, 'service_category_id' => null])->assertOk();
+        $this->postJson('/api/v1/cases', [
+            'branch_id' => $branch, 'title' => 'Synthetic manually triaged case', 'priority' => 'normal',
+            'feedback_reference' => $reference, 'tickets' => [[
+                'title' => 'Synthetic billing investigation', 'department_id' => $billing,
+                'priority' => 'normal', 'mandatory' => true, 'assignment' => 'unassigned',
+            ]],
+        ])->assertCreated();
+        $this->assertDatabaseHas('tickets', ['department_id' => $billing, 'status' => 'open']);
     }
 
     public function test_sensitive_and_critical_inputs_are_kept_out_of_the_service(): void
@@ -63,6 +74,9 @@ class FeedbackAnalysisTest extends TestCase
         $this->assertEqualsCanonicalizing(['critical_safety', 'sensitive_redacted', 'untrusted_instructions'], $result['flags']);
         $this->assertSame($safety, $result['aspects'][0]['department_id']);
         $this->assertTrue($result['requires_review']);
+        $this->assertDatabaseCount('cases', 0);
+        $this->assertDatabaseCount('tickets', 0);
+        $this->assertDatabaseCount('case_responses', 0);
     }
 
     public function test_provider_identifiers_are_validated_and_repeated_failures_open_the_circuit(): void
