@@ -2,6 +2,7 @@
 
 namespace App\Modules\Feedback;
 
+use App\Modules\Intelligence\FeedbackAnalysis;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -57,6 +58,8 @@ class FeedbackIntake
             foreach (array_chunk($terms, 200) as $chunk) {
                 DB::table('feedback_search_terms')->insert($chunk);
             }
+
+            app(FeedbackAnalysis::class)->enqueue($id, $source->kind(), $input['message']);
 
             return ['reference' => $reference, 'created' => true];
         });

@@ -113,6 +113,7 @@ class FeedbackIntakeTest extends TestCase
         $this->assertDatabaseCount('feedback', 0);
         $this->assertDatabaseCount('feedback_events', 0);
         $this->assertDatabaseCount('feedback_search_terms', 0);
+        $this->assertDatabaseCount('feedback_analyses', 0);
     }
 
     public function test_synthetic_reviews_are_disabled_by_default_and_never_use_external_data(): void
@@ -129,6 +130,7 @@ class FeedbackIntakeTest extends TestCase
         $result = app(FeedbackIntake::class)->store($adapter, $adapter->fixture($this->branch('north')), (string) Str::uuid());
         $this->assertTrue($result['created']);
         $this->assertDatabaseHas('feedback', ['source' => 'google_fixture', 'reference' => $result['reference']]);
+        $this->assertDatabaseCount('feedback_analyses', 0);
     }
 
     private function signIn(User $staff): void

@@ -3,3 +3,27 @@
 Sprint 4 will create an independently labelled synthetic English, Tamil and code-mixed dataset with multiple same-text aspects, negation, mixed sentiment, critical safety, PII-like canaries and malicious instructions. Hold out examples by scenario family. Two reviewers label sentiment, aspect spans, department, category, criticality and allowed sensitivity handling, then adjudicate disagreements.
 
 Measure sentiment accuracy and per-class F1, aspect precision/recall/F1, eligible department and category routing accuracy, critical recall and false positives, and post-review correction rate. Report each language, model revision, prompt and policy version, counts and confidence thresholds. Compare rules and local provider on the same held-out set and test malformed output, outages and invalid taxonomy IDs. Agree numeric release thresholds and minimum subgroup sizes with clinical safety and product owners before UAT. No evaluation claims or datasets are delivered in Sprint 0.
+
+## Sprint 4 synthetic baseline
+
+Run the Python unit tests and evaluator from services/feedback-ai with the locked environment.
+
+```sh
+uv sync --locked
+uv run python -m unittest discover -s tests
+uv run python evaluate.py
+```
+
+The clinician-facing release thresholds and pilot corpus are future gates. This run used 18 synthetic examples selected for the first deterministic baseline, including English, Tamil and mixed language, positive and negative aspects, safety paraphrases, and prompt-like instructions.
+
+| Measure | Result |
+|---|---:|
+| Overall sentiment exact match | 13/18 |
+| Detected language exact match | 18/18 |
+| Topic and sentiment aspect matches | 16/21 expected and 16/21 predicted |
+| Department routing on matched aspects | 16/16 |
+| Category routing on matched aspects | 16/16 |
+| Safety recall | 3/4 |
+| Safety false alarms | 1/14 noncritical examples |
+
+The rules missed an indirect wrong-medication report and flagged a generic statement about patient safety. Sentiment misses included implicit praise or delay and a negated negative experience. Routing scores are conditional on an exact aspect match. No live customer data, real Ollama model results or field correction-rate data are included. Use human review for all consequential action.

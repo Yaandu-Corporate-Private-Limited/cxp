@@ -21,3 +21,7 @@ Set the staff workspace display name and accent in **Organisation settings**. St
 The direct feedback form lists active branches. From **Feedback inbox**, open **Feedback channels** to create a QR or website widget for a branch and, optionally, a department. Download the QR image or copy the widget iframe. A widget accepts one HTTPS website origin, and public embedding requires a deployment reachable over HTTPS. Disabling a channel closes its form. Its retention period applies to new receipts.
 
 Use **Record feedback** for staff and telephone submissions. Search by reference or complete keywords. Filter by branch, department, source, status, sentiment, priority or UTC date range. List view supports bulk status changes and Kanban groups the current page by status. Open a feedback record for classification, duplicate candidates and internal notes. Access to contact email requires a separately assigned permission.
+
+## Sprint 4 classification review
+
+From **Feedback inbox**, choose **AI classification review**. Newly submitted first-party records can remain queued until the next scheduler run. Open a record to see the original recommendation, language, risk signals and scoped aspect suggestions. Accept, correct, or dismiss it. A correction or dismissal requires a reason and appears in review history. Cases and assignments are separate functions. For older feedback, use the operator backfill procedure in the [AI architecture](../architecture/ai-architecture.md).

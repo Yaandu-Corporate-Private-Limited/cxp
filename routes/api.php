@@ -5,6 +5,7 @@ use App\Modules\Access\StaffController;
 use App\Modules\Feedback\ChannelController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
+use App\Modules\Intelligence\ReviewController;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
 use Illuminate\Http\Request;
@@ -56,6 +57,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
     Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
 
+    Route::get('/feedback-analysis', [ReviewController::class, 'index']);
+    Route::get('/feedback-analysis/{reference}', [ReviewController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/feedback-analysis/{reference}/review', [ReviewController::class, 'review'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/feedback-analysis/{reference}/retry', [ReviewController::class, 'retry'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/feedback', [InboxController::class, 'index']);
     Route::post('/feedback/staff', [IntakeController::class, 'staff'])->middleware('throttle:40,1');
     Route::put('/feedback/bulk', [InboxController::class, 'bulk']);

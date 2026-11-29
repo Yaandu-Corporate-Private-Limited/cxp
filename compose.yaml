@@ -19,6 +19,7 @@ services:
     <<: *app
     user: www-data
     command: php artisan horizon
+    networks: [default, intelligence]
   scheduler:
     <<: *app
     user: www-data
@@ -28,6 +29,23 @@ services:
     user: www-data
     command: php artisan reverb:start
     profiles: ["realtime"]
+  ai:
+    build:
+      context: .
+      dockerfile: services/feedback-ai/Dockerfile
+    environment:
+      AI_PROVIDER: ${AI_PROVIDER:-rules}
+      AI_OLLAMA_MODEL: ${AI_OLLAMA_MODEL:-}
+    networks: [intelligence]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
   edge:
     build:
       context: .
@@ -61,6 +79,10 @@ services:
     image: axllent/mailpit:v1.27
     ports:
       - "127.0.0.1:8025:8025"
+
+networks:
+  intelligence:
+    internal: true
 
 volumes:
   postgres-data:

@@ -125,6 +125,18 @@ test('verified administrator can navigate and persist organisation settings', as
   } finally {
     await customer.close()
   }
+  await page.getByRole('link', { name: 'AI classification review', exact: true }).click()
+  const queued = page.getByRole('listitem').filter({ hasText: 'Synthetic analysis ' + testInfo.project.name })
+  await queued.getByRole('button', { name: /^Review feedback / }).click()
+  await expect(page.getByText('Original recommendation')).toBeVisible()
+  await expect(page.getByText('Local rules fallback', { exact: false })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('corrected')
+  await page.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('high')
+  await page.getByLabel('Reason', { exact: true }).fill('Synthetic confirmation of higher priority')
+  await page.getByRole('button', { name: 'Save review' }).click()
+  await expect(page.getByRole('status')).toHaveText('Review saved.')
+  await expect(page.getByText('Synthetic confirmation of higher priority')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('feedback-analysis-review.png') })
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
 })

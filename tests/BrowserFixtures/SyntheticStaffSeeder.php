@@ -3,7 +3,12 @@
 namespace Tests\BrowserFixtures;
 
 use App\Models\User;
+use App\Modules\Feedback\FeedbackIntake;
+use App\Modules\Feedback\FirstPartyFeedbackSource;
+use App\Modules\Intelligence\AnalyzeFeedback;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 
 class SyntheticStaffSeeder extends Seeder
@@ -14,6 +19,7 @@ class SyntheticStaffSeeder extends Seeder
             throw new LogicException('The browser fixtures require a testing SQLite database.');
         }
 
+        config(['feedback_ai.use_service' => false]);
         foreach (['desktop', 'tablet', 'mobile'] as $viewport) {
             $user = new User([
                 'name' => 'Synthetic Administrator',
@@ -26,6 +32,19 @@ class SyntheticStaffSeeder extends Seeder
                 'two_factor_recovery_codes' => encrypt(json_encode(['synthetic-browser-recovery'], JSON_THROW_ON_ERROR)),
                 'two_factor_confirmed_at' => now(),
             ])->save();
+
+            $branch = DB::table('branches')->insertGetId([
+                'name' => 'Synthetic analysis '.$viewport, 'code' => 'analysis-'.$viewport, 'timezone' => 'UTC',
+            ]);
+            DB::table('departments')->insert([
+                'branch_id' => $branch, 'name' => 'Billing', 'code' => 'billing',
+            ]);
+            $reference = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'browser'), [
+                'branch_id' => $branch, 'message' => 'Synthetic billing delay for '.$viewport.'.', 'language' => 'en',
+            ], (string) Str::uuid())['reference'];
+            $feedback = DB::table('feedback')->where('reference', $reference)->value('id');
+            $analysis = DB::table('feedback_analyses')->where('feedback_id', $feedback)->value('id');
+            app()->call([new AnalyzeFeedback($analysis), 'handle']);
         }
     }
 }

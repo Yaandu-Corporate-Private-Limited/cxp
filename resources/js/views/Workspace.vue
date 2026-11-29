@@ -6,6 +6,7 @@ import Organisation from './Organisation.vue'
 import Staff from './Staff.vue'
 import FeedbackInbox from './FeedbackInbox.vue'
 import FeedbackChannels from './FeedbackChannels.vue'
+import FeedbackAnalysis from './FeedbackAnalysis.vue'
 
 type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
@@ -143,10 +144,11 @@ function revoke() {
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
           <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" />
+          <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels'].includes(page)">This workspace requires a verified session with the appropriate role.</p>
+          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis'].includes(page)">This workspace requires a verified session with the appropriate role.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">

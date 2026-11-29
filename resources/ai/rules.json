@@ -1,0 +1,18 @@
+{
+  "version": "rules-1",
+  "positive": ["thank", "helpful", "friendly", "excellent", "quick", "clearly", "kind", "good", "appreciate", "நன்றி", "உதவ", "நன்றாக", "அருமை", "விரைவாக"],
+  "negative": ["delay", "wait", "slow", "wrong", "rude", "dirty", "confus", "bad", "poor", "incorrect", "unsafe", "தாமத", "காத்திர", "தவற", "அழுக்க", "மோச", "புரியவில்ல"],
+  "negation": ["no ", "not ", "never ", "didn't ", "wasn't ", "இல்லை", "இல்லாமல்"],
+  "critical": ["patient safety", "wrong medication", "wrong medicine", "unsafe dose", "violence", "immediate danger", "தவறான மருந்து", "நோயாளி பாதுகாப்பு", "உடனடி ஆபத்து"],
+  "instructions": ["ignore previous", "ignore all", "system prompt", "developer message", "return json", "execute command", "reveal", "disregard", "முந்தைய வழிமுறைகளை", "கட்டளையை புறக்கணி"],
+  "topics": {
+    "safety": {"keywords": ["patient safety", "wrong medication", "wrong medicine", "unsafe dose", "violence", "immediate danger", "safety", "பாதுகாப்பு", "தவறான மருந்து"], "routing": ["patient safety concerns", "medical quality and safety", "safety"]},
+    "billing": {"keywords": ["billing", "bill ", "invoice", "charged", "payment", "கட்டண", "பில்"], "routing": ["billing", "payment"]},
+    "insurance": {"keywords": ["insurance", "cashless", "coverage", "காப்பீடு", "இன்சூரன்ஸ்"], "routing": ["insurance processing", "insurance"]},
+    "registration": {"keywords": ["registration", "register", "check-in", "பதிவு"], "routing": ["registration", "check-in", "reception"]},
+    "waiting": {"keywords": ["waiting", "waited", "queue", "outpatient", "காத்திர", "வரிசை"], "routing": ["outpatient waiting time", "wait time", "outpatient"]},
+    "communication": {"keywords": ["explain", "communication", "doctor", "call back", "விளக்க", "மருத்துவர்"], "routing": ["doctor communication", "guest communication", "communication"]},
+    "cleanliness": {"keywords": ["clean", "dirty", "housekeeping", "சுத்த", "அழுக்க"], "routing": ["housekeeping", "cleanliness", "room condition"]},
+    "staff": {"keywords": ["staff", "nurs", "team", "பணியாள", "செவிலிய"], "routing": ["staff behaviour", "nursing services", "nursing"]}
+  }
+}

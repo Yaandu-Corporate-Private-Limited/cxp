@@ -166,6 +166,7 @@ function submitEntry() {
   <h1>Feedback inbox</h1>
   <div class="button-row">
     <button v-if="intakeBranches.length" class="primary" @click="intakeForm = !intakeForm; detail = null">Record feedback</button>
+    <RouterLink to="/feedback-analysis">AI classification review</RouterLink>
     <RouterLink v-if="canManageChannels" to="/feedback-channels">Feedback channels</RouterLink>
   </div>
   <p v-if="error" role="alert" class="error">{{ error }}</p>

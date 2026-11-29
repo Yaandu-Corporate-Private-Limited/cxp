@@ -17,3 +17,7 @@ The organisation and staff browser flows passed at 1440×900, 768×1024 and 390�
 ## Sprint 3 feedback intake
 
 Playwright covered the public QR form, staff channel configuration, scoped inbox and Kanban at 1440×900, 768×1024 and 390×844. Screenshots are under test-results/sprint-03 in the local run. Manual spot checks reviewed mobile form wrapping and consent, tablet QR controls, and desktop filters and Kanban. The channel checkbox now normalises database booleans, and the responsive rerun checks its initial state. The local tests exercised anonymous submission and staff triage. External iframe embedding and the full screen-reader audit remain planned checks.
+
+## Sprint 4 classification review
+
+Playwright completed the classification correction flow at 1440×900, 768×1024 and 390×844. The review screenshots show the original recommendation and a saved correction with its reason. Manual spot checks reviewed desktop queue rows and mobile readability of the original recommendation, decision and history. Browser fixtures used PHP fallback, and the private rules service was validated separately from the Compose worker.

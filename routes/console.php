@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Intelligence\AnalyzeFeedback;
+use App\Modules\Intelligence\FeedbackAnalysis;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
@@ -54,3 +57,32 @@ Artisan::command('feedback:purge-expired', function (): void {
 })->purpose('Purge expired feedback and derived data when no private object is attached');
 
 Schedule::command('feedback:purge-expired')->daily()->withoutOverlapping();
+
+Artisan::command('feedback:queue-analysis {--backfill : Include pre-existing eligible feedback}', function (FeedbackAnalysis $analysis): void {
+    if (! config('feedback_ai.enabled')) {
+        return;
+    }
+
+    if ($this->option('backfill')) {
+        $eligible = DB::table('feedback')->whereIn('source', config('feedback_ai.sources'))->where('expires_at', '>', now())
+            ->whereNotExists(fn ($query) => $query->from('feedback_analyses')->whereColumn('feedback_analyses.feedback_id', 'feedback.id'));
+        foreach ($eligible->orderBy('id')->limit(500)->get(['id', 'source', 'message']) as $row) {
+            $analysis->enqueue($row->id, $row->source, Crypt::decryptString($row->message));
+        }
+    }
+
+    $ids = DB::table('feedback_analyses as analysis')->join('feedback', 'feedback.id', '=', 'analysis.feedback_id')
+        ->where('feedback.expires_at', '>', now())->whereIn('feedback.source', config('feedback_ai.sources'))
+        ->where(fn ($query) => $query->where('analysis.state', 'pending')->orWhere(
+            fn ($stale) => $stale->where('analysis.state', 'processing')->where('analysis.claimed_at', '<=', now()->subMinutes(2))
+        ))
+        ->orderByDesc('analysis.critical_hint')->orderBy('analysis.id')->limit(60)->pluck('analysis.id');
+
+    foreach ($ids as $id) {
+        dispatch(new AnalyzeFeedback($id));
+    }
+
+    $this->info('Feedback analysis candidates: '.$ids->count());
+})->purpose('Queue eligible first-party feedback for private classification');
+
+Schedule::command('feedback:queue-analysis')->everyMinute()->withoutOverlapping();
