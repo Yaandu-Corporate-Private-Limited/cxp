@@ -14,9 +14,11 @@ test('staff sign-in and recovery are available by keyboard', async ({ page }, te
   await page.screenshot({ path: testInfo.outputPath('password-recovery.png') })
   await page.goto('/reset-password/synthetic-token?email=browser%40example.test')
   await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
+  await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer')
   await page.screenshot({ path: testInfo.outputPath('password-reset.png') })
   await page.getByRole('link', { name: 'Back to sign-in' }).click()
   await expect(page).toHaveURL(/\/login$/)
+  await expect(page.locator('meta[name="referrer"]')).toHaveCount(0)
 })
 
 test('staff-only routes direct anonymous users to sign-in', async ({ page }) => {

@@ -36,7 +36,7 @@ async function submit() {
       await api.post('/reset-password', {
         email: email.value, password: password.value, password_confirmation: confirmation.value, token: route.params.token,
       })
-      await router.push('/login')
+      window.location.assign('/login')
       return
     }
     if (challenge.value) {
@@ -78,7 +78,7 @@ async function submit() {
       </form>
       <button v-if="challenge" class="text-button" type="button" @click="recovery = !recovery; code = ''">{{ recovery ? 'Use authenticator code' : 'Use a recovery code' }}</button>
       <RouterLink v-else-if="mode === 'login'" to="/forgot-password">Forgot password?</RouterLink>
-      <RouterLink v-else to="/login">Back to sign-in</RouterLink>
+      <a v-else href="/login">Back to sign-in</a>
     </div>
   </main>
 </template>
