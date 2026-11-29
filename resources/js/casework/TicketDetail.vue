@@ -2,12 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../session'
 import ActivityList from './ActivityList.vue'
+import TicketSlaPanel from './TicketSlaPanel.vue'
 import TicketFields from './TicketFields.vue'
 import { caseError, label, newTicket, type Activity, type Category, type Department, type Option, type TicketRow } from './types'
 
 type Detail = TicketRow & {
   case_reference: string; category_id: number | null; mandatory: boolean; investigation: string | null; resolution_summary: string | null
   can_view_case: boolean; can_reject_assignment: boolean; can_work: boolean; can_assign: boolean; can_verify: boolean; can_manage_dependencies: boolean; evidence_enabled: boolean
+  workflow: { name: string; version: number }; transitions: { status: string; reason_required: boolean }[]
   dependencies: { reference: string; title: string; status: string }[]; has_blockers: boolean; activity: Activity[]
 }
 type Attachment = { reference: string; name: string; bytes: number }
@@ -19,7 +21,8 @@ const candidates = ref<{ reference: string; title: string }[]>([])
 const investigation = ref('')
 const summary = ref('')
 const comment = ref('')
-const reason = ref('')
+const reasons = ref<Record<string, string>>({})
+const slaRevision = ref(0)
 const dependency = ref('')
 const destination = ref(newTicket())
 const assignmentReason = ref('')
@@ -37,7 +40,7 @@ const error = ref('')
 const notice = ref('')
 const path = computed(() => '/api/v1/tickets/' + props.reference)
 const allowedDepartments = computed(() => props.departments.filter(department => department.active && department.branch_id === detail.value?.branch_id))
-const canEdit = computed(() => detail.value?.can_work && ['open', 'in_progress'].includes(detail.value.status))
+const canEdit = computed(() => detail.value?.can_work && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.value.status))
 
 async function load() {
   const [ticket, evidence] = await Promise.all([api.get<{ data: Detail }>(path.value), api.get<{ data: Attachment[] }>(path.value + '/attachments')])
@@ -78,10 +81,23 @@ async function perform(action: () => Promise<unknown>, message: string) {
 
 function transition(status: string) {
   return perform(async () => {
-    await api.post(path.value + '/transition', { status, reason: reason.value || null, resolution_summary: summary.value || null })
-    reason.value = ''
+    await api.post(path.value + '/transition', { status, reason: reasons.value[status] || null, resolution_summary: summary.value || null })
+    reasons.value = {}
+    slaRevision.value++
     summary.value = ''
   }, 'Ticket status updated.')
+}
+
+function transitionLabel(status: string) {
+  if (status === 'in_progress') {
+    return ['pending_verification', 'resolved'].includes(detail.value?.status ?? '') ? 'Return to investigation' : 'Start investigation'
+  }
+  return {
+    acknowledged: 'Acknowledge ticket',
+    action_in_progress: 'Start corrective action',
+    pending_verification: 'Submit for verification',
+    resolved: 'Verify resolution',
+  }[status] ?? label(status)
 }
 
 function openAssignment() {
@@ -176,10 +192,9 @@ async function download(reference: string) {
       <p v-if="detail.has_blockers" class="error">This ticket has unresolved prerequisites.</p>
 
       <div class="button-row">
-        <button v-if="detail.can_assign && ['open', 'in_progress'].includes(detail.status)" class="secondary" @click="openAssignment">Change assignment</button>
+        <button v-if="detail.can_assign && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.status)" class="secondary" @click="openAssignment">Change assignment</button>
         <button v-if="detail.can_reject_assignment" class="secondary" @click="showRejection = !showRejection">Return assignment</button>
         <button v-if="detail.can_assign" class="secondary" @click="editRule">Department assignment rule</button>
-        <button v-if="detail.can_work && detail.status === 'open'" class="primary" :disabled="busy" @click="transition('in_progress')">Start investigation</button>
       </div>
       <form v-if="showAssignment" class="structure-editor" @submit.prevent="assign">
         <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer />
@@ -202,19 +217,17 @@ async function download(reference: string) {
         <button class="secondary" :disabled="busy">Save investigation</button>
       </form>
       <p v-else-if="detail.investigation" class="feedback-message">{{ detail.investigation }}</p>
-      <form v-if="detail.can_work && detail.status === 'in_progress'" class="structure-editor" @submit.prevent="transition('pending_verification')">
-        <label>Resolution action summary <textarea v-model="summary" rows="3" maxlength="4000" required></textarea></label>
-        <button class="primary" :disabled="busy">Submit for verification</button>
+      <p v-if="detail.resolution_summary" class="feedback-message">Resolution summary {{ detail.resolution_summary }}</p>
+      <form v-for="edge in detail.transitions" :key="edge.status" class="structure-editor" @submit.prevent="transition(edge.status)">
+        <label v-if="edge.status === 'pending_verification'">Resolution action summary <textarea v-model="summary" rows="3" maxlength="4000" required></textarea></label>
+        <label v-if="edge.reason_required">
+          {{ transitionLabel(edge.status) === 'Return to investigation' ? 'Reason for returning to investigation' : 'Reason to ' + transitionLabel(edge.status).toLowerCase() }}
+          <textarea v-model="reasons[edge.status]" maxlength="1000" rows="2" required></textarea>
+        </label>
+        <button :class="transitionLabel(edge.status) === 'Return to investigation' ? 'secondary' : 'primary'" :disabled="busy || (edge.status === 'resolved' && detail.has_blockers)">{{ transitionLabel(edge.status) }}</button>
       </form>
-      <p v-else-if="detail.resolution_summary" class="feedback-message">Resolution summary {{ detail.resolution_summary }}</p>
 
-      <div v-if="detail.can_verify && ['pending_verification', 'resolved'].includes(detail.status)" class="structure-editor">
-        <button v-if="detail.status === 'pending_verification'" class="primary" :disabled="busy || detail.has_blockers" @click="transition('resolved')">Verify resolution</button>
-        <form class="structure-editor" @submit.prevent="transition('in_progress')">
-          <label>Reason for returning to investigation <textarea v-model="reason" maxlength="1000" rows="2" required></textarea></label>
-          <button class="secondary" :disabled="busy">Return to investigation</button>
-        </form>
-      </div>
+      <TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" />
 
       <h3>Prerequisite tickets</h3>
       <ul class="record-list">

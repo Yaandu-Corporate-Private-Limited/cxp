@@ -3,6 +3,8 @@
 use App\Models\User;
 use App\Modules\Intelligence\AnalyzeFeedback;
 use App\Modules\Intelligence\FeedbackAnalysis;
+use App\Modules\Workflow\TicketWorkflow;
+use App\Modules\Workflow\WorkflowNotices;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -86,3 +88,32 @@ Artisan::command('feedback:queue-analysis {--backfill : Include pre-existing eli
 })->purpose('Queue eligible first-party feedback for private classification');
 
 Schedule::command('feedback:queue-analysis')->everyMinute()->withoutOverlapping();
+
+Artisan::command('workflow:tick', function (TicketWorkflow $workflow): void {
+    $uninitialised = DB::table('tickets')->where('status', '<>', 'resolved')->whereNotExists(
+        fn ($query) => $query->from('ticket_workflows')->whereColumn('ticket_workflows.ticket_id', 'tickets.id')
+    )->orderBy('id')->limit(80)->pluck('id');
+    foreach ($uninitialised as $id) {
+        DB::transaction(function () use ($workflow, $id): void {
+            $ticket = DB::table('tickets')->where('id', $id)->lockForUpdate()->first();
+            if ($ticket !== null && $ticket->status !== 'resolved') {
+                $workflow->attach($ticket);
+            }
+        });
+    }
+
+    $due = DB::table('ticket_sla_timers')->where('state', 'running')->where(fn ($query) => $query->where('next_escalation_at', '<=', now())->orWhere(
+        fn ($reminder) => $reminder->whereNull('reminded_at')->where('remind_at', '<=', now())
+    )
+    )->orderBy('id')->limit(200)->pluck('id');
+    foreach ($due as $id) {
+        $workflow->tick($id);
+    }
+})->purpose('Initialise workflows and produce idempotent SLA reminders and escalations');
+
+Artisan::command('workflow:deliver', function (WorkflowNotices $notices): void {
+    $notices->deliver();
+})->purpose('Deliver persisted workflow notices');
+
+Schedule::command('workflow:tick')->everyMinute()->withoutOverlapping();
+Schedule::command('workflow:deliver')->everyMinute()->withoutOverlapping();

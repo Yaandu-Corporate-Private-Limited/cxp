@@ -11,6 +11,9 @@ use App\Modules\Feedback\IntakeController;
 use App\Modules\Intelligence\ReviewController;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
+use App\Modules\Workflow\NoticeController;
+use App\Modules\Workflow\TicketSlaController;
+use App\Modules\Workflow\WorkflowPolicyController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -31,6 +34,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         $branding = DB::table('organisation_settings')->where('id', 1)->first(['display_name', 'accent_colour']);
 
         return ['data' => [
+            'id' => $user->id,
+            'realtime' => config('broadcasting.default') === 'reverb' && config('broadcasting.connections.reverb.key')
+                ? ['key' => config('broadcasting.connections.reverb.key'), 'port' => config('broadcasting.reverb_browser_port')]
+                : null,
             'name' => $user->name, 'email' => $user->email,
             'administrator' => (bool) $user->is_administrator,
             'branding' => $branding,
@@ -59,6 +66,16 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::put('/branches/{branch}/categories/{id}', [StructureController::class, 'saveCategory'])->whereNumber(['branch', 'id']);
     Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
     Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
+
+    Route::get('/workflow-policies', [WorkflowPolicyController::class, 'index'])->can('manage-organisation');
+    Route::post('/workflow-policies', [WorkflowPolicyController::class, 'publish'])->can('manage-organisation');
+    Route::get('/tickets/{reference}/sla', [TicketSlaController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/tickets/{reference}/sla/milestones', [TicketSlaController::class, 'milestone'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/tickets/{reference}/sla/exceptions', [TicketSlaController::class, 'requestException'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/tickets/{reference}/sla/exceptions/{exception}', [TicketSlaController::class, 'decideException'])->where('reference', '[0-9A-Z]{26}')->whereNumber('exception');
+    Route::put('/tickets/{reference}/sla/events/{event}', [TicketSlaController::class, 'acknowledge'])->where('reference', '[0-9A-Z]{26}')->whereNumber('event');
+    Route::get('/workflow-notices', [NoticeController::class, 'index']);
+    Route::put('/workflow-notices/{notice}', [NoticeController::class, 'read'])->whereNumber('notice');
 
     Route::get('/cases', [CaseController::class, 'index']);
     Route::post('/cases', [CaseController::class, 'store']);

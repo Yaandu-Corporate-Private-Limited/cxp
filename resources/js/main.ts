@@ -25,6 +25,8 @@ const router = createRouter({
     { path: '/feedback/widget/:key', component: PublicFeedback },
     { path: '/feedback-inbox', component: Workspace },
     { path: '/casework', component: Workspace },
+    { path: '/workflow-policies', component: Workspace },
+    { path: '/workflow-notices', component: Workspace },
     { path: '/feedback-analysis', component: Workspace },
     { path: '/feedback-channels', component: Workspace },
   ],

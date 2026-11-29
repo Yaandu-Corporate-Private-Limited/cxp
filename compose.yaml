@@ -31,6 +31,8 @@ services:
     <<: *app
     user: www-data
     command: php artisan reverb:start
+    ports:
+      - "127.0.0.1:${REVERB_BROWSER_PORT:-8082}:8080"
     profiles: ["realtime"]
   ai:
     build:

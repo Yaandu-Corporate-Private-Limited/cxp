@@ -15,7 +15,7 @@ export type TicketRow = {
 export type Activity = { id: number; action: string; actor: string; occurred_at: string; detail: Record<string, string | number | null> }
 
 export const priorities = ['low', 'normal', 'high', 'urgent']
-export const ticketStates = ['open', 'in_progress', 'pending_verification', 'resolved']
+export const ticketStates = ['open', 'acknowledged', 'in_progress', 'action_in_progress', 'pending_verification', 'resolved']
 
 export function label(value: string) {
   return value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())

@@ -33,3 +33,9 @@ Open **Cases and tickets** to record a grievance. Select a branch and an account
 Use **Ticket list** or **Ticket Kanban** to review the work. **My tickets** filters to the current assignee. Start an investigation, record findings or internal comments, then submit a resolution action summary. An authorised reviewer can verify or return the ticket. High and urgent priorities require a verifier independent of the assignee and resolution submitter. Resolve required prerequisites and mandatory child tickets before closing a parent case.
 
 For automatic assignment, set a department strategy and optionally select default and backup staff. A transfer requires permissions in both departments and retains ownership history. An assignee may return work to the department with a reason.
+
+## Sprint 6 workflow policies
+
+Open **Workflow policies** with your verified administrator session. Select **Copy as draft** on a published version, choose a department and priority, and adjust the transition rules and working-minute targets. Publish to start a new version. Policy selection prefers a department and priority match, then department, then priority, then the installation baseline. Existing tickets retain their version and calendar at enrolment.
+
+Set branch time zone, working hours and holidays in **Organisation structure**. Department hours override branch hours when present. A calendar with no configured hours runs all day with branch holidays excluded. Assign the relevant department, branch, quality and executive roles for escalation routing. Staff can opt in to email notices in **My account**.

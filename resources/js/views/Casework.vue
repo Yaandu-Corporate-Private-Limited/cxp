@@ -157,7 +157,10 @@ onMounted(async () => {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
     await load()
     if (!createBranches.value.length && !caseRows.value.length) await setView('tickets')
-    if (typeof route.query.feedback === 'string' && createBranches.value.length) {
+    if (typeof route.query.ticket === 'string' && /^[0-9A-Z]{26}$/.test(route.query.ticket)) {
+      await setView('tickets')
+      openTicket(route.query.ticket)
+    } else if (typeof route.query.feedback === 'string' && createBranches.value.length) {
       await startCase()
       draft.value.feedback_reference = route.query.feedback
       await getSuggestions()

@@ -8,6 +8,8 @@ import FeedbackInbox from './FeedbackInbox.vue'
 import FeedbackChannels from './FeedbackChannels.vue'
 import FeedbackAnalysis from './FeedbackAnalysis.vue'
 import Casework from './Casework.vue'
+import WorkflowPolicies from './WorkflowPolicies.vue'
+import WorkflowNotices from './WorkflowNotices.vue'
 
 type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
@@ -128,6 +130,8 @@ function revoke() {
       <nav v-if="session.staff" v-show="navigationOpen" id="staff-navigation" aria-label="Staff navigation">
         <RouterLink to="/" exact-active-class="selected">Workspace</RouterLink>
         <RouterLink to="/account" exact-active-class="selected">My account</RouterLink>
+        <RouterLink v-if="session.staff.verified" to="/workflow-notices" exact-active-class="selected">Workflow notices</RouterLink>
+        <RouterLink v-if="session.staff.canManageOrganisation" to="/workflow-policies" exact-active-class="selected">Workflow policies</RouterLink>
         <RouterLink v-if="session.staff.verified" to="/casework" exact-active-class="selected">Cases and tickets</RouterLink>
         <RouterLink v-if="session.staff.verified" to="/feedback-inbox" exact-active-class="selected">Feedback inbox</RouterLink>
         <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
@@ -146,12 +150,14 @@ function revoke() {
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
           <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" />
+          <WorkflowNotices v-else-if="page === '/workflow-notices' && session.staff.verified" />
+          <WorkflowPolicies v-else-if="page === '/workflow-policies' && session.staff.canManageOrganisation" />
           <Casework v-else-if="page === '/casework' && session.staff.verified" />
           <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework'].includes(page)">This workspace requires a verified session with the appropriate role.</p>
+          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices'].includes(page)">This workspace requires a verified session with the appropriate role.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">

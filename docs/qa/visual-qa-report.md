@@ -25,3 +25,7 @@ Playwright completed the classification correction flow at 1440×900, 768×1024 
 ## Sprint 5 case and ticket workspace
 
 Playwright passed the casework flow at 1440×900, 768×1024 and 390×844. Screenshots cover a parent case with two departmental tickets, a resolved ticket with investigation and activity, and the paginated Kanban view. Visual review covered the desktop case summary, tablet board and mobile ticket detail. The browser regression checks confirm a fresh parent projection after a ticket update and preserve investigation entry while a status request is in progress.
+
+## Sprint 6 workflow and deadlines
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The verified staff flow published a policy, recorded a follow-up and opened a verified ticket from its notice. Screenshots in `test-results/sprint-06-verified` show the policy editor and ticket deadlines at all three widths. Visual review covered the desktop editor and the ticket deadline rows on tablet and mobile.

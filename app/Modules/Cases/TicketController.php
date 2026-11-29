@@ -3,6 +3,7 @@
 namespace App\Modules\Cases;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Workflow\TicketWorkflow;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class TicketController
         private StaffAccess $access,
         private TicketAssignment $assignment,
         private CaseActivity $activity,
+        private TicketWorkflow $workflow,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -55,6 +57,8 @@ class TicketController
         $department = (int) $row->department_id;
         $visibleDependencies = $this->scope($request)->join('ticket_dependencies as edge', 'edge.depends_on_id', '=', 'ticket.id')
             ->where('edge.ticket_id', $row->id)->get(['ticket.reference', 'ticket.title', 'ticket.status']);
+        $policy = $this->workflow->policy($row);
+        $transitions = $this->availableTransitions($request, $row, $policy);
         $visible = array_intersect_key((array) $row, array_flip([
             'reference', 'case_reference', 'branch_id', 'department_id', 'department', 'category_id',
             'assignee_id', 'assignee', 'title', 'status', 'priority',
@@ -63,12 +67,14 @@ class TicketController
         return response()->json(['data' => [
             ...$visible,
             'mandatory' => (bool) $row->mandatory,
+            'workflow' => ['name' => $policy->name, 'version' => $policy->version],
+            'transitions' => $transitions,
             'investigation' => $row->investigation === null ? null : Crypt::decryptString($row->investigation),
             'resolution_summary' => $row->resolution_summary === null ? null : Crypt::decryptString($row->resolution_summary),
             'can_view_case' => $this->access->allows($request->user(), 'case.view', $branch),
             'can_reject_assignment' => (int) $row->assignee_id === $request->user()->id
                 && $this->canWork($request, $row)
-                && in_array($row->status, ['open', 'in_progress'], true),
+                && in_array($row->status, ['open', 'acknowledged', 'in_progress', 'action_in_progress'], true),
             'can_work' => $this->canWork($request, $row),
             'evidence_enabled' => (bool) config('casework.evidence_scanner_enabled'),
             'can_assign' => $this->access->allows($request->user(), 'ticket.assign', $branch, $department),
@@ -119,6 +125,7 @@ class TicketController
             'title' => $values['title'], 'priority' => $values['priority'], 'mandatory' => $values['mandatory'],
             'assignee_id' => $assignee, 'created_at' => now(), 'updated_at' => now(),
         ]);
+        $this->workflow->attach(DB::table('tickets')->where('id', $id)->firstOrFail());
         $this->activity->record($case, $id, $actor, 'ticket_created', ['assignee_id' => $assignee]);
         $this->activity->record($case, null, $actor, 'departmental_ticket_added', ['ticket_reference' => $reference]);
 
@@ -138,7 +145,7 @@ class TicketController
             $branch = (int) $row->branch_id;
             $department = (int) $values['department_id'];
             abort_unless($this->access->allows($request->user(), 'ticket.assign', $branch, $department), 403);
-            abort_unless(in_array($row->status, ['open', 'in_progress'], true), 409, 'Return the ticket to investigation before changing assignment.');
+            abort_unless(in_array($row->status, ['open', 'acknowledged', 'in_progress', 'action_in_progress'], true), 409, 'Return the ticket to investigation before changing assignment.');
             $this->validateDepartment($branch, $department, $values['category_id'] ?? null);
             $assignee = $this->resolveAssignee($values, $branch, $department);
             DB::table('tickets')->where('id', $row->id)->update([
@@ -161,7 +168,7 @@ class TicketController
         DB::transaction(function () use ($request, $reference, $reason): void {
             [$row] = $this->locked($request, $reference, 'ticket.work');
             abort_unless((int) $row->assignee_id === $request->user()->id, 403);
-            abort_unless(in_array($row->status, ['open', 'in_progress'], true), 409);
+            abort_unless(in_array($row->status, ['open', 'acknowledged', 'in_progress', 'action_in_progress'], true), 409);
             DB::table('tickets')->where('id', $row->id)->update(['assignee_id' => null, 'updated_at' => now()]);
             $this->activity->record($row->case_id, $row->id, $request->user()->id, 'assignment_rejected', ['reason' => $reason]);
         });
@@ -174,7 +181,7 @@ class TicketController
         $text = $request->validate(['investigation' => ['required', 'string', 'max:6000']])['investigation'];
         DB::transaction(function () use ($request, $reference, $text): void {
             [$row] = $this->locked($request, $reference, 'ticket.work');
-            abort_unless(in_array($row->status, ['open', 'in_progress'], true), 409);
+            abort_unless(in_array($row->status, ['open', 'acknowledged', 'in_progress', 'action_in_progress'], true), 409);
             DB::table('tickets')->where('id', $row->id)->update([
                 'investigation' => Crypt::encryptString($text), 'updated_at' => now(),
             ]);
@@ -206,17 +213,14 @@ class TicketController
             [$row, $case] = $this->locked($request, $reference);
             $actor = $request->user();
             $target = $values['status'];
-            $transitions = [
-                'open' => ['in_progress'],
-                'in_progress' => ['pending_verification'],
-                'pending_verification' => ['in_progress', 'resolved'],
-                'resolved' => ['in_progress'],
-            ];
-            abort_unless(in_array($target, $transitions[$row->status] ?? [], true), 409, 'This ticket status cannot change to the requested state.');
+            $policy = $this->workflow->attach($row);
+            $edge = $this->workflow->definition($policy)['transitions'][$row->status.':'.$target] ?? null;
+            abort_if($edge === null, 409, 'This workflow does not allow the requested transition.');
+            abort_unless($this->allowsTransition($request, $row, $edge['permission']), 403);
             $verification = in_array($row->status, ['pending_verification', 'resolved'], true);
-            abort_unless($verification
-                ? $this->access->allows($actor, 'ticket.verify', (int) $row->branch_id, (int) $row->department_id)
-                : $this->canWork($request, $row), 403);
+            if (($edge['reason_required'] ?? false) && ! filled($values['reason'] ?? null)) {
+                throw ValidationException::withMessages(['reason' => 'The workflow requires a reason for this transition.']);
+            }
 
             $fields = ['status' => $target, 'updated_at' => now()];
             if ($target === 'pending_verification') {
@@ -245,6 +249,7 @@ class TicketController
             }
 
             DB::table('tickets')->where('id', $row->id)->update($fields);
+            $this->workflow->onTransition($row, $target, $actor->id);
             $this->activity->record($row->case_id, $row->id, $actor->id, 'ticket_status_changed', [
                 'from' => $row->status, 'to' => $target, 'reason' => $values['reason'] ?? null,
             ]);
@@ -359,7 +364,30 @@ class TicketController
         return [$row, $case];
     }
 
-    private function canWork(Request $request, object $row): bool
+    private function availableTransitions(Request $request, object $ticket, object $policy): array
+    {
+        $values = [];
+        foreach ($this->workflow->definition($policy)['transitions'] as $edge => $rule) {
+            [$from, $to] = explode(':', $edge);
+            if ($from === $ticket->status && $this->allowsTransition($request, $ticket, $rule['permission'])) {
+                $values[] = ['status' => $to, 'reason_required' => (bool) $rule['reason_required']
+                    || ($to === 'in_progress' && in_array($from, ['pending_verification', 'resolved'], true))];
+            }
+        }
+
+        return $values;
+    }
+
+    private function allowsTransition(Request $request, object $ticket, string $permission): bool
+    {
+        return match ($permission) {
+            'work' => $this->canWork($request, $ticket),
+            'verify' => $this->access->allows($request->user(), 'ticket.verify', $ticket->branch_id, $ticket->department_id),
+            default => $this->access->allows($request->user(), 'case.manage', $ticket->branch_id),
+        };
+    }
+
+    public function canWork(Request $request, object $row): bool
     {
         $user = $request->user();
         $branch = (int) $row->branch_id;

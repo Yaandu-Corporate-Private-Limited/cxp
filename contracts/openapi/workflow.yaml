@@ -1,0 +1,143 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Workflows and Service-Level Deadlines
+  version: 0.6.0
+security:
+  - staffSession: []
+paths:
+  /api/v1/workflow-policies:
+    get:
+      summary: List published policies and the available edges and milestones
+      responses:
+        '200': {description: Policy catalogue for an MFA-verified organisation administrator}
+        '403': {description: Organisation administration permission required}
+    post:
+      summary: Publish an immutable workflow version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, transitions, sla_minutes, reminder_minutes, escalation_minutes]
+              properties:
+                name: {type: string, maxLength: 120}
+                department_id: {type: [integer, 'null']}
+                priority: {enum: [low, normal, high, urgent, null]}
+                transitions:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    required: [permission, reason_required]
+                    properties:
+                      permission: {enum: [work, verify, manage]}
+                      reason_required: {type: boolean}
+                sla_minutes:
+                  type: object
+                  required: [acknowledgement, first_response, investigation, containment, corrective_action, internal_resolution, customer_follow_up]
+                  additionalProperties: {type: integer, minimum: 1, maximum: 10080}
+                reminder_minutes: {type: integer, minimum: 0, maximum: 10080}
+                escalation_minutes: {type: integer, minimum: 1, maximum: 10080}
+      responses:
+        '201': {description: Published policy identifier}
+        '422': {description: Invalid scope, transition path, permission or deadline}
+  /api/v1/tickets/{reference}/sla:
+    parameters:
+      - $ref: '#/components/parameters/Ticket'
+    get:
+      summary: List scoped deadlines, exceptions, escalations and verification decisions
+      responses:
+        '200': {description: Current timer cycle and recent deadline activity}
+        '404': {description: Ticket unavailable to the staff member}
+  /api/v1/tickets/{reference}/sla/milestones:
+    parameters:
+      - $ref: '#/components/parameters/Ticket'
+    post:
+      summary: Record a manual milestone with an audit note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [milestone, reason]
+              properties:
+                milestone: {enum: [first_response, containment, customer_follow_up]}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '200': {description: Milestone recorded}
+        '409': {description: Milestone is inactive or was already recorded}
+  /api/v1/tickets/{reference}/sla/exceptions:
+    parameters:
+      - $ref: '#/components/parameters/Ticket'
+    post:
+      summary: Request a deadline pause or resume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timer_id, action, reason]
+              properties:
+                timer_id: {type: integer}
+                action: {enum: [pause, resume]}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '201': {description: Exception request recorded}
+        '409': {description: Timer state conflicts with the requested action or a request is already pending}
+  /api/v1/tickets/{reference}/sla/exceptions/{exception}:
+    parameters:
+      - $ref: '#/components/parameters/Ticket'
+      - {name: exception, in: path, required: true, schema: {type: integer}}
+    put:
+      summary: Decide a deadline pause or resume as an independent scoped verifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: {enum: [approved, declined]}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '200': {description: Exception decision recorded}
+        '403': {description: Independent scoped verifier required}
+        '409': {description: Request decided or timer state changed}
+  /api/v1/tickets/{reference}/sla/events/{event}:
+    parameters:
+      - $ref: '#/components/parameters/Ticket'
+      - {name: event, in: path, required: true, schema: {type: integer}}
+    put:
+      summary: Acknowledge a breach as a scoped verifier
+      responses:
+        '200': {description: Escalation acknowledged}
+  /api/v1/workflow-notices:
+    get:
+      summary: List the signed-in MFA-verified staff member's recent notices
+      responses:
+        '200': {description: Notice text and ticket references that remain in scope}
+  /api/v1/workflow-notices/{notice}:
+    parameters:
+      - {name: notice, in: path, required: true, schema: {type: integer}}
+    put:
+      summary: Mark one of the signed-in staff member's notices as read
+      responses:
+        '200': {description: Notice read}
+        '404': {description: Notice unavailable to the staff member}
+components:
+  parameters:
+    Ticket:
+      name: reference
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[0-9A-Z]{26}$'}
+  schemas:
+    Reason: {type: string, minLength: 1, maxLength: 1000}
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-cx-session

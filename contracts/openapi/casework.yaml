@@ -280,7 +280,7 @@ components:
               reason: {type: string, maxLength: 1000}
   schemas:
     Priority: {type: string, enum: [low, normal, high, urgent]}
-    TicketStatus: {type: string, enum: [open, in_progress, pending_verification, resolved]}
+    TicketStatus: {type: string, enum: [open, acknowledged, in_progress, action_in_progress, pending_verification, resolved]}
     Assignment:
       type: object
       required: [department_id, assignment]

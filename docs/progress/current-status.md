@@ -1,6 +1,6 @@
 # Sprint 0 completion report
 
-See the [Sprint 5 cases and tickets report](sprint-05.md) for current implementation status and the [Sprint 4 private classification report](sprint-04.md) for the previous release.
+See the [Sprint 6 workflow report](sprint-06.md) for current implementation status and the [Sprint 5 cases and tickets report](sprint-05.md) for the previous release.
 
 **Date** 29 November 2026
 

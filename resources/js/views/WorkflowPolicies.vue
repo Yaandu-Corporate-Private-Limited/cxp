@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../session'
+import { caseError, label, priorities } from '../casework/types'
+
+type Permission = 'work' | 'manage' | 'verify'
+type Edge = { permission: Permission; reason_required: boolean }
+type Definition = { transitions: Record<string, Edge>; sla_minutes: Record<string, number>; reminder_minutes: number; escalation_minutes: number }
+type Policy = { id: number; version: number; name: string; department_id: number | null; priority: string | null; definition: Definition }
+type Draft = Definition & Pick<Policy, 'name' | 'department_id' | 'priority'>
+type Catalogue = { policies: Policy[]; edges: Record<string, Permission>; milestones: Record<string, number> }
+const catalogue = ref<Catalogue>()
+const directory = ref<{ branches: { id: number; name: string }[]; departments: { id: number; branch_id: number; name: string; active: boolean }[] }>()
+const draft = ref<Draft>()
+const error = ref('')
+const notice = ref('')
+const busy = ref(false)
+const activeDepartments = computed(() => directory.value?.departments.filter(department => department.active) ?? [])
+
+function departmentName(id: number | null) {
+  if (id === null) return 'All departments'
+  const department = directory.value?.departments.find(item => item.id === id)
+  if (!department) return 'Department ' + id
+  const branch = directory.value?.branches.find(item => item.id === department.branch_id)
+  return branch ? branch.name + ' · ' + department.name : department.name
+}
+
+function copy(policy: Policy) {
+  draft.value = {
+    ...JSON.parse(JSON.stringify(policy.definition)),
+    name: policy.name, department_id: policy.department_id, priority: policy.priority,
+  }
+  error.value = ''
+  notice.value = ''
+}
+
+function toggle(route: string, permission: Permission, selected: boolean) {
+  if (!draft.value) return
+  if (selected) draft.value.transitions[route] = { permission, reason_required: false }
+  else delete draft.value.transitions[route]
+}
+
+async function load() {
+  catalogue.value = (await api.get<Catalogue>('/api/v1/workflow-policies')).data
+}
+
+onMounted(async () => {
+  try {
+    const [, structure] = await Promise.all([load(), api.get('/api/v1/organisation/structure')])
+    directory.value = structure.data
+  } catch (failure) {
+    error.value = caseError(failure, 'Workflow policies could not be loaded.')
+  }
+})
+
+async function publish() {
+  if (!draft.value) return
+  error.value = ''
+  notice.value = ''
+  busy.value = true
+  try {
+    await api.post('/api/v1/workflow-policies', draft.value)
+    draft.value = undefined
+    await load()
+    notice.value = 'Workflow version published.'
+  } catch (failure) {
+    error.value = caseError(failure, 'The workflow could not be published.')
+  } finally {
+    busy.value = false
+  }
+}
+
+function routeLabel(route: string) {
+  return route.split(':').map(label).join(' → ')
+}
+</script>
+
+<template>
+  <h1>Workflow policies</h1>
+  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <p v-if="notice" role="status">{{ notice }}</p>
+  <template v-if="catalogue">
+    <section class="panel structure-editor" aria-labelledby="published-policies">
+      <h2 id="published-policies">Published versions</h2>
+      <p>New tickets use the most specific published policy. Existing tickets keep their assigned version.</p>
+      <ul class="record-list">
+        <li v-for="policy in catalogue.policies" :key="policy.id">
+          <strong>{{ policy.name }} · Version {{ policy.version }}</strong>
+          <span>{{ departmentName(policy.department_id) }} · {{ policy.priority ? label(policy.priority) : 'All priorities' }}</span>
+          <button class="secondary" :disabled="busy" @click="copy(policy)">Copy as draft</button>
+        </li>
+      </ul>
+    </section>
+    <form v-if="draft" class="panel structure-editor" @submit.prevent="publish">
+      <h2>Publish a workflow version</h2>
+      <label>Policy name <input v-model="draft.name" maxlength="120" required></label>
+      <label>Department
+        <select v-model="draft.department_id">
+          <option :value="null">All departments</option>
+          <option v-for="department in activeDepartments" :key="department.id" :value="department.id">{{ departmentName(department.id) }}</option>
+        </select>
+      </label>
+      <label>Priority
+        <select v-model="draft.priority">
+          <option :value="null">All priorities</option>
+          <option v-for="priority in priorities" :key="priority" :value="priority">{{ label(priority) }}</option>
+        </select>
+      </label>
+      <fieldset class="structure-editor">
+        <legend>Ticket transitions</legend>
+        <div v-for="(permission, route) in catalogue.edges" :key="route" class="structure-editor">
+          <label class="checkbox-label">
+            <input type="checkbox" :checked="!!draft.transitions[route]" @change="toggle(route, permission, ($event.target as HTMLInputElement).checked)">
+            {{ routeLabel(route) }}
+          </label>
+          <template v-if="draft.transitions[route]">
+            <label v-if="permission !== 'verify'">Who can move {{ routeLabel(route).toLowerCase() }}
+              <select v-model="draft.transitions[route]!.permission">
+                <option value="work">Ticket workers</option><option value="manage">Case managers</option><option value="verify">Ticket verifiers</option>
+              </select>
+            </label>
+            <label class="checkbox-label">
+              <input v-model="draft.transitions[route]!.reason_required" type="checkbox">
+              Require a reason for {{ routeLabel(route).toLowerCase() }}
+            </label>
+          </template>
+        </div>
+      </fieldset>
+      <fieldset class="structure-editor">
+        <legend>Service-level deadlines in working minutes</legend>
+        <label v-for="(_, milestone) in catalogue.milestones" :key="milestone">
+          {{ label(milestone) }} <input v-model.number="draft.sla_minutes[milestone]" type="number" min="1" max="10080" required>
+        </label>
+        <label>Reminder lead time <input v-model.number="draft.reminder_minutes" type="number" min="0" max="10080" required></label>
+        <label>Escalation interval <input v-model.number="draft.escalation_minutes" type="number" min="1" max="10080" required></label>
+      </fieldset>
+      <div class="button-row">
+        <button class="primary" :disabled="busy">Publish workflow version</button>
+        <button class="secondary" type="button" :disabled="busy" @click="draft = undefined">Discard draft</button>
+      </div>
+    </form>
+  </template>
+</template>
