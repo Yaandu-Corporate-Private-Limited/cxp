@@ -4,10 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 
 type Settings = { name: string; industry: string; timezone: string; locale: string }
+type SettingsOptions = { industries: string[]; timezones: string[] }
+type SettingsResponse = { data: Settings; options: SettingsOptions }
 const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
+const settingsOptions = ref<SettingsOptions | null>(null)
 const page = computed(() => route.path)
 const error = ref('')
 const notice = ref('')
@@ -23,7 +26,9 @@ onMounted(async () => {
   try {
     await session.load()
     if (page.value === '/settings' && session.staff?.canManageOrganisation) {
-      settings.value = (await api.get('/api/v1/organisation/settings')).data.data
+      const { data } = await api.get<SettingsResponse>('/api/v1/organisation/settings')
+      settings.value = data.data
+      settingsOptions.value = data.options
     }
   } catch (failure) {
     if ((failure as { response?: { status?: number } }).response?.status === 401) {
@@ -51,7 +56,9 @@ async function perform(action: () => Promise<void>) {
 
 function saveSettings() {
   return perform(async () => {
-    settings.value = (await api.put('/api/v1/organisation/settings', settings.value)).data.data
+    const { data } = await api.put<SettingsResponse>('/api/v1/organisation/settings', settings.value)
+    settings.value = data.data
+    settingsOptions.value = data.options
     notice.value = 'Organisation settings saved.'
   })
 }
@@ -115,10 +122,20 @@ function revoke() {
         <template v-if="session.staff">
           <template v-if="page === '/settings'">
             <h1>Organisation settings</h1>
-            <form v-if="settings" class="panel" @submit.prevent="saveSettings">
+            <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">
               <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
-              <label>Industry <input v-model="settings.industry" maxlength="80" required></label>
-              <label>Time zone <input v-model="settings.timezone" placeholder="Asia/Kolkata" required></label>
+              <label>Industry
+                <select v-model="settings.industry" required>
+                  <option v-for="industry in settingsOptions.industries" :key="industry" :value="industry">{{ industry }}</option>
+                </select>
+              </label>
+              <label>Time zone
+                <select v-model="settings.timezone" required>
+                  <option v-for="timezone in settingsOptions.timezones" :key="timezone" :value="timezone">
+                    {{ timezone === 'Asia/Kolkata' ? 'India Standard Time (Asia/Kolkata)' : timezone.replaceAll('_', ' ') }}
+                  </option>
+                </select>
+              </label>
               <label>Default locale
                 <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
               </label>

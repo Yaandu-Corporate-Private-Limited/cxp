@@ -41,8 +41,19 @@ class FoundationTest extends TestCase
             ->assertNoContent();
         $this->assertAuthenticatedAs($admin);
 
-        $this->putJson('/api/v1/organisation/settings', [...$this->settings(), 'timezone' => 'invalid'])
-            ->assertUnprocessable();
+        config([
+            'organisation.industries' => ['General', 'Healthcare', 'Custom industry'],
+            'organisation.timezones' => ['Asia/Kolkata'],
+        ]);
+        DB::table('organisation_settings')->where('id', 1)->update(['industry' => 'Existing industry']);
+        $this->getJson('/api/v1/organisation/settings')->assertOk()
+            ->assertJsonPath('data.industry', 'Existing industry')
+            ->assertJsonPath('options.industries', ['General', 'Healthcare', 'Custom industry', 'Existing industry'])
+            ->assertJsonPath('options.timezones', ['Asia/Kolkata', 'UTC']);
+        $this->putJson('/api/v1/organisation/settings', [...$this->settings(), 'timezone' => 'IST'])
+            ->assertUnprocessable()->assertJsonValidationErrors('timezone');
+        $this->putJson('/api/v1/organisation/settings', [...$this->settings(), 'industry' => 'Unconfigured'])
+            ->assertUnprocessable()->assertJsonValidationErrors('industry');
         $this->putJson('/api/v1/organisation/settings', $this->settings())->assertOk()
             ->assertJsonPath('data.name', 'Synthetic Group');
         $this->putJson('/api/v1/organisation/settings', $this->settings())->assertOk();

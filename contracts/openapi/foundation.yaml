@@ -34,7 +34,12 @@ paths:
       summary: Read the installation profile as a verified administrator
       security: [{staffSession: []}]
       responses:
-        '200': {description: Installation profile}
+        '200':
+          description: Installation profile and selectable settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationSettingsResponse'
         '401': {description: Authentication required}
         '403': {description: Verified administrator session required}
     put:
@@ -49,15 +54,39 @@ paths:
               required: [name, industry, timezone, locale]
               properties:
                 name: {type: string, maxLength: 120}
-                industry: {type: string, maxLength: 80}
-                timezone: {type: string, description: IANA time zone}
+                industry: {type: string, maxLength: 80, description: Value from options.industries}
+                timezone: {type: string, description: IANA identifier from options.timezones}
                 locale: {type: string, enum: [en, ta]}
       responses:
-        '200': {description: Updated profile}
+        '200':
+          description: Updated profile and selectable settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationSettingsResponse'
         '401': {description: Authentication required}
         '403': {description: Verified administrator session required}
         '422': {description: Validation failed}
 components:
+  schemas:
+    OrganisationSettingsResponse:
+      type: object
+      required: [data, options]
+      properties:
+        data:
+          type: object
+          required: [name, industry, timezone, locale]
+          properties:
+            name: {type: string}
+            industry: {type: string}
+            timezone: {type: string}
+            locale: {type: string, enum: [en, ta]}
+        options:
+          type: object
+          required: [industries, timezones]
+          properties:
+            industries: {type: array, items: {type: string}}
+            timezones: {type: array, items: {type: string}}
   securitySchemes:
     staffSession:
       type: apiKey

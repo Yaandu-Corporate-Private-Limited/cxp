@@ -2,6 +2,7 @@
 
 namespace App\Modules\Organisation;
 
+use DateTimeZone;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,15 +13,21 @@ class SettingsController
 {
     public function show(): JsonResponse
     {
-        return response()->json(['data' => $this->settings()->first()]);
+        $settings = $this->settings()->firstOrFail();
+
+        return response()->json([
+            'data' => $settings,
+            'options' => $this->options($settings),
+        ]);
     }
 
     public function update(Request $request): JsonResponse
     {
+        $options = $this->options($this->settings()->firstOrFail());
         $values = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'industry' => ['required', 'string', 'max:80'],
-            'timezone' => ['required', 'timezone'],
+            'industry' => ['required', 'string', 'max:80', Rule::in($options['industries'])],
+            'timezone' => ['required', 'string', Rule::in($options['timezones'])],
             'locale' => ['required', Rule::in(['en', 'ta'])],
         ]);
 
@@ -42,6 +49,23 @@ class SettingsController
         });
 
         return $this->show();
+    }
+
+    private function options(object $settings): array
+    {
+        // Preserve an existing industry even if it predates the configuration.
+        $industries = array_values(array_unique([...config('organisation.industries'), $settings->industry]));
+        $timezones = DateTimeZone::listIdentifiers();
+        $allowedTimezones = config('organisation.timezones');
+        if ($allowedTimezones !== null) {
+            $timezones = array_values(array_intersect($timezones, $allowedTimezones));
+        }
+        if (in_array($settings->timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)
+            && ! in_array($settings->timezone, $timezones, true)) {
+            $timezones[] = $settings->timezone;
+        }
+
+        return ['industries' => $industries, 'timezones' => $timezones];
     }
 
     private function settings(): Builder
