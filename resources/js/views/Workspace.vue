@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 import Organisation from './Organisation.vue'
 import Staff from './Staff.vue'
+import FeedbackInbox from './FeedbackInbox.vue'
+import FeedbackChannels from './FeedbackChannels.vue'
 
 type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
@@ -124,6 +126,7 @@ function revoke() {
       <nav v-if="session.staff" v-show="navigationOpen" id="staff-navigation" aria-label="Staff navigation">
         <RouterLink to="/" exact-active-class="selected">Workspace</RouterLink>
         <RouterLink to="/account" exact-active-class="selected">My account</RouterLink>
+        <RouterLink v-if="session.staff.verified" to="/feedback-inbox" exact-active-class="selected">Feedback inbox</RouterLink>
         <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
         <RouterLink v-if="session.staff.canManageOrganisation" to="/staff" exact-active-class="selected">Staff</RouterLink>
         <RouterLink v-if="session.staff.canManageOrganisation" to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
@@ -139,9 +142,11 @@ function revoke() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
-          <Organisation v-if="page === '/organisation' && session.staff.verified" />
+          <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" />
+          <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
+          <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="page === '/organisation' || page === '/staff'">This workspace requires a verified session with the appropriate role.</p>
+          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels'].includes(page)">This workspace requires a verified session with the appropriate role.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">

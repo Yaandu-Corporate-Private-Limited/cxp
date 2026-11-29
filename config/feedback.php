@@ -1,0 +1,17 @@
+<?php
+
+return [
+    'consent_version' => 'feedback-v1',
+    'retention_days' => [
+        'direct' => 180,
+        'qr' => 180,
+        'widget' => 180,
+        'manual' => 180,
+        'telephone' => 180,
+        'google_fixture' => 7,
+    ],
+    'synthetic_google_enabled' => false,
+    'statuses' => ['new', 'reviewed', 'dismissed'],
+    'sentiments' => ['unclassified', 'positive', 'neutral', 'negative', 'mixed'],
+    'priorities' => ['low', 'normal', 'high', 'urgent'],
+];

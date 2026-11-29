@@ -15,3 +15,9 @@ Sign in with your authenticator. In **Organisation structure**, create branches 
 In **Staff**, invite an employee using their work email. Invitations expire after 24 hours and can be reissued while pending. Local development sends them to Mailpit. Assign a role and its required branch or department scope. To arrange temporary coverage, select **Delegate** on an eligible scoped grant and choose an active colleague and expiry. Deactivating an account signs it out. Revoking the source grant also removes access from its delegates.
 
 Set the staff workspace display name and accent in **Organisation settings**. Staff members can save language and email preferences under **My account**. The notification engine will use these preferences when it is implemented.
+
+## Sprint 3 feedback channels and inbox
+
+The direct feedback form lists active branches. From **Feedback inbox**, open **Feedback channels** to create a QR or website widget for a branch and, optionally, a department. Download the QR image or copy the widget iframe. A widget accepts one HTTPS website origin, and public embedding requires a deployment reachable over HTTPS. Disabling a channel closes its form. Its retention period applies to new receipts.
+
+Use **Record feedback** for staff and telephone submissions. Search by reference or complete keywords. Filter by branch, department, source, status, sentiment, priority or UTC date range. List view supports bulk status changes and Kanban groups the current page by status. Open a feedback record for classification, duplicate candidates and internal notes. Access to contact email requires a separately assigned permission.

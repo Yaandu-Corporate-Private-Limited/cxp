@@ -13,3 +13,7 @@ The local Chromium run passed all nine tests and generated 21 captures. Manual s
 ## Sprint 2 organisation and access
 
 The organisation and staff browser flows passed at 1440×900, 768×1024 and 390×844. Playwright generated organisation-structure and staff-administration screenshots at each width with synthetic records. Manual spot checks reviewed desktop and tablet structure, and mobile staff invitation and role controls for hierarchy, wrapping and readability. Editors open before the directory and focus the first field so long department lists do not obscure a new form. Advanced screen-reader and pilot checks remain scheduled.
+
+## Sprint 3 feedback intake
+
+Playwright covered the public QR form, staff channel configuration, scoped inbox and Kanban at 1440×900, 768×1024 and 390×844. Screenshots are under test-results/sprint-03 in the local run. Manual spot checks reviewed mobile form wrapping and consent, tablet QR controls, and desktop filters and Kanban. The channel checkbox now normalises database booleans, and the responsive rerun checks its initial state. The local tests exercised anonymous submission and staff triage. External iframe embedding and the full screen-reader audit remain planned checks.

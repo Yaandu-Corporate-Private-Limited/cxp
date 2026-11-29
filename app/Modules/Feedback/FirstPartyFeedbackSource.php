@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Modules\Feedback;
+
+final readonly class FirstPartyFeedbackSource implements FeedbackSource
+{
+    public function __construct(private string $source, private string $namespace, private ?int $days = null) {}
+
+    public function kind(): string
+    {
+        return $this->source;
+    }
+
+    public function scope(): string
+    {
+        return $this->source.':'.$this->namespace;
+    }
+
+    public function retentionDays(): int
+    {
+        return $this->days ?? config('feedback.retention_days.'.$this->source);
+    }
+}

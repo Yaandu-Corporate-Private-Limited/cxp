@@ -1,0 +1,172 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Modules\Feedback\FeedbackIntake;
+use App\Modules\Feedback\SyntheticGoogleSource;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use LogicException;
+use Tests\TestCase;
+
+class FeedbackIntakeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_public_submission_requires_consent_encrypts_fields_and_replays_safely(): void
+    {
+        $branch = $this->branch('north');
+        $payload = $this->payload($branch) + ['contact_email' => 'synthetic@example.test'];
+        $this->postJson('/api/v1/public/feedback', [...$payload, 'consent' => false], $this->key())
+            ->assertUnprocessable()->assertJsonValidationErrors('consent');
+        $key = $this->key();
+        $reference = $this->postJson('/api/v1/public/feedback', $payload, $key)->assertCreated()->json('reference');
+        $this->postJson('/api/v1/public/feedback', $payload, $key)->assertOk()->assertExactJson(['reference' => $reference]);
+        $this->postJson('/api/v1/public/feedback', [...$payload, 'message' => 'Different feedback text'], $key)->assertConflict();
+
+        $row = DB::table('feedback')->where('reference', $reference)->first();
+        $this->assertSame('feedback-v1', $row->consent_version);
+        $this->assertNotSame($payload['message'], $row->message);
+        $this->assertSame($payload['message'], Crypt::decryptString($row->message));
+        $this->assertSame($payload['contact_email'], Crypt::decryptString($row->contact_email));
+        $this->assertDatabaseCount('feedback_events', 1);
+        $this->getJson('/api/v1/feedback/'.$reference)->assertUnauthorized();
+    }
+
+    public function test_qr_and_widget_use_configured_scope_and_widget_frames_are_restricted(): void
+    {
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $branch = $this->branch('north');
+        $other = $this->branch('south');
+        $department = $this->department($branch, 'Billing');
+        $channel = [
+            'branch_id' => $branch, 'department_id' => $department,
+            'name' => 'Reception QR', 'kind' => 'qr', 'retention_days' => 30,
+        ];
+        $qr = $this->postJson('/api/v1/feedback-channels', $channel)->assertCreated()->json('channel');
+        $form = '/api/v1/public/feedback/'.$qr['public_key'];
+        $this->getJson($form)->assertJsonCount(1, 'branches')->assertJsonPath('branches.0.id', $branch);
+        $this->postJson($form, $this->payload($other), $this->key())->assertCreated();
+        $this->assertDatabaseHas('feedback', ['source' => 'qr', 'branch_id' => $branch, 'department_id' => $department]);
+        $this->putJson('/api/v1/feedback-channels/'.$qr['id'], ['active' => false, 'retention_days' => 30])->assertOk();
+        $this->getJson($form)->assertNotFound();
+
+        $widget = [...$channel, 'kind' => 'widget', 'name' => 'Website'];
+        $this->postJson('/api/v1/feedback-channels', [...$widget, 'website_origin' => 'https://example.test; frame-ancestors *'])
+            ->assertUnprocessable()->assertJsonValidationErrors('website_origin');
+        $saved = $this->postJson('/api/v1/feedback-channels', [...$widget, 'website_origin' => 'https://example.test'])
+            ->assertCreated()->json('channel.public_key');
+        $this->withoutVite()->get('/feedback/widget/'.$saved)->assertOk()
+            ->assertHeader('Content-Security-Policy', 'frame-ancestors https://example.test');
+        $this->postJson('/api/v1/public/feedback/'.$saved, $this->payload($branch), $this->key())->assertCreated();
+        $this->assertDatabaseHas('feedback', ['source' => 'widget', 'branch_id' => $branch]);
+    }
+
+    public function test_inbox_is_scoped_and_bulk_actions_are_atomic(): void
+    {
+        $north = $this->branch('north');
+        $south = $this->branch('south');
+        $allowed = $this->department($north, 'Allowed');
+        $sibling = $this->department($north, 'Sibling');
+        $user = User::factory()->create();
+        DB::table('staff_grants')->insert([
+            'user_id' => $user->id, 'role' => 'department_head',
+            'branch_id' => $north, 'department_id' => $allowed,
+        ]);
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $first = $this->staffFeedback($north, $allowed);
+        $duplicate = $this->staffFeedback($north, $allowed);
+        $hidden = $this->staffFeedback($north, $sibling);
+        $elsewhere = $this->staffFeedback($south, null);
+        $this->signIn($user);
+
+        $this->getJson('/api/v1/feedback?q=registration')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/v1/feedback/'.$first)->assertJsonCount(1, 'data.duplicates')->assertJsonPath('data.duplicates.0.reference', $duplicate);
+        $this->getJson('/api/v1/feedback/'.$hidden)->assertNotFound();
+        $this->getJson('/api/v1/feedback/'.$elsewhere)->assertNotFound();
+        $this->putJson('/api/v1/feedback/bulk', ['references' => [$first, $hidden], 'status' => 'reviewed'])->assertNotFound();
+        $this->assertDatabaseHas('feedback', ['reference' => $first, 'status' => 'new']);
+        $this->putJson('/api/v1/feedback/'.$first.'/triage', [
+            'status' => 'reviewed', 'priority' => 'high', 'sentiment' => 'negative', 'department_id' => $sibling, 'service_category_id' => null,
+        ])->assertForbidden();
+
+        $this->postJson('/api/v1/feedback/'.$first.'/notes', ['note' => 'Synthetic internal note'])->assertCreated();
+        $this->getJson('/api/v1/feedback/'.$first)->assertJsonPath('data.events.0.note', 'Synthetic internal note');
+        $this->assertNotSame('Synthetic internal note', DB::table('feedback_events')->where('action', 'note')->value('note'));
+        $this->putJson('/api/v1/feedback/bulk', ['references' => [$first, $duplicate], 'status' => 'reviewed'])->assertOk();
+        $this->getJson('/api/v1/feedback?status=reviewed')->assertJsonCount(2, 'data');
+    }
+
+    public function test_retention_removes_expired_feedback_and_derived_records(): void
+    {
+        $branch = $this->branch('north');
+        config(['feedback.retention_days.direct' => 1]);
+        $reference = $this->postJson('/api/v1/public/feedback', $this->payload($branch), $this->key())->assertCreated()->json('reference');
+        $this->assertGreaterThan(0, DB::table('feedback_search_terms')->count());
+        $this->travel(2)->days();
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->getJson('/api/v1/feedback/'.$reference)->assertNotFound();
+        $this->artisan('feedback:purge-expired')->assertExitCode(0);
+        $this->assertDatabaseCount('feedback', 0);
+        $this->assertDatabaseCount('feedback_events', 0);
+        $this->assertDatabaseCount('feedback_search_terms', 0);
+    }
+
+    public function test_synthetic_reviews_are_disabled_by_default_and_never_use_external_data(): void
+    {
+        try {
+            new SyntheticGoogleSource;
+            $this->fail('Synthetic adapter must start disabled.');
+        } catch (LogicException $failure) {
+            $this->assertSame('Synthetic review adapter is disabled.', $failure->getMessage());
+        }
+
+        config(['feedback.synthetic_google_enabled' => true]);
+        $adapter = new SyntheticGoogleSource;
+        $result = app(FeedbackIntake::class)->store($adapter, $adapter->fixture($this->branch('north')), (string) Str::uuid());
+        $this->assertTrue($result['created']);
+        $this->assertDatabaseHas('feedback', ['source' => 'google_fixture', 'reference' => $result['reference']]);
+    }
+
+    private function signIn(User $staff): void
+    {
+        $staff->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
+        config(['sanctum.stateful' => ['localhost']]);
+        app('auth')->forgetGuards();
+        $this->actingAs($staff, 'web')->withHeader('Origin', 'http://localhost')
+            ->withSession(['staff.mfa_fingerprint' => $staff->mfaFingerprint()]);
+    }
+
+    private function branch(string $code): int
+    {
+        return DB::table('branches')->insertGetId(['name' => ucfirst($code), 'code' => $code, 'timezone' => 'UTC']);
+    }
+
+    private function department(int $branch, string $name): int
+    {
+        return DB::table('departments')->insertGetId(['branch_id' => $branch, 'name' => $name, 'code' => Str::lower($name)]);
+    }
+
+    private function payload(int $branch): array
+    {
+        return [
+            'branch_id' => $branch, 'message' => 'Synthetic feedback about registration delays.', 'language' => 'en',
+            'rating' => 2, 'consent' => true, 'consent_version' => 'feedback-v1',
+        ];
+    }
+
+    private function key(): array
+    {
+        return ['Idempotency-Key' => (string) Str::uuid()];
+    }
+
+    private function staffFeedback(int $branch, ?int $department): string
+    {
+        return $this->postJson('/api/v1/feedback/staff', [
+            ...$this->payload($branch), 'source' => 'telephone', 'department_id' => $department,
+        ], $this->key())->assertCreated()->json('reference');
+    }
+}

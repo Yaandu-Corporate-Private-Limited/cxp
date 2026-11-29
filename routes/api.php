@@ -2,14 +2,23 @@
 
 use App\Modules\Access\StaffAccess;
 use App\Modules\Access\StaffController;
+use App\Modules\Feedback\ChannelController;
+use App\Modules\Feedback\InboxController;
+use App\Modules\Feedback\IntakeController;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 Route::post('/v1/staff/invitations/accept', [StaffController::class, 'accept'])->middleware('throttle:10,1');
+
+Route::prefix('v1/public/feedback')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
+    Route::get('/{key?}', [IntakeController::class, 'form'])->where('key', '[0-9A-Z]{26}')->middleware('throttle:60,1');
+    Route::post('/{key?}', [IntakeController::class, 'submit'])->where('key', '[0-9A-Z]{26}')->middleware('throttle:10,1');
+});
 
 Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/staff/me', function (Request $request): array {
@@ -46,6 +55,16 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::put('/branches/{branch}/categories/{id}', [StructureController::class, 'saveCategory'])->whereNumber(['branch', 'id']);
     Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
     Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
+
+    Route::get('/feedback', [InboxController::class, 'index']);
+    Route::post('/feedback/staff', [IntakeController::class, 'staff'])->middleware('throttle:40,1');
+    Route::put('/feedback/bulk', [InboxController::class, 'bulk']);
+    Route::get('/feedback/{reference}', [InboxController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/feedback/{reference}/triage', [InboxController::class, 'triage'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/feedback/{reference}/notes', [InboxController::class, 'note'])->where('reference', '[0-9A-Z]{26}');
+    Route::get('/feedback-channels', [ChannelController::class, 'index']);
+    Route::post('/feedback-channels', [ChannelController::class, 'create']);
+    Route::put('/feedback-channels/{id}', [ChannelController::class, 'update'])->whereNumber('id');
 
     Route::put('/staff/preferences', [StaffController::class, 'preferences']);
     Route::middleware('can:manage-organisation')->group(function (): void {

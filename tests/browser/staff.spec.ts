@@ -26,7 +26,7 @@ test('staff-only routes direct anonymous users to sign-in', async ({ page }) => 
   await expect(page).toHaveURL(/\/login$/)
 })
 
-test('verified administrator can navigate and persist organisation settings', async ({ page }, testInfo) => {
+test('verified administrator can navigate and persist organisation settings', async ({ page, browser }, testInfo) => {
   test.skip(Boolean(process.env.YAANDU_TEST_URL), 'Uses the isolated browser server with synthetic administrator fixtures.')
 
   await page.goto('/login')
@@ -84,6 +84,47 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByRole('button', { name: 'Grant role' }).click()
   await expect(page.getByRole('status')).toHaveText('Role granted.')
   await page.screenshot({ path: testInfo.outputPath('staff-administration.png') })
+  await page.getByRole('link', { name: 'Feedback inbox', exact: true }).click()
+  await page.getByRole('link', { name: 'Feedback channels', exact: true }).click()
+  await page.getByLabel('Channel name').fill('Synthetic reception ' + testInfo.project.name)
+  await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: branchName })
+  await page.getByRole('button', { name: 'Create channel' }).click()
+  await expect(page.getByRole('img', { name: 'QR code for this feedback form' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Channel active' })).toBeChecked()
+  const publicPath = await page.getByRole('link', { name: 'Open feedback form' }).getAttribute('href')
+  await page.screenshot({ path: testInfo.outputPath('feedback-channels.png') })
+
+  const customer = await browser.newContext({ viewport: page.viewportSize() ?? undefined })
+  try {
+    const publicPage = await customer.newPage()
+    await publicPage.goto(publicPath!)
+    await expect(publicPage.getByRole('heading', { name: 'Share feedback' })).toBeVisible()
+    const feedbackText = 'Synthetic QR registration delay ' + testInfo.project.name
+    await publicPage.getByLabel('Your feedback').fill(feedbackText)
+    await publicPage.getByRole('checkbox').check()
+    await publicPage.screenshot({ path: testInfo.outputPath('public-feedback.png') })
+    await publicPage.getByRole('button', { name: 'Send feedback' }).click()
+    await expect(publicPage.getByRole('status')).toContainText('Your feedback has been received.')
+
+    await page.getByRole('link', { name: 'Feedback inbox', exact: true }).click()
+    await page.getByRole('searchbox', { name: 'Search feedback' }).fill(feedbackText)
+    await page.getByRole('button', { name: 'Apply filters' }).click()
+    await page.getByRole('button', { name: feedbackText, exact: true }).click()
+    const record = page.locator('section.feedback-detail')
+    await record.getByRole('combobox', { name: 'Status', exact: true }).selectOption('reviewed')
+    await record.getByRole('combobox', { name: 'Department', exact: true }).selectOption({ label: 'Registration' })
+    await record.getByRole('button', { name: 'Save triage' }).click()
+    await expect(page.getByRole('status')).toHaveText('Triage saved.')
+    await record.getByLabel('Internal note').fill('Synthetic note for review')
+    await record.getByRole('button', { name: 'Add note' }).click()
+    await expect(record.getByText('Synthetic note for review')).toBeVisible()
+    await record.getByRole('button', { name: 'Close detail' }).click()
+    await page.getByRole('button', { name: 'Kanban', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Reviewed', exact: true })).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('feedback-inbox.png') })
+  } finally {
+    await customer.close()
+  }
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
 })
