@@ -6,6 +6,7 @@ use App\Modules\Intelligence\AnalyzeFeedback;
 use App\Modules\Intelligence\FeedbackAnalysis;
 use App\Modules\Operations\FeedbackRetention;
 use App\Modules\Operations\OperationalHealth;
+use App\Modules\Reports\ScheduledReports;
 use App\Modules\Workflow\TicketWorkflow;
 use App\Modules\Workflow\WorkflowNotices;
 use Illuminate\Support\Facades\Artisan;
@@ -128,3 +129,10 @@ Artisan::command('yaandu:health', function (OperationalHealth $health): int {
 
     return in_array(false, $checks, true) ? 1 : 0;
 })->purpose('Check deployment schema and queue connectivity');
+
+Artisan::command('reports:scheduled', function (ScheduledReports $reports): void {
+    $reports->generate();
+    $reports->deliver();
+})->purpose('Generate approved scheduled reports and deliver eligible notifications');
+
+Schedule::command('reports:scheduled')->everyMinute()->withoutOverlapping();

@@ -369,6 +369,21 @@ test('verified administrator can navigate and persist organisation settings', as
     await expect(approval.getByText('Synthetic Administrator · Approved')).toBeVisible()
     await approval.scrollIntoViewIfNeeded()
     await approver.screenshot({ path: testInfo.outputPath('recognition-approval.png') })
+
+    await page.getByRole('link', { name: 'Reports and actions', exact: true }).click()
+    await page.getByRole('link', { name: 'Scheduled reports', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: branchName })
+    await page.getByRole('combobox', { name: 'Metric', exact: true }).selectOption('cases_open')
+    await page.getByRole('combobox', { name: 'Frequency', exact: true }).selectOption('daily')
+    await page.getByRole('button', { name: 'Request report schedule' }).click()
+    await expect(page.getByRole('status')).toHaveText('Schedule submitted for approval.')
+    await expect(page.getByRole('button', { name: 'Approve schedule' })).toHaveCount(0)
+    await approver.goto('/scheduled-reports')
+    const schedule = approver.getByRole('region', { name: 'Report schedules' }).getByRole('listitem').filter({ hasText: branchName })
+    await schedule.getByRole('button', { name: 'Approve schedule' }).click()
+    await expect(schedule.getByText('Daily · In app · Approved')).toBeVisible()
+    await schedule.scrollIntoViewIfNeeded()
+    await approver.screenshot({ path: testInfo.outputPath('scheduled-report-approval.png') })
   } finally {
     await approverContext.close()
   }

@@ -8,6 +8,7 @@ import FeedbackInbox from './FeedbackInbox.vue'
 import FeedbackChannels from './FeedbackChannels.vue'
 import FeedbackAnalysis from './FeedbackAnalysis.vue'
 import Reports from './Reports.vue'
+import ScheduledReports from './ScheduledReports.vue'
 import Recognition from './Recognition.vue'
 import ImprovementPlans from './ImprovementPlans.vue'
 import Casework from './Casework.vue'
@@ -161,13 +162,14 @@ function revoke() {
           <WorkflowPolicies v-else-if="page === '/workflow-policies' && session.staff.canManageOrganisation" />
           <Recognition v-else-if="page === '/recognition' && session.staff.verified" />
           <ImprovementPlans v-else-if="page === '/improvement' && session.staff.canViewCapa" />
+          <ScheduledReports v-else-if="page === '/scheduled-reports' && session.staff.verified" />
           <Reports v-else-if="page === '/reports' && session.staff.canViewReports" />
           <Casework v-else-if="page === '/casework' && session.staff.verified" />
           <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/improvement', '/recognition'].includes(page)">This workspace requires a verified session with the appropriate role.</p>
+          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/improvement', '/recognition', '/scheduled-reports'].includes(page)">This workspace requires a verified session with the appropriate role.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">

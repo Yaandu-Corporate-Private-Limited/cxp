@@ -23,10 +23,22 @@ class ReportQueries
 
     public function rows(Request $request, array $filters, string $metric, bool $export = false): Builder
     {
+        return $this->build($request, $filters, $metric, $export);
+    }
+
+    public function scheduledCount(int $branch, string $from, string $to, string $metric): int
+    {
+        abort_if($metric === 'response_review', 422);
+
+        return $this->build(null, ['branch_id' => $branch, 'from' => $from, 'to' => $to], $metric, false)->count();
+    }
+
+    private function build(?Request $request, array $filters, string $metric, bool $export): Builder
+    {
         $definition = config('reporting.metrics')[$metric] ?? null;
         abort_if($definition === null, 404);
         [, $kind] = $definition;
-        $executive = $this->access->allows($request->user(), 'report.executive');
+        $executive = $request === null || $this->access->allows($request->user(), 'report.executive');
         [$query, $table, $department, $cohort, $status, $rating] = match ($kind) {
             'feedback' => [$executive ? DB::table('feedback')->where('feedback.expires_at', '>', now())->where('feedback.source', '<>', 'google_fixture') : $this->feedback->records($request),
                 'feedback', 'feedback.department_id', 'feedback.created_at', 'feedback.status', 'feedback.rating'],
@@ -90,7 +102,7 @@ class ReportQueries
         ]);
     }
 
-    private function validations(Request $request, bool $executive): Builder
+    private function validations(?Request $request, bool $executive): Builder
     {
         $query = $executive ? DB::table('cases') : $this->cases->scope($request);
 

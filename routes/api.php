@@ -19,6 +19,7 @@ use App\Modules\Organisation\StructureController;
 use App\Modules\Recognition\RecognitionController;
 use App\Modules\Reports\ReportController;
 use App\Modules\Reports\ReportQueries;
+use App\Modules\Reports\ReportScheduleController;
 use App\Modules\Resolution\CaseResponseController;
 use App\Modules\Workflow\NoticeController;
 use App\Modules\Workflow\TicketSlaController;
@@ -109,6 +110,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         Route::post('/review', [ImprovementController::class, 'review']);
     });
 
+    Route::get('/report-schedules', [ReportScheduleController::class, 'index']);
+    Route::post('/report-schedules', [ReportScheduleController::class, 'create'])->middleware('throttle:15,1');
+    Route::put('/report-schedules/{schedule}', [ReportScheduleController::class, 'decide'])->whereNumber('schedule')->middleware('throttle:30,1');
     Route::get('/reports', [ReportController::class, 'index'])->middleware('throttle:60,1');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');
     Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');

@@ -56,6 +56,15 @@ class WorkflowNotices
         ]);
     }
 
+    public function scheduledReportReady(int $run, int $recipient): void
+    {
+        DB::table('workflow_notices')->insertOrIgnore([
+            'user_id' => $recipient, 'event_key' => 'scheduled-report-'.$run, 'template' => 'scheduled_report',
+            'message' => 'A scheduled report is ready. Open the scheduled reports workspace.',
+            'created_at' => now(), 'email_claimed_at' => now(),
+        ]);
+    }
+
     public function deliver(): void
     {
         $broadcast = config('broadcasting.default') === 'reverb';

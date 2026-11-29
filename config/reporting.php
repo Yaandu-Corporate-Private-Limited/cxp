@@ -18,5 +18,6 @@ return [
         'validation_rated' => ['Rated responses', 'validation', 'Latest eligible customer decisions with an explicit 1–5 rating.'],
     ],
     'actions' => ['feedback_new', 'tickets_unassigned', 'tickets_verification', 'tickets_overdue', 'response_review', 'validation_rejected'],
+    'scheduled_email_enabled' => env('SCHEDULED_REPORT_EMAIL_ENABLED', false),
     'export_limit' => 10000,
 ];

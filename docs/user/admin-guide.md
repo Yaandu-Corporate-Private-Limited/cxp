@@ -61,3 +61,9 @@ Open **Reports and actions** and apply a date range, branch or department. Selec
 ## Recognition approval
 
 Assign branch managers to approve recognition within their branches and quality assurance managers to verify recommendations within their departments. A verifier must be able to open the source feedback. The nominator and recipient are excluded from both review decisions. Approval appears in the recipient’s internal notices.
+
+## Scheduled reports
+
+From **Reports and actions**, open **Scheduled reports**. Choose a branch, metric and cadence. Another authorised staff member approves the schedule. The owner receives a notice when a run completes and can open the count under **My report runs**.
+
+Set `SCHEDULED_REPORT_EMAIL_ENABLED=true` only with an approved mail transport. Accounts need a verified address and enabled email notifications. Email contains a generic sign-in link. Operators can inspect the delivery state in the report run history.
