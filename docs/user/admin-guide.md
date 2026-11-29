@@ -57,3 +57,7 @@ Set `CUSTOMER_OTP_ENABLED=true` when the installation has an approved mail trans
 Open **Reports and actions** and apply a date range, branch or department. Select a metric or a quick action to see the records it counts. A record reference opens its case, ticket or feedback detail when you have the corresponding staff permission.
 
 **Response coverage** compares customer decisions with cases offered validation. **Customer satisfaction** averages explicit survey scores. Closed cases with no customer confirmation contribute to eligible cases and have no satisfaction score. Use **Export CSV** to download authorised rows from the selected metric. Database updates between report requests can change live counts.
+
+## Recognition approval
+
+Assign branch managers to approve recognition within their branches and quality assurance managers to verify recommendations within their departments. A verifier must be able to open the source feedback. The nominator and recipient are excluded from both review decisions. Approval appears in the recipient’s internal notices.

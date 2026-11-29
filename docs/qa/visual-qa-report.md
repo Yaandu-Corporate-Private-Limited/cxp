@@ -49,3 +49,7 @@ The synthetic staff and customer journey ran at 1920×1080, 1440×900, 1280×800
 ## Sprint 12.1 improvement plans
 
 Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff journey exercised plan creation, the related-ticket link, action completion and monitoring dates. The monitoring captures in `test-results/sprint-12-capa` were visually reviewed at all three widths.
+
+## Sprint 12.2 recognition
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The approval captures were visually reviewed at all three widths. The staff journey also confirmed that the recipient could follow the approved notice to personal recognition.

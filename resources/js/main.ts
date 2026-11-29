@@ -31,6 +31,7 @@ const router = createRouter({
     { path: '/feedback-inbox', component: Workspace },
     { path: '/reports', component: Workspace },
     { path: '/improvement', component: Workspace },
+    { path: '/recognition', component: Workspace },
     { path: '/casework', component: Workspace },
     { path: '/workflow-policies', component: Workspace },
     { path: '/workflow-notices', component: Workspace },

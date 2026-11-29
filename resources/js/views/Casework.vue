@@ -287,6 +287,7 @@ function closeTicket() {
     </form>
     <template v-if="detail.recognition.length">
       <h3>Positive recognition recommendations</h3>
+      <RouterLink to="/recognition">Open recognition workspace</RouterLink>
       <ul class="record-list"><li v-for="(item, index) in detail.recognition" :key="index">{{ label(item.topic) }}<span>{{ directory.departments.find(dept => dept.id === item.department_id)?.name }}</span></li></ul>
     </template>
     <CaseResponses :key="detail.reference" :reference="detail.reference" />

@@ -17,3 +17,7 @@ In a parent case, use **Resolution responses** to choose an audience and save a 
 ## Corrective and preventive actions
 
 Open **Improvement plans** and choose the service category linked to the recurring tickets. Record the root cause and add corrective and preventive actions. Complete each action with a note before starting monitoring. An independent reviewer can record effectiveness when the monitoring period ends. The review shows the before and after ticket proportions and flags insufficient volume.
+
+## Verified recognition
+
+Open **Recognition** to review a positive recommendation from an eligible case. Choose a staff recipient and record the rationale. An independent verifier checks the feedback, then an authorised approver releases the verified nomination. The recipient receives an internal notice and can view the approved entry under **My recognition**.

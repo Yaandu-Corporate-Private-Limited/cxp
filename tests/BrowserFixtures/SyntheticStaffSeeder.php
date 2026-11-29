@@ -53,7 +53,7 @@ class SyntheticStaffSeeder extends Seeder
             $branch = DB::table('branches')->insertGetId([
                 'name' => 'Synthetic analysis '.$viewport, 'code' => 'analysis-'.$viewport, 'timezone' => 'UTC',
             ]);
-            DB::table('departments')->insert([
+            $department = DB::table('departments')->insertGetId([
                 'branch_id' => $branch, 'name' => 'Billing', 'code' => 'billing',
             ]);
             $reference = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'browser'), [
@@ -62,6 +62,23 @@ class SyntheticStaffSeeder extends Seeder
             $feedback = DB::table('feedback')->where('reference', $reference)->value('id');
             $analysis = DB::table('feedback_analyses')->where('feedback_id', $feedback)->value('id');
             app()->call([new AnalyzeFeedback($analysis), 'handle']);
+
+            $analysisEnabled = config('feedback_ai.enabled');
+            config(['feedback_ai.enabled' => false]);
+            $praise = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'browser-recognition'), [
+                'branch_id' => $branch, 'department_id' => $department, 'message' => 'Synthetic praise for helpful billing staff.', 'language' => 'en',
+            ], (string) Str::uuid())['reference'];
+            config(['feedback_ai.enabled' => $analysisEnabled]);
+            $case = DB::table('cases')->insertGetId([
+                'reference' => (string) Str::ulid(), 'branch_id' => $branch, 'owner_id' => $user->id,
+                'title' => 'Synthetic recognition source '.$viewport, 'feedback_id' => DB::table('feedback')->where('reference', $praise)->value('id'),
+            ]);
+            DB::table('case_recognition_recommendations')->insert([
+                'case_id' => $case, 'department_id' => $department, 'topic' => 'staff', 'created_at' => now(),
+            ]);
+            DB::table('staff_grants')->insert([
+                'user_id' => $user->id, 'role' => 'department_executive', 'branch_id' => $branch, 'department_id' => $department,
+            ]);
         }
     }
 }

@@ -47,6 +47,15 @@ class WorkflowNotices
         $this->enqueue($ticket, 'sla-exception-decision-'.$exception, 'sla_exception_decided', [$user]);
     }
 
+    public function recognitionApproved(int $award, int $recipient): void
+    {
+        DB::table('workflow_notices')->insertOrIgnore([
+            'user_id' => $recipient, 'event_key' => 'recognition-approved-'.$award, 'template' => 'recognition_approved',
+            'message' => 'You received approved recognition. View it in the Recognition workspace.',
+            'created_at' => now(), 'email_claimed_at' => now(),
+        ]);
+    }
+
     public function deliver(): void
     {
         $broadcast = config('broadcasting.default') === 'reverb';

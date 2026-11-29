@@ -16,6 +16,7 @@ use App\Modules\Intelligence\ReviewController;
 use App\Modules\Operations\FeedbackWebhook;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
+use App\Modules\Recognition\RecognitionController;
 use App\Modules\Reports\ReportController;
 use App\Modules\Reports\ReportQueries;
 use App\Modules\Resolution\CaseResponseController;
@@ -90,6 +91,11 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::put('/branches/{branch}/categories/{id}', [StructureController::class, 'saveCategory'])->whereNumber(['branch', 'id']);
     Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
     Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
+
+    Route::get('/recognition', [RecognitionController::class, 'index']);
+    Route::get('/recognition/{suggestion}', [RecognitionController::class, 'show'])->whereNumber('suggestion');
+    Route::post('/recognition/{suggestion}/nomination', [RecognitionController::class, 'nominate'])->whereNumber('suggestion');
+    Route::post('/recognition/{suggestion}/decision', [RecognitionController::class, 'decide'])->whereNumber('suggestion');
 
     Route::get('/improvement-plans', [ImprovementController::class, 'index']);
     Route::post('/improvement-plans', [ImprovementController::class, 'create']);

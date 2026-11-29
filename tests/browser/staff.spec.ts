@@ -217,6 +217,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.screenshot({ path: testInfo.outputPath('resolution-draft.png') })
 
   const reviewerContext = await browser.newContext({ viewport: page.viewportSize() ?? undefined })
+  let reviewerState: Awaited<ReturnType<typeof reviewerContext.storageState>> | undefined
   try {
     const reviewer = await reviewerContext.newPage()
     await reviewer.goto('/login')
@@ -278,6 +279,7 @@ test('verified administrator can navigate and persist organisation settings', as
     await reviewer.getByRole('button', { name: 'Refresh customer updates' }).click()
     await expect(reviewer.getByText('Please review the remaining issue.')).toBeVisible()
     await expect(reviewer.getByText('The issue happened again.')).toBeVisible()
+    reviewerState = await reviewerContext.storageState()
   } finally {
     await reviewerContext.close()
   }
@@ -338,6 +340,42 @@ test('verified administrator can navigate and persist organisation settings', as
   await expect(improvement.getByText(/Monitoring starts .* Review opens/)).toBeVisible()
   await improvement.scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('improvement-monitoring.png') })
+
+  await page.getByRole('link', { name: 'Recognition', exact: true }).click()
+  const ownRecognition = page.getByRole('region', { name: 'My recognition' })
+  await expect(ownRecognition.getByText('No approved recognition yet.')).toBeVisible()
+  const recognitionBranch = 'Synthetic analysis ' + testInfo.project.name
+  const recommendation = page.getByRole('listitem').filter({ hasText: recognitionBranch })
+  await recommendation.getByRole('button', { name: 'Staff recognition' }).click()
+  const recognition = page.getByRole('region', { name: 'Staff recognition', exact: true })
+  await recognition.getByRole('combobox', { name: 'Recipient' }).selectOption({ label: 'Synthetic Administrator' })
+  await recognition.getByLabel('Nomination rationale').fill('Helpful support during the synthetic billing review.')
+  await recognition.getByRole('button', { name: 'Record nomination' }).click()
+  await expect(recognition.getByText('Synthetic Administrator · Nominated')).toBeVisible()
+  await expect(recognition.getByRole('button', { name: 'Verify recognition' })).toHaveCount(0)
+
+  const approverContext = await browser.newContext({ viewport: page.viewportSize() ?? undefined, storageState: reviewerState })
+  try {
+    const approver = await approverContext.newPage()
+    await approver.goto('/recognition')
+    await approver.getByRole('listitem').filter({ hasText: recognitionBranch }).getByRole('button', { name: 'Staff recognition' }).click()
+    const approval = approver.getByRole('region', { name: 'Staff recognition', exact: true })
+    await expect(approval.getByRole('link', { name: 'Open source feedback' })).toBeVisible()
+    await approval.getByLabel('Decision note').fill('Checked the synthetic feedback.')
+    await approval.getByRole('button', { name: 'Verify recognition' }).click()
+    await expect(approval.getByRole('button', { name: 'Approve recognition' })).toBeEnabled()
+    await approval.getByLabel('Decision note').fill('Approved for internal recognition.')
+    await approval.getByRole('button', { name: 'Approve recognition' }).click()
+    await expect(approval.getByText('Synthetic Administrator · Approved')).toBeVisible()
+    await approval.scrollIntoViewIfNeeded()
+    await approver.screenshot({ path: testInfo.outputPath('recognition-approval.png') })
+  } finally {
+    await approverContext.close()
+  }
+  await page.getByRole('link', { name: 'Workflow notices', exact: true }).click()
+  const recognitionNotice = page.getByRole('listitem').filter({ hasText: 'You received approved recognition.' })
+  await recognitionNotice.getByRole('link', { name: 'Open recognition' }).click()
+  await expect(ownRecognition.getByText('Staff', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
 })

@@ -4,7 +4,7 @@ import type Pusher from 'pusher-js'
 import { api, useSession } from '../session'
 import { caseError } from '../casework/types'
 
-type Notice = { id: number; message: string; created_at: string; read_at: string | null; ticket_reference: string | null }
+type Notice = { template: string; id: number; message: string; created_at: string; read_at: string | null; ticket_reference: string | null }
 const session = useSession()
 const notices = ref<Notice[]>([])
 const error = ref('')
@@ -84,6 +84,7 @@ onUnmounted(() => {
         <span>{{ notice.message }}</span>
         <time :datetime="notice.created_at">{{ new Date(notice.created_at).toLocaleString() }}</time>
         <RouterLink v-if="notice.ticket_reference" :to="{ path: '/casework', query: { ticket: notice.ticket_reference } }">Open ticket</RouterLink>
+        <RouterLink v-else-if="notice.template === 'recognition_approved'" to="/recognition">Open recognition</RouterLink>
         <span v-if="notice.read_at">Read</span>
         <button v-else class="secondary" :disabled="reading !== undefined" @click="markRead(notice.id)">Mark as read</button>
       </li>
