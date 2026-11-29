@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Middleware\CustomerSameOrigin;
 use App\Modules\Access\StaffAccess;
 use App\Modules\Access\StaffController;
 use App\Modules\Cases\CaseController;
 use App\Modules\Cases\EvidenceController;
 use App\Modules\Cases\TicketController;
+use App\Modules\Customer\CustomerCaseController;
+use App\Modules\Customer\CustomerSignInController;
 use App\Modules\Feedback\ChannelController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
@@ -27,6 +30,16 @@ Route::prefix('v1/public/feedback')->withoutMiddleware(EnsureFrontendRequestsAre
     Route::get('/{key?}', [IntakeController::class, 'form'])->where('key', '[0-9A-Z]{26}')->middleware('throttle:60,1');
     Route::post('/{key?}', [IntakeController::class, 'submit'])->where('key', '[0-9A-Z]{26}')->middleware('throttle:10,1');
 });
+
+Route::prefix('v1/customer')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)
+    ->middleware(CustomerSameOrigin::class)->group(function (): void {
+        Route::post('/code', [CustomerSignInController::class, 'requestCode'])->middleware('throttle:6,1');
+        Route::post('/session', [CustomerSignInController::class, 'signIn'])->middleware('throttle:12,1');
+        Route::delete('/session', [CustomerSignInController::class, 'signOut']);
+        Route::get('/case', [CustomerCaseController::class, 'show'])->middleware('throttle:60,1');
+        Route::post('/replies', [CustomerCaseController::class, 'reply'])->middleware('throttle:15,1');
+        Route::post('/decision', [CustomerCaseController::class, 'decide'])->middleware('throttle:15,1');
+    });
 
 Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/staff/me', function (Request $request): array {
@@ -84,6 +97,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/cases/suggestions/{reference}', [CaseController::class, 'suggestions'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/cases/{reference}', [CaseController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/cases/{reference}', [CaseController::class, 'update'])->where('reference', '[0-9A-Z]{26}');
+    Route::get('/cases/{reference}/customer', [CustomerCaseController::class, 'staff'])->whereUlid('reference');
     Route::get('/cases/{reference}/responses', [CaseResponseController::class, 'show'])->whereUlid('reference');
     Route::post('/cases/{reference}/responses', [CaseResponseController::class, 'draft'])->whereUlid('reference');
     Route::put('/cases/{reference}/responses/{response}', [CaseResponseController::class, 'transition'])->whereUlid('reference')->whereNumber('response');

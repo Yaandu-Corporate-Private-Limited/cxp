@@ -33,3 +33,7 @@ Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The verifie
 ## Sprint 7 response approval and release
 
 Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The casework flow uses separate author and reviewer sessions, exercises the release guard and confirms a released private message in the customer preview. Captures are in `test-results/sprint-07-verified`. Visual inspection covered the desktop draft, tablet release error and mobile preview.
+
+## Sprint 8 customer portal
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The synthetic customer opened the case with an anonymous receipt, read the released response, replied and requested reopening. Staff then read the reply and reason. The three portal captures in `test-results/sprint-08` were visually reviewed for wrapping and readable actions.

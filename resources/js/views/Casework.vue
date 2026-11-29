@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { api } from '../session'
 import ActivityList from '../casework/ActivityList.vue'
 import CaseResponses from '../casework/CaseResponses.vue'
+import CustomerConversation from '../casework/CustomerConversation.vue'
 import TicketDetail from '../casework/TicketDetail.vue'
 import TicketFields from '../casework/TicketFields.vue'
 import { caseError, label, newTicket, priorities, ticketStates, type Activity, type Category, type Department, type Option, type TicketInput, type TicketRow } from '../casework/types'
@@ -287,6 +288,7 @@ function closeTicket() {
       <ul class="record-list"><li v-for="(item, index) in detail.recognition" :key="index">{{ label(item.topic) }}<span>{{ directory.departments.find(dept => dept.id === item.department_id)?.name }}</span></li></ul>
     </template>
     <CaseResponses :key="detail.reference" :reference="detail.reference" />
+    <CustomerConversation :key="detail.reference" :reference="detail.reference" />
     <ActivityList :items="detail.activity" />
   </section>
 

@@ -45,3 +45,9 @@ Set branch time zone, working hours and holidays in **Organisation structure**. 
 In **Cases and tickets**, apply **Responses I can review** to see pending reviews within your scope. Open the case and choose the relevant audience under **Resolution responses**. Public responses require explicit review for personal and clinical information. Reviewers must be independent of the author.
 
 After approval, **Release response** adds a private message to the customer preview, subject to the corrective-action checks. **Record public release approval** records readiness for later publication. Use **Version history** to review earlier wording and decisions.
+
+## Sprint 8 customer access
+
+Link first-party feedback when creating a case to make it available through **Track feedback**. In the case, **Customer replies and validation** shows customer messages, survey ratings and reopening reasons. A reopening may require selecting a replacement owner when nobody else is currently eligible.
+
+Set `CUSTOMER_OTP_ENABLED=true` when the installation has an approved mail transport. Local Compose uses Mailpit. The scheduler command `customer:follow-up` records portal follow-ups and unverified administrative closure. The default cadence and survey version are configured in `config/customer.php` and copied when a validation begins.

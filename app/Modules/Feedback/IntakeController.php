@@ -121,6 +121,7 @@ class IntakeController
         ])['idempotency_key'];
         $result = $intake->store($source, $values, $key);
 
-        return response()->json(['reference' => $result['reference']], $result['created'] ? 201 : 200);
+        return response()->json(array_filter(['reference' => $result['reference'], 'tracking_code' => $result['tracking_code']]),
+            $result['created'] ? 201 : 200)->header('Cache-Control', 'no-store');
     }
 }

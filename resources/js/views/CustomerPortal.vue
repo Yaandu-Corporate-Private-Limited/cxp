@@ -1,0 +1,189 @@
+<script setup lang="ts">
+import axios from 'axios'
+import { computed, onMounted, ref } from 'vue'
+import { api, errorMessage } from '../session'
+import { label } from '../casework/types'
+
+type CustomerCase = {
+  reference: string; status: string
+  messages: { version: number; message: string; published_at: string }[]
+  replies: { id: number; message: string; created_at: string }[]
+  validation: { id: number; state: string; follow_ups: number; survey_version: number; rating: number | null } | null
+}
+const base = '/api/v1/customer'
+const record = ref<CustomerCase>()
+const reference = ref('')
+const method = ref<'tracking' | 'otp'>('tracking')
+const code = ref('')
+const message = ref('')
+const reason = ref('')
+const rating = ref<number | null>(null)
+const decision = ref<'confirmed' | 'rejected'>('confirmed')
+const busy = ref(false)
+const loading = ref(true)
+const error = ref('')
+const notice = ref('')
+const validation = computed(() => record.value?.validation)
+let previousMessage = ''
+let requestKey = ''
+
+async function load() {
+  try {
+    record.value = (await api.get<CustomerCase>(base + '/case')).data
+  } catch (failure) {
+    if (!axios.isAxiosError(failure) || failure.response?.status !== 401) throw failure
+    record.value = undefined
+  }
+}
+
+onMounted(async () => {
+  try { await load() } catch { error.value = 'The case could not be loaded.' }
+  finally { loading.value = false }
+})
+
+async function run(task: () => Promise<unknown>, success: string) {
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await task()
+    notice.value = success
+  } catch (failure) {
+    if (axios.isAxiosError(failure) && failure.response?.status === 401) {
+      record.value = undefined
+      error.value = 'Your case session expired. Verify your access again.'
+    } else if (axios.isAxiosError(failure) && failure.response?.status === 409) {
+      error.value = failure.response.data.message
+      await load().catch(() => undefined)
+    } else {
+      error.value = errorMessage(failure, 'The request could not be completed.')
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
+function signIn() {
+  return run(async () => {
+    await api.post(base + '/session', { reference: reference.value.trim(), method: method.value, code: code.value.trim() })
+    code.value = ''
+    await load()
+  }, '')
+}
+
+function requestCode() {
+  return run(() => api.post(base + '/code', { reference: reference.value.trim() }),
+    'If email sign-in is available for this reference, a code will be sent.')
+}
+
+function reply() {
+  if (message.value !== previousMessage) {
+    previousMessage = message.value
+    requestKey = crypto.randomUUID()
+  }
+  return run(async () => {
+    await api.post(base + '/replies', { message: message.value, request_key: requestKey })
+    message.value = ''
+    previousMessage = ''
+    await load()
+  }, 'Reply recorded.')
+}
+
+function decide() {
+  return run(async () => {
+    await api.post(base + '/decision', {
+      validation: validation.value?.id,
+      decision: validation.value?.state === 'unverified_closed' ? 'rejected' : decision.value,
+      rating: rating.value, reason: reason.value || null,
+    })
+    await load()
+    reason.value = ''
+    rating.value = null
+  }, 'Resolution decision recorded.')
+}
+
+function signOut() {
+  return run(async () => {
+    await api.delete(base + '/session')
+    record.value = undefined
+    reference.value = ''
+    message.value = ''
+    reason.value = ''
+    rating.value = null
+    decision.value = 'confirmed'
+    previousMessage = ''
+    requestKey = ''
+  }, 'Signed out.')
+}
+</script>
+
+<template>
+  <main class="entry">
+    <div class="entry-panel structure-editor feedback-public">
+      <h1>Track feedback</h1>
+      <p v-if="loading" role="status">Checking case access…</p>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="notice" role="status">{{ notice }}</p>
+      <template v-if="!loading && !record">
+        <form class="structure-editor" @submit.prevent="signIn">
+          <label>Feedback reference <input v-model="reference" maxlength="26" autocapitalize="characters" required></label>
+          <label>Access method
+            <select v-model="method" @change="code = ''">
+              <option value="tracking">Anonymous tracking code</option>
+              <option value="otp">Email sign-in code</option>
+            </select>
+          </label>
+          <button v-if="method === 'otp'" type="button" class="secondary" :disabled="busy || reference.trim().length !== 26" @click="requestCode">Request email code</button>
+          <label>{{ method === 'otp' ? 'Email sign-in code' : 'Anonymous tracking code' }}
+            <input v-model="code" :maxlength="method === 'otp' ? 6 : 32" :autocomplete="method === 'otp' ? 'one-time-code' : 'off'" :inputmode="method === 'otp' ? 'numeric' : 'text'" required>
+          </label>
+          <button class="primary" :disabled="busy">View my case</button>
+        </form>
+      </template>
+      <template v-else-if="record">
+        <div class="section-heading">
+          <div><strong>{{ record.reference }}</strong><p>{{ label(record.status) }}</p></div>
+          <button class="secondary" :disabled="busy" @click="signOut">Sign out</button>
+        </div>
+        <h2>Messages from the organisation</h2>
+        <p v-if="!record.messages.length">There are no released messages yet.</p>
+        <ul v-else class="record-list">
+          <li v-for="item in record.messages" :key="item.version"><p class="feedback-message">{{ item.message }}</p></li>
+        </ul>
+        <h2>Your replies</h2>
+        <ul v-if="record.replies.length" class="record-list">
+          <li v-for="item in record.replies" :key="item.id"><p class="feedback-message">{{ item.message }}</p></li>
+        </ul>
+        <form class="structure-editor" @submit.prevent="reply">
+          <label>Private reply <textarea v-model="message" rows="3" maxlength="4000" required></textarea></label>
+          <button class="secondary" :disabled="busy">Send reply</button>
+        </form>
+        <section v-if="validation" class="structure-editor" aria-labelledby="validation-title">
+          <h2 id="validation-title">Resolution decision</h2>
+          <p v-if="validation.state === 'unverified_closed'">Closed without your confirmation. You can still request reopening.</p>
+          <p v-else-if="validation.state === 'confirmed'">You confirmed the resolution.</p>
+          <p v-else-if="validation.state === 'rejected'">Your request to reopen the case was recorded.</p>
+          <p v-else-if="validation.follow_ups">Please confirm whether the resolution addressed your feedback.</p>
+          <form v-if="['pending', 'unverified_closed'].includes(validation.state)" class="structure-editor" @submit.prevent="decide">
+            <label v-if="validation.state === 'pending'">Did this resolve your feedback?
+              <select v-model="decision">
+                <option value="confirmed">Yes, confirm resolution</option>
+                <option value="rejected">No, request reopening</option>
+              </select>
+            </label>
+            <label v-if="decision === 'rejected' || validation.state === 'unverified_closed'">Reason for reopening
+              <textarea v-model="reason" rows="3" maxlength="2000" required></textarea>
+            </label>
+            <label>How satisfied are you? (optional)
+              <select v-model="rating">
+                <option :value="null">No rating</option>
+                <option v-for="score in 5" :key="score" :value="score">{{ score }} of 5</option>
+              </select>
+            </label>
+            <button class="primary" :disabled="busy">{{ validation.state === 'unverified_closed' ? 'Request reopening' : 'Submit decision' }}</button>
+          </form>
+        </section>
+      </template>
+    </div>
+  </main>
+</template>

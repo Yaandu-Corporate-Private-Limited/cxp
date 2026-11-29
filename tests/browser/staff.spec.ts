@@ -94,6 +94,7 @@ test('verified administrator can navigate and persist organisation settings', as
   const publicPath = await page.getByRole('link', { name: 'Open feedback form' }).getAttribute('href')
   await page.screenshot({ path: testInfo.outputPath('feedback-channels.png') })
 
+  let receipt = { reference: '', code: '' }
   const customer = await browser.newContext({ viewport: page.viewportSize() ?? undefined })
   try {
     const publicPage = await customer.newPage()
@@ -105,6 +106,8 @@ test('verified administrator can navigate and persist organisation settings', as
     await publicPage.screenshot({ path: testInfo.outputPath('public-feedback.png') })
     await publicPage.getByRole('button', { name: 'Send feedback' }).click()
     await expect(publicPage.getByRole('status')).toContainText('Your feedback has been received.')
+    const values = await publicPage.getByRole('status').locator('code').allTextContents()
+    receipt = { reference: values[0]!, code: values[1]! }
 
     await page.getByRole('link', { name: 'Feedback inbox', exact: true }).click()
     await page.getByRole('searchbox', { name: 'Search feedback' }).fill(feedbackText)
@@ -151,6 +154,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByRole('button', { name: 'Create case', exact: true }).click()
   const caseTitle = 'Synthetic grievance ' + testInfo.project.name
   await page.getByLabel('Case title', { exact: true }).fill(caseTitle)
+  await page.getByLabel('Feedback reference (optional)').fill(receipt.reference)
   await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: branchName })
   await page.getByRole('button', { name: 'Add departmental ticket' }).click()
   let draftTicket = page.getByRole('group', { name: 'Departmental ticket 1' })
@@ -242,6 +246,32 @@ test('verified administrator can navigate and persist organisation settings', as
     await expect(review.getByRole('list').getByText('We reviewed your feedback and updated our handover process.')).toBeVisible()
     await review.scrollIntoViewIfNeeded()
     await reviewer.screenshot({ path: testInfo.outputPath('resolution-customer-preview.png') })
+
+    const portalContext = await browser.newContext({ viewport: page.viewportSize() ?? undefined })
+    try {
+      const portal = await portalContext.newPage()
+      await portal.goto('/track')
+      await portal.getByLabel('Feedback reference').fill(receipt.reference)
+      await portal.getByLabel('Anonymous tracking code', { exact: true }).fill(receipt.code)
+      await portal.getByRole('button', { name: 'View my case' }).click()
+      await expect(portal.getByText('We reviewed your feedback and updated our handover process.')).toBeVisible()
+      await expect(portal.getByText('Synthetic handover note.')).toHaveCount(0)
+      await portal.getByLabel('Private reply').fill('Please review the remaining issue.')
+      await portal.getByRole('button', { name: 'Send reply' }).click()
+      await expect(portal.getByRole('status')).toHaveText('Reply recorded.')
+      await portal.getByRole('combobox', { name: 'Did this resolve your feedback?' }).selectOption('rejected')
+      await portal.getByLabel('Reason for reopening').fill('The issue happened again.')
+      await portal.getByRole('button', { name: 'Submit decision' }).click()
+      await expect(portal.getByText('Your request to reopen the case was recorded.')).toBeVisible()
+      await portal.screenshot({ path: testInfo.outputPath('customer-portal.png') })
+      await portal.getByRole('button', { name: 'Sign out' }).click()
+      await expect(portal.getByRole('button', { name: 'View my case' })).toBeVisible()
+    } finally {
+      await portalContext.close()
+    }
+    await reviewer.getByRole('button', { name: 'Refresh customer updates' }).click()
+    await expect(reviewer.getByText('Please review the remaining issue.')).toBeVisible()
+    await expect(reviewer.getByText('The issue happened again.')).toBeVisible()
   } finally {
     await reviewerContext.close()
   }

@@ -5,6 +5,7 @@ import App from './App.vue'
 import SignIn from './views/SignIn.vue'
 import Workspace from './views/Workspace.vue'
 import Invitation from './views/Invitation.vue'
+import CustomerPortal from './views/CustomerPortal.vue'
 import PublicFeedback from './views/PublicFeedback.vue'
 import '../css/app.css'
 
@@ -20,6 +21,7 @@ const router = createRouter({
     { path: '/organisation', component: Workspace },
     { path: '/staff', component: Workspace },
     { path: '/accept-invitation', component: Invitation },
+    { path: '/track', component: CustomerPortal },
     { path: '/feedback', component: PublicFeedback },
     { path: '/feedback/channel/:key', component: PublicFeedback },
     { path: '/feedback/widget/:key', component: PublicFeedback },

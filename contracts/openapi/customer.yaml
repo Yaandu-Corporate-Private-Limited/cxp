@@ -1,0 +1,107 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Customer Portal
+  version: 0.8.0
+paths:
+  /api/v1/customer/code:
+    post:
+      summary: Request an email code for an eligible feedback reference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference]
+              properties:
+                reference: {$ref: '#/components/schemas/Reference'}
+      responses:
+        '202': {description: Generic response regardless of eligibility}
+        '429': {description: Request limit reached}
+  /api/v1/customer/session:
+    post:
+      summary: Establish case-bound access using a tracking code or a one-time email code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference, method, code]
+              properties:
+                reference: {$ref: '#/components/schemas/Reference'}
+                method: {enum: [tracking, otp]}
+                code: {type: string, maxLength: 64}
+      responses:
+        '200': {description: Sets an HttpOnly case-bound customer cookie}
+        '422': {description: Access credentials could not be verified}
+        '429': {description: Request limit reached}
+    delete:
+      summary: Revoke the browser's customer session
+      responses:
+        '200': {description: Customer cookie expired}
+  /api/v1/customer/case:
+    get:
+      security: [{customerSession: []}]
+      summary: Read the case bound to the current customer session
+      responses:
+        '200': {description: Feedback reference, public status, released private messages, customer replies and current validation}
+        '401': {description: Missing, expired or revoked case session}
+  /api/v1/customer/replies:
+    post:
+      security: [{customerSession: []}]
+      summary: Add a private reply to the case bound to the session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message, request_key]
+              properties:
+                message: {type: string, maxLength: 4000}
+                request_key: {type: string, format: uuid}
+      responses:
+        '201': {description: Reply stored}
+        '200': {description: Identical reply already stored}
+        '409': {description: Idempotency key was already used for a different reply}
+  /api/v1/customer/decision:
+    post:
+      security: [{customerSession: []}]
+      summary: Confirm the latest resolution or request its reopening
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [validation, decision]
+              properties:
+                validation: {type: integer}
+                decision: {enum: [confirmed, rejected]}
+                rating: {type: [integer, 'null'], minimum: 1, maximum: 5}
+                reason: {type: [string, 'null'], maxLength: 2000, description: Required for reopening}
+      responses:
+        '200': {description: Decision recorded}
+        '409': {description: Validation is stale or already decided}
+  /api/v1/cases/{reference}/customer:
+    get:
+      security: [{staffSession: []}]
+      summary: View replies and validation for a case in staff scope
+      parameters:
+        - {name: reference, in: path, required: true, schema: {$ref: '#/components/schemas/Reference'}}
+      responses:
+        '200': {description: Staff view of replies, survey results and potential ownership reassignment}
+        '404': {description: Case unavailable to this staff member}
+components:
+  schemas:
+    Reference: {type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'}
+  securitySchemes:
+    customerSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-customer
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-cx-session

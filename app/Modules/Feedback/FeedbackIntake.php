@@ -2,6 +2,7 @@
 
 namespace App\Modules\Feedback;
 
+use App\Modules\Customer\CustomerAccess;
 use App\Modules\Intelligence\FeedbackAnalysis;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,8 @@ class FeedbackIntake
         $now = now();
         $reference = (string) Str::ulid();
 
-        return DB::transaction(function () use ($source, $input, $scope, $keyHash, $requestHash, $now, $reference): array {
+        return DB::transaction(function () use ($source, $input, $scope, $keyHash, $requestHash, $now, $reference, $key): array {
+            $tracking = $this->trackingCode($source, $input, $key, $reference);
             $created = DB::table('feedback')->insertOrIgnore([
                 'reference' => $reference,
                 'branch_id' => $input['branch_id'],
@@ -28,6 +30,7 @@ class FeedbackIntake
                 'source' => $source->kind(),
                 'message' => Crypt::encryptString($input['message']),
                 'contact_email' => isset($input['contact_email']) ? Crypt::encryptString($input['contact_email']) : null,
+                'tracking_digest' => $tracking === null ? null : CustomerAccess::digest('customer-tracking-check', $tracking),
                 'consent_version' => $input['consent_version'] ?? null,
                 'language' => $input['language'],
                 'rating' => $input['rating'] ?? null,
@@ -44,7 +47,8 @@ class FeedbackIntake
                 $saved = DB::table('feedback')->where('idempotency_scope', $scope)->where('idempotency_hash', $keyHash)->firstOrFail();
                 abort_unless(hash_equals($saved->request_hash, $requestHash), 409, 'This submission key already represents different feedback.');
 
-                return ['reference' => $saved->reference, 'created' => false];
+                return ['reference' => $saved->reference, 'created' => false, 'tracking_code' => $saved->tracking_digest === null
+                    ? null : $this->trackingCode($source, $input, $key, $saved->reference)];
             }
 
             $id = DB::table('feedback')->where('reference', $reference)->value('id');
@@ -61,8 +65,17 @@ class FeedbackIntake
 
             app(FeedbackAnalysis::class)->enqueue($id, $source->kind(), $input['message']);
 
-            return ['reference' => $reference, 'created' => true];
+            return ['reference' => $reference, 'created' => true, 'tracking_code' => $tracking];
         });
+    }
+
+    private function trackingCode(FeedbackSource $source, array $input, string $key, string $reference): ?string
+    {
+        if (! in_array($source->kind(), ['direct', 'qr', 'widget'], true) || empty($input['consent_version']) || isset($input['contact_email'])) {
+            return null;
+        }
+
+        return substr(CustomerAccess::digest('customer-tracking-issue', $reference.':'.$key), 0, 32);
     }
 
     public function termHashes(string $text): array

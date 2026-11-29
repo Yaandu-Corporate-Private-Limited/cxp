@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Modules\Customer;
+
+use App\Modules\Access\StaffAccess;
+use App\Modules\Resolution\CaseResponses;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class CustomerCaseController
+{
+    public function __construct(private CustomerAccess $access, private CustomerValidation $validation) {}
+
+    public function show(Request $request, CaseResponses $responses): JsonResponse
+    {
+        $case = $this->authenticated($request);
+        $latest = $this->validation->latest($case->id);
+
+        return $this->json([
+            'reference' => $case->reference, 'status' => $case->status,
+            ...$responses->customerProjection($case->id),
+            'replies' => $this->messages($case->id),
+            'validation' => $latest === null ? null : [
+                'id' => $latest->id, 'state' => $latest->state, 'follow_ups' => $latest->follow_ups,
+                'survey_version' => $latest->survey_version, 'rating' => $latest->rating,
+            ],
+        ]);
+    }
+
+    public function reply(Request $request): JsonResponse
+    {
+        $case = $this->authenticated($request);
+        $values = $request->validate(['message' => ['required', 'string', 'max:4000'], 'request_key' => ['required', 'uuid']]);
+        $created = DB::transaction(function () use ($case, $values): bool {
+            DB::table('cases')->where('id', $case->id)->lockForUpdate()->firstOrFail();
+            $existing = DB::table('customer_messages')->where('case_id', $case->id)->where('request_key', $values['request_key'])->first();
+            if ($existing !== null) {
+                abort_unless(Crypt::decryptString($existing->body) === $values['message'], 409, 'This request already recorded a different message.');
+
+                return false;
+            }
+            DB::table('customer_messages')->insert([
+                'case_id' => $case->id, 'request_key' => $values['request_key'],
+                'body' => Crypt::encryptString($values['message']), 'created_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        return $this->json(['message' => 'Reply recorded.'], $created ? 201 : 200);
+    }
+
+    public function decide(Request $request): JsonResponse
+    {
+        $customer = $this->authenticated($request);
+        $values = $request->validate([
+            'validation' => ['required', 'integer'],
+            'decision' => ['required', Rule::in(['confirmed', 'rejected'])],
+            'rating' => ['nullable', 'integer', 'between:1,5'],
+            'reason' => ['nullable', 'required_if:decision,rejected', 'string', 'max:2000'],
+        ]);
+        DB::transaction(function () use ($customer, $values): void {
+            $case = DB::table('cases')->where('id', $customer->id)->lockForUpdate()->firstOrFail();
+            $this->validation->decide($case, $values['validation'], $values['decision'], $values['rating'] ?? null, $values['reason'] ?? null);
+        });
+
+        return $this->json(['message' => 'Resolution decision recorded.']);
+    }
+
+    public function staff(Request $request, string $reference, StaffAccess $access): JsonResponse
+    {
+        $case = $access->scope($request->user(), DB::table('cases'), 'branch_id', permission: 'case.view')
+            ->where('reference', $reference)->firstOrFail(['id', 'owner_id']);
+        $latest = $this->validation->latest($case->id);
+
+        return $this->json([
+            'replies' => $this->messages($case->id),
+            'validation' => $latest === null ? null : [
+                'state' => $latest->state, 'follow_ups' => $latest->follow_ups, 'rating' => $latest->rating,
+                'reassignment_pending' => $latest->state === 'rejected' && $latest->reassigned_to === null
+                    && (int) $latest->previous_owner_id === (int) $case->owner_id,
+                'reason' => $latest->reason === null ? null : Crypt::decryptString($latest->reason),
+            ],
+        ]);
+    }
+
+    private function authenticated(Request $request): object
+    {
+        $case = $this->access->session($request);
+        abort_if($case === null, 401, 'Verify your case access.');
+
+        return $case;
+    }
+
+    private function messages(int $case): array
+    {
+        return DB::table('customer_messages')->where('case_id', $case)->orderByDesc('id')->limit(50)
+            ->get(['id', 'body', 'created_at'])->map(fn (object $row): array => [
+                'id' => $row->id, 'message' => Crypt::decryptString($row->body),
+                'created_at' => Carbon::parse($row->created_at, 'UTC')->toISOString(),
+            ])->all();
+    }
+
+    private function json(array $data, int $status = 200): JsonResponse
+    {
+        return response()->json($data, $status)->header('Cache-Control', 'no-store');
+    }
+}

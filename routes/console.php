@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Customer\CustomerValidation;
 use App\Modules\Intelligence\AnalyzeFeedback;
 use App\Modules\Intelligence\FeedbackAnalysis;
 use App\Modules\Workflow\TicketWorkflow;
@@ -117,3 +118,9 @@ Artisan::command('workflow:deliver', function (WorkflowNotices $notices): void {
 
 Schedule::command('workflow:tick')->everyMinute()->withoutOverlapping();
 Schedule::command('workflow:deliver')->everyMinute()->withoutOverlapping();
+
+Artisan::command('customer:follow-up', function (CustomerValidation $validation): void {
+    $validation->tick();
+})->purpose('Record customer follow-ups and unverified closure');
+
+Schedule::command('customer:follow-up')->everyMinute()->withoutOverlapping();

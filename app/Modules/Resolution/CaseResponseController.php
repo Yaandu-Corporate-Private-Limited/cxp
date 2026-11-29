@@ -3,6 +3,8 @@
 namespace App\Modules\Resolution;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Customer\CustomerAccess;
+use App\Modules\Customer\CustomerValidation;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -103,6 +105,9 @@ class CaseResponseController
                 'state' => $next, 'published_at' => $next === 'published' ? now() : null,
             ]);
             $this->responses->record($row->id, $actor, $action, $values['reason'] ?? null);
+            if ($next === 'published' && app(CustomerAccess::class)->trackableCases()->where('cases.id', $case->id)->exists()) {
+                app(CustomerValidation::class)->start($case->id, $row->id);
+            }
         });
 
         return response()->json(['message' => 'Response status updated.']);

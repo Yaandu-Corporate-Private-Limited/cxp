@@ -19,6 +19,7 @@ const contact = ref('')
 const rating = ref<number | null>(null)
 const consent = ref(false)
 const reference = ref('')
+const tracking = ref('')
 const busy = ref(false)
 const error = ref('')
 let previousPayload = ''
@@ -61,8 +62,9 @@ async function submit() {
     submissionKey = crypto.randomUUID()
   }
   try {
-    const { data } = await api.post<{ reference: string }>(endpoint, payload, { headers: { 'Idempotency-Key': submissionKey } })
+    const { data } = await api.post<{ reference: string; tracking_code?: string }>(endpoint, payload, { headers: { 'Idempotency-Key': submissionKey } })
     reference.value = data.reference
+    tracking.value = data.tracking_code ?? ''
     message.value = ''
     contact.value = ''
     previousPayload = ''
@@ -86,6 +88,10 @@ async function submit() {
       <section v-if="reference" role="status">
         <h2>{{ text.submitted }}</h2>
         <p>{{ text.reference }} <code>{{ reference }}</code></p>
+        <template v-if="tracking">
+          <p>{{ language === 'ta' ? 'இந்த கண்காணிப்பு குறியீட்டைப் பாதுகாப்பாகச் சேமிக்கவும்.' : 'Save this private tracking code.' }} <code>{{ tracking }}</code></p>
+        </template>
+        <a href="/track" :target="route.path.startsWith('/feedback/widget/') ? '_blank' : undefined" rel="noopener noreferrer">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track feedback' }}</a>
       </section>
       <template v-else-if="form">
         <p v-if="!form.branches.length" role="status">Feedback is currently unavailable.</p>

@@ -24,10 +24,17 @@ class CaseResponses
 
     public function assertReady(int $case): void
     {
+        $blocker = $this->releaseBlocker($case);
+        abort_if($blocker !== null, 409, $blocker ?? '');
+    }
+
+    public function releaseBlocker(int $case): ?string
+    {
         $relevant = DB::table('tickets')->where('case_id', $case)
             ->where(fn ($query) => $query->where('mandatory', true)->orWhereIn('priority', ['high', 'urgent']));
-        abort_if((clone $relevant)->where('status', '<>', 'resolved')->exists(), 409,
-            'Resolve the required and high-risk tickets before releasing a response.');
+        if ((clone $relevant)->where('status', '<>', 'resolved')->exists()) {
+            return 'Resolve the required and high-risk tickets before releasing a response.';
+        }
 
         $unsupported = (clone $relevant)->whereIn('priority', ['high', 'urgent'])->whereNotExists(
             fn ($query) => $query->from('ticket_verification_requests as review')
@@ -37,7 +44,8 @@ class CaseResponses
                 ->where('review.id', fn ($latest) => $latest->from('ticket_verification_requests as candidate')
                     ->whereColumn('candidate.ticket_id', 'tickets.id')->selectRaw('max(candidate.id)'))
         )->exists();
-        abort_if($unsupported, 409, 'Attach scanned corrective evidence to the latest independent verification for each high-risk ticket.');
+
+        return $unsupported ? 'Attach scanned corrective evidence to the latest independent verification for each high-risk ticket.' : null;
     }
 
     public function customerProjection(int $case): array
