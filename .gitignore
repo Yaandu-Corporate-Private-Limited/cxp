@@ -31,3 +31,4 @@ Thumbs.db
 /test-results/
 /services/feedback-ai/.venv/
 __pycache__/
+/storage/app/private/evidence/

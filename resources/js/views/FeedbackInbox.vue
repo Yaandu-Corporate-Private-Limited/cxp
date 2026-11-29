@@ -11,7 +11,7 @@ type Feedback = {
   language: string; created_at: string; preview: string
 }
 type Detail = Feedback & {
-  message: string; contact_email: string | null; consent_version: string | null; can_triage: boolean
+  message: string; contact_email: string | null; consent_version: string | null; can_triage: boolean; can_create_case: boolean
   duplicates: { reference: string; status: string }[]
   events: { action: string; occurred_at: string; note: string | null }[]
 }
@@ -188,6 +188,7 @@ function submitEntry() {
     <p>{{ branchName(detail.branch_id) }} · {{ label(detail.source) }} · {{ formatDate(detail.created_at) }}</p>
     <p><code>{{ detail.reference }}</code></p>
     <p class="feedback-message">{{ detail.message }}</p>
+    <p v-if="detail.can_create_case"><RouterLink :to="{ path: '/casework', query: { feedback: detail.reference } }">Open or create case</RouterLink></p>
     <p v-if="detail.contact_email">Contact email {{ detail.contact_email }}</p>
     <p v-if="detail.consent_version">Consent version {{ detail.consent_version }}</p>
     <form v-if="detail.can_triage" class="feedback-filters" @submit.prevent="triage">

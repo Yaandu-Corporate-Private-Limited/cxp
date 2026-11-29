@@ -67,6 +67,7 @@ class InboxController
                 && $this->access->allows($request->user(), 'feedback.contact', (int) $row->branch_id, $this->department($row))
                 ? Crypt::decryptString($row->contact_email) : null,
             'consent_version' => $row->consent_version,
+            'can_create_case' => $this->access->allows($request->user(), 'case.manage', (int) $row->branch_id) && $row->source !== 'google_fixture',
             'can_triage' => $this->access->allows($request->user(), 'feedback.triage', (int) $row->branch_id, $this->department($row)),
             'duplicates' => $this->records($request)->where('branch_id', $row->branch_id)
                 ->where('duplicate_fingerprint', $row->duplicate_fingerprint)->where('id', '<>', $row->id)

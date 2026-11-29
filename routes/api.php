@@ -2,6 +2,9 @@
 
 use App\Modules\Access\StaffAccess;
 use App\Modules\Access\StaffController;
+use App\Modules\Cases\CaseController;
+use App\Modules\Cases\EvidenceController;
+use App\Modules\Cases\TicketController;
 use App\Modules\Feedback\ChannelController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
@@ -57,6 +60,30 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
     Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
 
+    Route::get('/cases', [CaseController::class, 'index']);
+    Route::post('/cases', [CaseController::class, 'store']);
+    Route::get('/cases/options/{branch}', [CaseController::class, 'options'])->whereNumber('branch');
+    Route::get('/cases/suggestions/{reference}', [CaseController::class, 'suggestions'])->where('reference', '[0-9A-Z]{26}');
+    Route::get('/cases/{reference}', [CaseController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/cases/{reference}', [CaseController::class, 'update'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/cases/{reference}/tickets', [TicketController::class, 'create'])->where('reference', '[0-9A-Z]{26}');
+    Route::get('/tickets', [TicketController::class, 'index']);
+    Route::get('/tickets/{reference}', [TicketController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/tickets/{reference}/assignment/reject', [TicketController::class, 'rejectAssignment'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/tickets/{reference}/assignment', [TicketController::class, 'assignment'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/tickets/{reference}/investigation', [TicketController::class, 'investigation'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/tickets/{reference}/comments', [TicketController::class, 'comment'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/tickets/{reference}/dependencies', [TicketController::class, 'addDependency'])->where('reference', '[0-9A-Z]{26}');
+    Route::delete('/tickets/{reference}/dependencies/{required}', [TicketController::class, 'removeDependency'])
+        ->where(['reference' => '[0-9A-Z]{26}', 'required' => '[0-9A-Z]{26}']);
+    Route::post('/tickets/{reference}/transition', [TicketController::class, 'transition'])->where('reference', '[0-9A-Z]{26}');
+    Route::get('/tickets/{reference}/attachments', [EvidenceController::class, 'index'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/tickets/{reference}/attachments', [EvidenceController::class, 'upload'])->where('reference', '[0-9A-Z]{26}')->middleware('throttle:15,1');
+    Route::get('/tickets/{reference}/attachments/{attachment}/link', [EvidenceController::class, 'link'])->where(['reference' => '[0-9A-Z]{26}', 'attachment' => '[0-9A-Z]{26}']);
+    Route::get('/tickets/{reference}/attachments/{attachment}/download', [EvidenceController::class, 'download'])
+        ->where(['reference' => '[0-9A-Z]{26}', 'attachment' => '[0-9A-Z]{26}'])->middleware('signed:relative')->name('casework.evidence.download');
+    Route::get('/ticket-assignment/{department}', [TicketController::class, 'options'])->whereNumber('department');
+    Route::put('/ticket-assignment/{department}', [TicketController::class, 'saveRule'])->whereNumber('department');
     Route::get('/feedback-analysis', [ReviewController::class, 'index']);
     Route::get('/feedback-analysis/{reference}', [ReviewController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/feedback-analysis/{reference}/review', [ReviewController::class, 'review'])->where('reference', '[0-9A-Z]{26}');

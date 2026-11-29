@@ -33,3 +33,14 @@ npm run test:e2e
 ```
 
 The browser suite creates and removes a temporary SQLite database populated with synthetic accounts. CI also exercises the Laravel suite with PostgreSQL. See the [sprint report](docs/progress/sprint-01.md) and [API contract](contracts/openapi/foundation.yaml).
+
+### Optional scanned ticket evidence
+
+Ticket evidence accepts PDF, PNG, JPEG and plain text files up to 768 KiB. To enable uploads, provision the scanner service and keep its signatures current. The development profile uses the versioned ClamAV image with preloaded signatures over a private Compose network. ClamAV's official image needs amd64 emulation on arm64 Docker Desktop for the configured tag. Set CASEWORK_SCANNER_PLATFORM to match another approved image build if needed.
+
+```sh
+docker compose --profile evidence pull clamav
+docker compose --profile evidence up -d clamav
+```
+
+Once the scanner is ready, set CASEWORK_EVIDENCE_SCANNER=true in the installation environment and recreate the application and edge containers. The local case-evidence volume holds encrypted files. Protect and back up the volume together with PostgreSQL and the application's encryption key.

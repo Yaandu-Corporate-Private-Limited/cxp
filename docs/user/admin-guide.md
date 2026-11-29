@@ -25,3 +25,11 @@ Use **Record feedback** for staff and telephone submissions. Search by reference
 ## Sprint 4 classification review
 
 From **Feedback inbox**, choose **AI classification review**. Newly submitted first-party records can remain queued until the next scheduler run. Open a record to see the original recommendation, language, risk signals and scoped aspect suggestions. Accept, correct, or dismiss it. A correction or dismissal requires a reason and appears in review history. Cases and assignments are separate functions. For older feedback, use the operator backfill procedure in the [AI architecture](../architecture/ai-architecture.md).
+
+## Sprint 5 cases and departmental tickets
+
+Open **Cases and tickets** to record a grievance. Select a branch and an accountable owner, then add departmental tickets. Use a short operational title and keep personal details in protected investigation notes. From a feedback record, choose **Open or create case** to link the original receipt and prefill options from its accepted or corrected classification. Confirm the ticket list and any positive recognition recommendation before saving.
+
+Use **Ticket list** or **Ticket Kanban** to review the work. **My tickets** filters to the current assignee. Start an investigation, record findings or internal comments, then submit a resolution action summary. An authorised reviewer can verify or return the ticket. High and urgent priorities require a verifier independent of the assignee and resolution submitter. Resolve required prerequisites and mandatory child tickets before closing a parent case.
+
+For automatic assignment, set a department strategy and optionally select default and backup staff. A transfer requires permissions in both departments and retains ownership history. An assignee may return work to the department with a reason.

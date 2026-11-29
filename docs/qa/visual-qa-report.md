@@ -21,3 +21,7 @@ Playwright covered the public QR form, staff channel configuration, scoped inbox
 ## Sprint 4 classification review
 
 Playwright completed the classification correction flow at 1440×900, 768×1024 and 390×844. The review screenshots show the original recommendation and a saved correction with its reason. Manual spot checks reviewed desktop queue rows and mobile readability of the original recommendation, decision and history. Browser fixtures used PHP fallback, and the private rules service was validated separately from the Compose worker.
+
+## Sprint 5 case and ticket workspace
+
+Playwright passed the casework flow at 1440×900, 768×1024 and 390×844. Screenshots cover a parent case with two departmental tickets, a resolved ticket with investigation and activity, and the paginated Kanban view. Visual review covered the desktop case summary, tablet board and mobile ticket detail. The browser regression checks confirm a fresh parent projection after a ticket update and preserve investigation entry while a status request is in progress.

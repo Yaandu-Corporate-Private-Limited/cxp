@@ -24,3 +24,9 @@ Retention is snapshotted when a submission is accepted. Deployment defaults are 
 ## Sprint 4 analysis data
 
 Analysis rows and encrypted review history cascade with feedback expiry. Analysis job payloads contain IDs, and neither the PHP fallback nor the internal service logs feedback text or contacts. The classified source allowlist excludes Google fixtures. Pattern redaction has limited coverage and does not guarantee de-identification. Detected sensitive inputs and risk signals are handled by local deterministic rules. Model operation remains on the isolated network. Live provider approval, token and cost telemetry, and provider-specific privacy checks remain deployment work.
+
+## Sprint 5 casework data
+
+Case records use an optional feedback reference. When feedback expires, its original data is purged under the feedback policy and the operational case link becomes null. Casework titles should describe the operational issue and omit personal details. Investigation, comments, resolution summaries, attachment names and attachment contents are encrypted. The local evidence volume requires its own coordinated backup and retention procedure.
+
+The optional scanner receives bounded file contents over a dedicated internal network. A clean result is required before durable storage. Accepted files download as attachments through five-minute signed paths with live staff scope checks. Case-specific retention, production object storage, backup restoration, and independent verification evidence are later release gates. [ClamD socket and scan framing](https://docs.clamav.net/manual/Usage/ClamdProtocol.html)

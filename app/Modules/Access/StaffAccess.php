@@ -54,23 +54,43 @@ class StaffAccess
         });
     }
 
+    public function eligibleUsers(string|array $permission, int $branch, ?int $department = null, bool $includeAdministrator = true): Collection
+    {
+        $holders = $this->grantQuery($permission)
+            ->where(fn (Builder $scope) => $scope->whereNull('grant.branch_id')->orWhere('grant.branch_id', $branch))
+            ->where(fn (Builder $scope) => $scope->whereNull('grant.department_id')->orWhere('grant.department_id', $department))
+            ->select('grant.user_id');
+
+        return DB::table('users')->where('active', true)->where(function (Builder $query) use ($holders, $includeAdministrator): void {
+            $query->whereIn('id', $holders);
+            if ($includeAdministrator) {
+                $query->orWhere('is_administrator', true);
+            }
+        })->orderBy('name')->orderBy('id')->get(['id', 'name']);
+    }
+
     private function grants(User $user, string $permission): Collection
     {
-        $roles = array_keys(array_filter(config('staff_roles'), fn (array $role): bool => in_array($permission, $role['permissions'], true)));
+        return $this->grantQuery($permission)->where('grant.user_id', $user->id)->get(['grant.branch_id', 'grant.department_id']);
+    }
+
+    private function grantQuery(string|array $permission): Builder
+    {
+        $roles = array_keys(array_filter(config('staff_roles'), fn (array $role): bool => array_intersect((array) $permission, $role['permissions']) !== []));
 
         return DB::table('staff_grants as grant')
+            ->join('users as grantee', 'grantee.id', '=', 'grant.user_id')
             ->leftJoin('staff_grants as source', 'source.id', '=', 'grant.delegated_from_id')
             ->leftJoin('users as delegator', 'delegator.id', '=', 'source.user_id')
             ->leftJoin('branches as branch', 'branch.id', '=', 'grant.branch_id')
             ->leftJoin('departments as department', 'department.id', '=', 'grant.department_id')
-            ->where('grant.user_id', $user->id)->whereIn('grant.role', $roles)->whereNull('grant.revoked_at')
+            ->where('grantee.active', true)->whereIn('grant.role', $roles)->whereNull('grant.revoked_at')
             ->where(fn (Builder $where) => $where->whereNull('grant.expires_at')->orWhere('grant.expires_at', '>', now()))
             ->where(fn (Builder $where) => $where->whereNull('grant.branch_id')->orWhere('branch.active', true))
             ->where(fn (Builder $where) => $where->whereNull('grant.department_id')->orWhere('department.active', true))
             ->where(fn (Builder $where) => $where->whereNull('grant.delegated_from_id')->orWhere(
                 fn (Builder $delegation) => $delegation->whereNull('source.revoked_at')->where('delegator.active', true)
                     ->where(fn (Builder $valid) => $valid->whereNull('source.expires_at')->orWhere('source.expires_at', '>', now()))
-            ))
-            ->get(['grant.branch_id', 'grant.department_id']);
+            ));
     }
 }

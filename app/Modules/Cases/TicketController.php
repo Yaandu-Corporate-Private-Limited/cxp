@@ -1,0 +1,405 @@
+<?php
+
+namespace App\Modules\Cases;
+
+use App\Modules\Access\StaffAccess;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class TicketController
+{
+    public function __construct(
+        private StaffAccess $access,
+        private TicketAssignment $assignment,
+        private CaseActivity $activity,
+    ) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer'],
+            'status' => ['nullable', Rule::in(config('casework.ticket_statuses'))],
+            'mine' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $query = $this->scope($request);
+        foreach (['branch_id', 'department_id', 'status'] as $field) {
+            if (isset($filters[$field])) {
+                $query->where('ticket.'.$field, $filters[$field]);
+            }
+        }
+        if ($filters['mine'] ?? false) {
+            $query->where('ticket.assignee_id', $request->user()->id);
+        }
+        $page = $query->join('departments', 'departments.id', '=', 'ticket.department_id')
+            ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')->orderByDesc('ticket.id')
+            ->simplePaginate(30, ['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.assignee_id',
+                'ticket.branch_id', 'ticket.department_id', 'departments.name as department', 'assignee.name as assignee']);
+
+        return response()->json(['data' => $page->items(), 'has_more' => $page->hasMorePages()]);
+    }
+
+    public function show(Request $request, string $reference): JsonResponse
+    {
+        $row = $this->scope($request)->where('ticket.reference', $reference)
+            ->join('cases', 'cases.id', '=', 'ticket.case_id')
+            ->join('departments', 'departments.id', '=', 'ticket.department_id')
+            ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')
+            ->firstOrFail(['ticket.*', 'cases.reference as case_reference', 'departments.name as department', 'assignee.name as assignee']);
+        $branch = (int) $row->branch_id;
+        $department = (int) $row->department_id;
+        $visibleDependencies = $this->scope($request)->join('ticket_dependencies as edge', 'edge.depends_on_id', '=', 'ticket.id')
+            ->where('edge.ticket_id', $row->id)->get(['ticket.reference', 'ticket.title', 'ticket.status']);
+        $visible = array_intersect_key((array) $row, array_flip([
+            'reference', 'case_reference', 'branch_id', 'department_id', 'department', 'category_id',
+            'assignee_id', 'assignee', 'title', 'status', 'priority',
+        ]));
+
+        return response()->json(['data' => [
+            ...$visible,
+            'mandatory' => (bool) $row->mandatory,
+            'investigation' => $row->investigation === null ? null : Crypt::decryptString($row->investigation),
+            'resolution_summary' => $row->resolution_summary === null ? null : Crypt::decryptString($row->resolution_summary),
+            'can_view_case' => $this->access->allows($request->user(), 'case.view', $branch),
+            'can_reject_assignment' => (int) $row->assignee_id === $request->user()->id
+                && $this->canWork($request, $row)
+                && in_array($row->status, ['open', 'in_progress'], true),
+            'can_work' => $this->canWork($request, $row),
+            'evidence_enabled' => (bool) config('casework.evidence_scanner_enabled'),
+            'can_assign' => $this->access->allows($request->user(), 'ticket.assign', $branch, $department),
+            'can_verify' => $this->access->allows($request->user(), 'ticket.verify', $branch, $department),
+            'can_manage_dependencies' => $this->access->allows($request->user(), 'case.manage', $branch),
+            'dependencies' => $visibleDependencies,
+            'has_blockers' => $this->hasBlockers($row->id),
+            'activity' => $this->activity->timeline($row->case_id, $row->id),
+        ]]);
+    }
+
+    public function create(Request $request, string $reference): JsonResponse
+    {
+        $values = $request->validate($this->creationRules());
+        $ticket = DB::transaction(function () use ($request, $reference, $values): string {
+            $case = $this->access->scope($request->user(), DB::table('cases'), 'branch_id', permission: 'case.manage')
+                ->where('reference', $reference)->lockForUpdate()->firstOrFail();
+            abort_if($case->status === 'closed', 409, 'Reopen the case before adding tickets.');
+
+            return $this->createForCase($case->id, (int) $case->branch_id, $request->user()->id, $values);
+        }, attempts: 3);
+
+        return response()->json(['reference' => $ticket], 201);
+    }
+
+    public function creationRules(string $prefix = ''): array
+    {
+        return [
+            $prefix.'title' => ['required', 'string', 'max:140'],
+            $prefix.'department_id' => ['required', 'integer'],
+            $prefix.'category_id' => ['nullable', 'integer'],
+            $prefix.'priority' => ['required', Rule::in(config('casework.priorities'))],
+            $prefix.'mandatory' => ['required', 'boolean'],
+            $prefix.'assignment' => ['required', Rule::in(['automatic', 'manual', 'unassigned'])],
+            $prefix.'assignee_id' => ['nullable', 'integer'],
+        ];
+    }
+
+    public function createForCase(int $case, int $branch, int $actor, array $values): string
+    {
+        $department = (int) $values['department_id'];
+        $this->validateDepartment($branch, $department, $values['category_id'] ?? null);
+        $assignee = $this->resolveAssignee($values, $branch, $department);
+        $reference = (string) Str::ulid();
+        $id = DB::table('tickets')->insertGetId([
+            'reference' => $reference, 'case_id' => $case, 'branch_id' => $branch,
+            'department_id' => $department, 'category_id' => $values['category_id'] ?? null,
+            'title' => $values['title'], 'priority' => $values['priority'], 'mandatory' => $values['mandatory'],
+            'assignee_id' => $assignee, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->activity->record($case, $id, $actor, 'ticket_created', ['assignee_id' => $assignee]);
+        $this->activity->record($case, null, $actor, 'departmental_ticket_added', ['ticket_reference' => $reference]);
+
+        return $reference;
+    }
+
+    public function assignment(Request $request, string $reference): JsonResponse
+    {
+        $values = $request->validate([
+            'department_id' => ['required', 'integer'], 'category_id' => ['nullable', 'integer'],
+            'assignment' => ['required', Rule::in(['automatic', 'manual', 'unassigned'])],
+            'assignee_id' => ['nullable', 'integer'], 'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($request, $reference, $values): void {
+            [$row] = $this->locked($request, $reference, 'ticket.assign');
+            $branch = (int) $row->branch_id;
+            $department = (int) $values['department_id'];
+            abort_unless($this->access->allows($request->user(), 'ticket.assign', $branch, $department), 403);
+            abort_unless(in_array($row->status, ['open', 'in_progress'], true), 409, 'Return the ticket to investigation before changing assignment.');
+            $this->validateDepartment($branch, $department, $values['category_id'] ?? null);
+            $assignee = $this->resolveAssignee($values, $branch, $department);
+            DB::table('tickets')->where('id', $row->id)->update([
+                'department_id' => $department, 'category_id' => $values['category_id'] ?? null,
+                'assignee_id' => $assignee, 'updated_at' => now(),
+            ]);
+            $this->activity->record($row->case_id, $row->id, $request->user()->id,
+                (int) $row->department_id === $department ? 'ticket_reassigned' : 'ticket_transferred', [
+                    'reason' => $values['reason'], 'previous_department_id' => $row->department_id,
+                    'department_id' => $department, 'previous_assignee_id' => $row->assignee_id, 'assignee_id' => $assignee,
+                ]);
+        }, attempts: 3);
+
+        return response()->json(['message' => 'Assignment updated.']);
+    }
+
+    public function rejectAssignment(Request $request, string $reference): JsonResponse
+    {
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
+        DB::transaction(function () use ($request, $reference, $reason): void {
+            [$row] = $this->locked($request, $reference, 'ticket.work');
+            abort_unless((int) $row->assignee_id === $request->user()->id, 403);
+            abort_unless(in_array($row->status, ['open', 'in_progress'], true), 409);
+            DB::table('tickets')->where('id', $row->id)->update(['assignee_id' => null, 'updated_at' => now()]);
+            $this->activity->record($row->case_id, $row->id, $request->user()->id, 'assignment_rejected', ['reason' => $reason]);
+        });
+
+        return response()->json(['message' => 'Assignment returned to the department.']);
+    }
+
+    public function investigation(Request $request, string $reference): JsonResponse
+    {
+        $text = $request->validate(['investigation' => ['required', 'string', 'max:6000']])['investigation'];
+        DB::transaction(function () use ($request, $reference, $text): void {
+            [$row] = $this->locked($request, $reference, 'ticket.work');
+            abort_unless(in_array($row->status, ['open', 'in_progress'], true), 409);
+            DB::table('tickets')->where('id', $row->id)->update([
+                'investigation' => Crypt::encryptString($text), 'updated_at' => now(),
+            ]);
+            $this->activity->record($row->case_id, $row->id, $request->user()->id, 'investigation_saved');
+        });
+
+        return response()->json(['message' => 'Investigation saved.']);
+    }
+
+    public function comment(Request $request, string $reference): JsonResponse
+    {
+        $comment = $request->validate(['comment' => ['required', 'string', 'max:3000']])['comment'];
+        DB::transaction(function () use ($request, $reference, $comment): void {
+            [$row] = $this->locked($request, $reference, 'ticket.work');
+            $this->activity->record($row->case_id, $row->id, $request->user()->id, 'ticket_comment', ['comment' => $comment]);
+        });
+
+        return response()->json(['message' => 'Comment added.'], 201);
+    }
+
+    public function transition(Request $request, string $reference): JsonResponse
+    {
+        $values = $request->validate([
+            'status' => ['required', Rule::in(config('casework.ticket_statuses'))],
+            'reason' => ['nullable', 'string', 'max:1000'],
+            'resolution_summary' => ['nullable', 'required_if:status,pending_verification', 'string', 'max:4000'],
+        ]);
+        DB::transaction(function () use ($request, $reference, $values): void {
+            [$row, $case] = $this->locked($request, $reference);
+            $actor = $request->user();
+            $target = $values['status'];
+            $transitions = [
+                'open' => ['in_progress'],
+                'in_progress' => ['pending_verification'],
+                'pending_verification' => ['in_progress', 'resolved'],
+                'resolved' => ['in_progress'],
+            ];
+            abort_unless(in_array($target, $transitions[$row->status] ?? [], true), 409, 'This ticket status cannot change to the requested state.');
+            $verification = in_array($row->status, ['pending_verification', 'resolved'], true);
+            abort_unless($verification
+                ? $this->access->allows($actor, 'ticket.verify', (int) $row->branch_id, (int) $row->department_id)
+                : $this->canWork($request, $row), 403);
+
+            $fields = ['status' => $target, 'updated_at' => now()];
+            if ($target === 'pending_verification') {
+                $fields['resolution_summary'] = Crypt::encryptString($values['resolution_summary']);
+                $fields['submitted_for_verification_by'] = $actor->id;
+            }
+            if ($target === 'resolved') {
+                abort_if($this->hasBlockers($row->id), 409, 'Resolve ticket dependencies before verifying this ticket.');
+                abort_if(in_array($row->priority, ['high', 'urgent'], true)
+                    && in_array($actor->id, [(int) $row->assignee_id, (int) $row->submitted_for_verification_by], true),
+                    403, 'High-risk tickets require an independent verifier.');
+                $fields['resolved_at'] = now();
+            }
+            if ($target === 'in_progress' && $verification) {
+                if (! filled($values['reason'] ?? null)) {
+                    throw ValidationException::withMessages(['reason' => 'Explain why this ticket is returning to investigation.']);
+                }
+                abort_if(DB::table('ticket_dependencies as edge')->join('tickets', 'tickets.id', '=', 'edge.ticket_id')
+                    ->where('edge.depends_on_id', $row->id)->where('tickets.status', 'resolved')->exists(), 409,
+                    'Reopen the resolved dependent tickets first.');
+                $fields['resolved_at'] = null;
+                if ($row->mandatory && $case->status === 'closed') {
+                    DB::table('cases')->where('id', $case->id)->update(['status' => 'open', 'closed_at' => null, 'updated_at' => now()]);
+                    $this->activity->record($case->id, null, $actor->id, 'case_reopened', ['reason' => 'A mandatory ticket returned to investigation.']);
+                }
+            }
+
+            DB::table('tickets')->where('id', $row->id)->update($fields);
+            $this->activity->record($row->case_id, $row->id, $actor->id, 'ticket_status_changed', [
+                'from' => $row->status, 'to' => $target, 'reason' => $values['reason'] ?? null,
+            ]);
+        });
+
+        return response()->json(['message' => 'Ticket status updated.']);
+    }
+
+    public function addDependency(Request $request, string $reference): JsonResponse
+    {
+        $target = $request->validate(['depends_on' => ['required', 'ulid']])['depends_on'];
+        DB::transaction(function () use ($request, $reference, $target): void {
+            [$row] = $this->locked($request, $reference);
+            abort_unless($this->access->allows($request->user(), 'case.manage', (int) $row->branch_id), 403);
+            abort_if($row->status === 'resolved', 409, 'Reopen the ticket before adding dependencies.');
+            $required = DB::table('tickets')->where('case_id', $row->case_id)->where('reference', $target)->firstOrFail(['id']);
+            $edges = DB::table('ticket_dependencies')->where('case_id', $row->case_id)->get(['ticket_id', 'depends_on_id'])->groupBy('ticket_id');
+            $queue = [(int) $required->id];
+            $visited = [];
+            while ($queue !== []) {
+                $id = array_pop($queue);
+                abort_if($id === (int) $row->id, 409, 'A dependency cannot create a cycle.');
+                if (isset($visited[$id])) {
+                    continue;
+                }
+                $visited[$id] = true;
+                foreach ($edges->get($id, []) as $edge) {
+                    $queue[] = (int) $edge->depends_on_id;
+                }
+            }
+            $inserted = DB::table('ticket_dependencies')->insertOrIgnore([
+                'case_id' => $row->case_id, 'ticket_id' => $row->id, 'depends_on_id' => $required->id,
+            ]);
+            if ($inserted) {
+                $this->activity->record($row->case_id, $row->id, $request->user()->id, 'dependency_added');
+            }
+        });
+
+        return response()->json(['message' => 'Dependency saved.']);
+    }
+
+    public function removeDependency(Request $request, string $reference, string $required): JsonResponse
+    {
+        DB::transaction(function () use ($request, $reference, $required): void {
+            [$row] = $this->locked($request, $reference);
+            abort_unless($this->access->allows($request->user(), 'case.manage', (int) $row->branch_id), 403);
+            abort_if($row->status === 'resolved', 409);
+            $dependency = DB::table('tickets')->where('case_id', $row->case_id)->where('reference', $required)->firstOrFail(['id']);
+            abort_unless(DB::table('ticket_dependencies')->where('ticket_id', $row->id)->where('depends_on_id', $dependency->id)->delete(), 404);
+            $this->activity->record($row->case_id, $row->id, $request->user()->id, 'dependency_removed', ['ticket_reference' => $required]);
+        });
+
+        return response()->json(['message' => 'Dependency removed.']);
+    }
+
+    public function options(Request $request, int $department): JsonResponse
+    {
+        $row = $this->access->scope($request->user(), DB::table('departments'), 'branch_id', 'id', 'ticket.assign')
+            ->where('id', $department)->firstOrFail();
+
+        return response()->json([
+            'staff' => $this->access->eligibleUsers(['ticket.work', 'ticket.work_assigned'], $row->branch_id, $department),
+            'rule' => DB::table('ticket_assignment_rules')->where('department_id', $department)->first(),
+        ]);
+    }
+
+    public function saveRule(Request $request, int $department): JsonResponse
+    {
+        $values = $request->validate([
+            'strategy' => ['required', Rule::in(['workload', 'round_robin'])],
+            'default_user_id' => ['nullable', 'integer'], 'backup_user_id' => ['nullable', 'integer', 'different:default_user_id'],
+        ]);
+        DB::transaction(function () use ($request, $department, $values): void {
+            $row = $this->access->scope($request->user(), DB::table('departments'), 'branch_id', 'id', 'ticket.assign')
+                ->where('id', $department)->lockForUpdate()->firstOrFail();
+            foreach (['default_user_id', 'backup_user_id'] as $field) {
+                if (isset($values[$field])) {
+                    $this->assignment->validateAssignee((int) $values[$field], (int) $row->branch_id, $department);
+                }
+            }
+            DB::table('ticket_assignment_rules')->updateOrInsert(['department_id' => $department], $values);
+            DB::table('audit_events')->insert([
+                'actor_id' => $request->user()->id, 'action' => 'ticket_assignment_rule.updated',
+                'resource_id' => (string) $department, 'changed_fields' => json_encode(array_keys($values), JSON_THROW_ON_ERROR), 'occurred_at' => now(),
+            ]);
+        });
+
+        return response()->json(['message' => 'Assignment rule saved.']);
+    }
+
+    public function scope(Request $request): Builder
+    {
+        $user = $request->user();
+
+        return DB::table('tickets as ticket')->where(function (Builder $query) use ($user): void {
+            $query->where(fn (Builder $all) => $this->access->scope($user, $all->whereRaw('1 = 1'), 'ticket.branch_id', 'ticket.department_id', 'ticket.view'))
+                ->orWhere(fn (Builder $assigned) => $this->access->scope($user, $assigned->where('ticket.assignee_id', $user->id),
+                    'ticket.branch_id', 'ticket.department_id', 'ticket.view_assigned'));
+        });
+    }
+
+    public function locked(Request $request, string $reference, ?string $permission = null): array
+    {
+        $located = $this->scope($request)->where('ticket.reference', $reference)->firstOrFail(['ticket.case_id']);
+        $case = DB::table('cases')->where('id', $located->case_id)->lockForUpdate()->firstOrFail();
+        $row = $this->scope($request)->where('ticket.reference', $reference)->lockForUpdate()->firstOrFail();
+        if ($permission !== null) {
+            abort_unless($permission === 'ticket.work' ? $this->canWork($request, $row)
+                : $this->access->allows($request->user(), $permission, (int) $row->branch_id, (int) $row->department_id), 403);
+        }
+
+        return [$row, $case];
+    }
+
+    private function canWork(Request $request, object $row): bool
+    {
+        $user = $request->user();
+        $branch = (int) $row->branch_id;
+        $department = (int) $row->department_id;
+
+        return $this->access->allows($user, 'ticket.work', $branch, $department)
+            || ((int) $row->assignee_id === $user->id && $this->access->allows($user, 'ticket.work_assigned', $branch, $department));
+    }
+
+    private function resolveAssignee(array $values, int $branch, int $department): ?int
+    {
+        if ($values['assignment'] === 'unassigned') {
+            return null;
+        }
+        if ($values['assignment'] === 'automatic') {
+            return $this->assignment->automatic($branch, $department);
+        }
+        if (! isset($values['assignee_id'])) {
+            throw ValidationException::withMessages(['assignee_id' => 'Select a staff member for manual assignment.']);
+        }
+        $assignee = (int) $values['assignee_id'];
+        $this->assignment->validateAssignee($assignee, $branch, $department);
+
+        return $assignee;
+    }
+
+    private function validateDepartment(int $branch, int $department, int|string|null $category): void
+    {
+        if (! DB::table('departments')->where('id', $department)->where('branch_id', $branch)->where('active', true)->exists()) {
+            throw ValidationException::withMessages(['department_id' => 'Select an active department in this branch.']);
+        }
+        if ($category !== null && ! DB::table('service_categories')->where('id', $category)
+            ->where('branch_id', $branch)->where('department_id', $department)->exists()) {
+            throw ValidationException::withMessages(['category_id' => 'Select a category mapped to this department.']);
+        }
+    }
+
+    private function hasBlockers(int $ticket): bool
+    {
+        return DB::table('ticket_dependencies as edge')->join('tickets', 'tickets.id', '=', 'edge.depends_on_id')
+            ->where('edge.ticket_id', $ticket)->where('tickets.status', '<>', 'resolved')->exists();
+    }
+}

@@ -39,3 +39,5 @@ storage/framework/views/**
 !services/feedback-ai/requirements.txt
 !services/feedback-ai/Dockerfile
 services/**/__pycache__/
+
+storage/app/private/evidence/**

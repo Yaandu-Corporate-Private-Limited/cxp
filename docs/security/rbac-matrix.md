@@ -28,3 +28,7 @@ Delegation uses a verified organisation administrator to issue one level of bran
 ## Sprint 3 feedback permissions
 
 Branch managers, customer experience managers and organisation administrators can view, triage, record and manage feedback channels within their grants. Department heads and supervisors can view and triage feedback assigned to their own departments and record feedback there. Department executives and quality assurance managers have scoped feedback read access. Contact email requires the separate feedback contact permission, is omitted from list responses, and access is audited. Duplicate candidates, timeline events and writes inherit the feedback-record scope. Bulk actions roll back if any requested record is unavailable or forbidden. Public submitters receive a receipt reference and have no staff read access.
+
+## Sprint 5 casework permissions
+
+The parent case and cross-department coordination view require branch-level case permission. Department staff work through the departmental ticket projection. Department executives see tickets assigned to them in an authorised department. Department heads and supervisors can participate more widely within their department. Transfers require assignment permission in both the current and destination departments. Signed attachment links recheck current ticket access at download. High-risk verification requires a reviewer distinct from both the recorded assignee and resolution submitter.
