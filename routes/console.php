@@ -4,6 +4,8 @@ use App\Models\User;
 use App\Modules\Customer\CustomerValidation;
 use App\Modules\Intelligence\AnalyzeFeedback;
 use App\Modules\Intelligence\FeedbackAnalysis;
+use App\Modules\Operations\FeedbackRetention;
+use App\Modules\Operations\OperationalHealth;
 use App\Modules\Workflow\TicketWorkflow;
 use App\Modules\Workflow\WorkflowNotices;
 use Illuminate\Support\Facades\Artisan;
@@ -47,17 +49,10 @@ Artisan::command('yaandu:bootstrap-admin', function (): int {
     return 0;
 })->purpose('Create the first installation administrator interactively');
 
-Artisan::command('feedback:purge-expired', function (): void {
-    $purged = 0;
-    DB::table('feedback')->where('expires_at', '<=', now())
-        ->whereNotExists(fn ($evidence) => $evidence->from('feedback_evidence')->whereColumn('feedback_evidence.feedback_id', 'feedback.id'))
-        ->select('id')->chunkById(200, function ($rows) use (&$purged): void {
-            $purged += DB::table('feedback')->whereIn('id', $rows->pluck('id'))->where('expires_at', '<=', now())
-                ->whereNotExists(fn ($evidence) => $evidence->from('feedback_evidence')->whereColumn('feedback_evidence.feedback_id', 'feedback.id'))
-                ->delete();
-        });
-    $this->info("Expired feedback records purged: $purged");
-})->purpose('Purge expired feedback and derived data when no private object is attached');
+Artisan::command('feedback:purge-expired', function (FeedbackRetention $retention): void {
+    $result = $retention->run();
+    $this->info('Expired feedback deleted: '.$result['deleted'].'; deferred for private evidence: '.$result['deferred']);
+})->purpose('Purge expired feedback and record aggregate deletion evidence');
 
 Schedule::command('feedback:purge-expired')->daily()->withoutOverlapping();
 
@@ -124,3 +119,12 @@ Artisan::command('customer:follow-up', function (CustomerValidation $validation)
 })->purpose('Record customer follow-ups and unverified closure');
 
 Schedule::command('customer:follow-up')->everyMinute()->withoutOverlapping();
+
+Artisan::command('yaandu:health', function (OperationalHealth $health): int {
+    $checks = $health->checks();
+    foreach ($checks as $name => $healthy) {
+        $this->line($name.' '.($healthy ? 'ok' : 'unavailable'));
+    }
+
+    return in_array(false, $checks, true) ? 1 : 0;
+})->purpose('Check deployment schema and queue connectivity');

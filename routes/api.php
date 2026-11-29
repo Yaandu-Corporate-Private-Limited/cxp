@@ -12,6 +12,7 @@ use App\Modules\Feedback\ChannelController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
 use App\Modules\Intelligence\ReviewController;
+use App\Modules\Operations\FeedbackWebhook;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
 use App\Modules\Reports\ReportController;
@@ -27,6 +28,9 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 Route::post('/v1/staff/invitations/accept', [StaffController::class, 'accept'])->middleware('throttle:10,1');
+
+Route::post('/v1/integrations/feedback/events', FeedbackWebhook::class)
+    ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->middleware('throttle:30,1');
 
 Route::prefix('v1/public/feedback')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
     Route::get('/{key?}', [IntakeController::class, 'form'])->where('key', '[0-9A-Z]{26}')->middleware('throttle:60,1');

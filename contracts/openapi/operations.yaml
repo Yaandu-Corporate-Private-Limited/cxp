@@ -1,0 +1,50 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Operations
+  version: 0.10.0
+paths:
+  /api/v1/integrations/feedback/events:
+    post:
+      summary: Accept one signed first-party feedback event
+      description: >
+        Disabled until a signing key and branch are configured. Sign the ASCII Unix timestamp,
+        a newline, the lowercase event UUID, a newline, and the exact request body using
+        HMAC-SHA256. Send the lowercase hex digest prefixed with sha256=.
+        The timestamp may be at most 300 seconds from server time.
+      parameters:
+        - {name: X-Yaandu-Timestamp, in: header, required: true, schema: {type: string, pattern: '^[0-9]{10}$'}}
+        - {name: X-Yaandu-Event, in: header, required: true, schema: {type: string, format: uuid}}
+        - {name: X-Yaandu-Signature, in: header, required: true, schema: {type: string, pattern: '^sha256=[a-f0-9]{64}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message, language]
+              properties:
+                message: {type: string, minLength: 5, maxLength: 4000}
+                language: {enum: [en, ta]}
+                rating: {type: [integer, 'null'], minimum: 1, maximum: 5}
+      responses:
+        '200': {description: Identical event already accepted}
+        '201': {description: Feedback reference created in the configured branch}
+        '401': {description: Invalid signature or timestamp}
+        '404': {description: Connection disabled or configured branch unavailable}
+        '409': {description: Event identifier already represents different feedback}
+        '413': {description: Request body exceeds the size limit}
+        '415': {description: JSON content type required}
+        '422': {description: Invalid signed payload}
+        '429': {description: Request rate limit reached}
+  /health/live:
+    get:
+      summary: Check server liveness
+      responses:
+        '200': {description: Server process is responding}
+  /health/ready:
+    get:
+      summary: Check application schema and configured queue connectivity
+      responses:
+        '200': {description: Ready for requests}
+        '503': {description: Required dependency or schema unavailable}

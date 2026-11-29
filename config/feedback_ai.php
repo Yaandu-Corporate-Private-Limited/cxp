@@ -4,7 +4,7 @@ return [
     'enabled' => env('FEEDBACK_AI_ENABLED', true),
     'use_service' => env('FEEDBACK_AI_USE_SERVICE', true),
     'confidence_threshold' => 0.7,
-    'sources' => ['direct', 'qr', 'widget', 'manual', 'telephone'],
+    'sources' => ['direct', 'qr', 'widget', 'manual', 'telephone', 'webhook'],
     'sentiments' => ['unclassified', 'positive', 'neutral', 'negative', 'mixed'],
     'priorities' => ['normal', 'high', 'urgent'],
     'flags' => ['critical_safety', 'sensitive_redacted', 'untrusted_instructions'],

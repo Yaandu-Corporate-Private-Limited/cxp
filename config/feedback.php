@@ -7,6 +7,7 @@ return [
         'qr' => 180,
         'widget' => 180,
         'manual' => 180,
+        'webhook' => 180,
         'telephone' => 180,
         'google_fixture' => 7,
     ],

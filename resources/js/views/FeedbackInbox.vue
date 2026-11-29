@@ -20,7 +20,7 @@ const route = useRoute()
 const statuses = ['new', 'reviewed', 'dismissed']
 const sentiments = ['unclassified', 'positive', 'neutral', 'negative', 'mixed']
 const priorities = ['low', 'normal', 'high', 'urgent']
-const sources = ['direct', 'qr', 'widget', 'manual', 'telephone']
+const sources = ['direct', 'qr', 'widget', 'manual', 'telephone', 'webhook']
 const directory = ref<{ branches: Branch[]; departments: Department[]; categories: Category[] }>({ branches: [], departments: [], categories: [] })
 const feedback = ref<Feedback[]>([])
 const filters = ref({ q: '', branch_id: '', department_id: '', source: '', status: '', sentiment: '', priority: '', from: '', to: '' })
@@ -50,7 +50,7 @@ const detailCategories = computed(() => directory.value.categories.filter(catego
 const entryDepartments = computed(() => directory.value.departments.filter(department => department.active && department.branch_id === entry.value.branch_id))
 
 function label(value: string) {
-  return ({ qr: 'QR code', widget: 'Website widget', manual: 'Staff entry', telephone: 'Telephone', direct: 'Direct form', google_fixture: 'Synthetic review' } as Record<string, string>)[value]
+  return ({ qr: 'QR code', widget: 'Website widget', manual: 'Staff entry', telephone: 'Telephone', direct: 'Direct form', webhook: 'Integration', google_fixture: 'Synthetic review' } as Record<string, string>)[value]
     ?? value.charAt(0).toUpperCase() + value.slice(1)
 }
 
