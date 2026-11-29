@@ -57,3 +57,7 @@ Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The approva
 ## Sprint 12.3 scheduled reports
 
 Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff flow requested a schedule in one session and approved it in another. The three approval captures in `test-results/sprint-12-scheduled-reports` were visually reviewed.
+
+## Sprint 13.1 management assistant
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff flow opened the assistant from an improvement plan and followed a filtered answer to the report drill-down. Captures in `test-results/sprint-13-assistant` were visually reviewed at all three widths.

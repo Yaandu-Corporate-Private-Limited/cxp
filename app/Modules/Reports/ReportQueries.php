@@ -26,6 +26,17 @@ class ReportQueries
         return $this->build($request, $filters, $metric, $export);
     }
 
+    public function period(array $filters): array
+    {
+        $to = Carbon::parse($filters['to'] ?? now('UTC')->toDateString(), 'UTC');
+        $from = Carbon::parse($filters['from'] ?? $to->copy()->subDays(29)->toDateString(), 'UTC');
+        abort_if($from->gt($to) || $from->diffInDays($to) > 365, 422, 'Choose a report period of up to 366 days.');
+        $filters['from'] = $from->toDateString();
+        $filters['to'] = $to->toDateString();
+
+        return $filters;
+    }
+
     public function scheduledCount(int $branch, string $from, string $to, string $metric): int
     {
         abort_if($metric === 'response_review', 422);

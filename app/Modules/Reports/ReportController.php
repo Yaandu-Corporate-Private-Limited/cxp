@@ -114,13 +114,8 @@ class ReportController
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ]);
         unset($filters['page']);
-        $to = Carbon::parse($filters['to'] ?? now('UTC')->toDateString(), 'UTC');
-        $from = Carbon::parse($filters['from'] ?? $to->copy()->subDays(29)->toDateString(), 'UTC');
-        abort_if($from->gt($to) || $from->diffInDays($to) > 365, 422, 'Choose a report period of up to 366 days.');
-        $filters['from'] = $from->toDateString();
-        $filters['to'] = $to->toDateString();
 
-        return $filters;
+        return $this->reports->period($filters);
     }
 
     private function json(array $payload): JsonResponse

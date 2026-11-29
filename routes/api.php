@@ -13,6 +13,7 @@ use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
 use App\Modules\Improvement\ImprovementController;
 use App\Modules\Intelligence\ReviewController;
+use App\Modules\Management\ManagementAssistantController;
 use App\Modules\Operations\FeedbackWebhook;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
@@ -110,6 +111,8 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         Route::post('/review', [ImprovementController::class, 'review']);
     });
 
+    Route::get('/management-assistant', [ManagementAssistantController::class, 'index']);
+    Route::post('/management-assistant/answer', [ManagementAssistantController::class, 'answer'])->middleware('throttle:30,1');
     Route::get('/report-schedules', [ReportScheduleController::class, 'index']);
     Route::post('/report-schedules', [ReportScheduleController::class, 'create'])->middleware('throttle:15,1');
     Route::put('/report-schedules/{schedule}', [ReportScheduleController::class, 'decide'])->whereNumber('schedule')->middleware('throttle:30,1');

@@ -67,3 +67,7 @@ Assign branch managers to approve recognition within their branches and quality 
 From **Reports and actions**, open **Scheduled reports**. Choose a branch, metric and cadence. Another authorised staff member approves the schedule. The owner receives a notice when a run completes and can open the count under **My report runs**.
 
 Set `SCHEDULED_REPORT_EMAIL_ENABLED=true` only with an approved mail transport. Accounts need a verified address and enabled email notifications. Email contains a generic sign-in link. Operators can inspect the delivery state in the report run history.
+
+## Management assistant
+
+Open **Management assistant**, choose a suggested question and set the reporting scope or date range as needed. Use **Sources** to review the underlying metric. From an improvement plan, select **Ask about this plan** to load its reference. The assistant cites the saved effectiveness review and related tickets you can open.

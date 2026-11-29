@@ -1,0 +1,60 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Management Assistant
+  version: 0.13.0
+security: [{staffSession: []}]
+paths:
+  /api/v1/management-assistant:
+    get:
+      summary: Read supported questions and available reporting scopes
+      responses:
+        '200': {description: Question catalogue, branches, and departments}
+        '403': {description: Verified staff reporting permission required}
+  /api/v1/management-assistant/answer:
+    post:
+      summary: Answer a supported question from scoped report counts or a saved improvement review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string, maxLength: 200}
+                from: {type: string, format: date, description: Inclusive UTC date}
+                to: {type: string, format: date, description: Inclusive UTC date}
+                branch_id: {type: integer, minimum: 1}
+                department_id: {type: integer, minimum: 1}
+                plan_reference: {type: string, pattern: '^[0-9A-Z]{26}$'}
+      responses:
+        '200':
+          description: Answer and scoped sources, or a prompt to choose a supported question
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer, sources]
+                properties:
+                  answer: {type: string}
+                  period:
+                    type: object
+                    properties:
+                      from: {type: string, format: date}
+                      to: {type: string, format: date}
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, path, query]
+                      properties:
+                        label: {type: string}
+                        path: {enum: [/reports, /improvement, /casework]}
+                        query: {type: object}
+        '403': {description: Verified staff reporting permission required}
+        '404': {description: Report scope or improvement plan unavailable}
+        '422': {description: Invalid question or filter format}
+        '429': {description: Rate limit reached}
+components:
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: yaandu-cx-session}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { caseError, label } from '../casework/types'
 import { api } from '../session'
 
@@ -13,6 +14,7 @@ type Detail = Plan & {
   cohort: { branch: string; department: string; category: string }
   review: { measurement: { before: Cohort; after: Cohort; outcome: string }; note: string } | null
 }
+const route = useRoute()
 const endpoint = '/api/v1/improvement-plans'
 const plans = ref<Plan[]>([])
 const categories = ref<Category[]>([])
@@ -61,7 +63,12 @@ async function perform(task: () => Promise<unknown>, message = '') {
     busy.value = false
   }
 }
-onMounted(() => perform(load))
+onMounted(() => perform(async () => {
+  await load()
+  if (typeof route.query.plan === 'string' && /^[0-9A-Z]{26}$/.test(route.query.plan)) {
+    await show(route.query.plan, true)
+  }
+}))
 
 async function show(reference: string, focus = false) {
   selected.value = (await api.get<{ data: Detail }>(endpoint + '/' + reference)).data.data
@@ -142,6 +149,8 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
       </div>
       <p>{{ label(selected.state) }} · {{ selected.window_days }} days per comparison window</p>
       <p>{{ selected.cohort.branch }} · {{ selected.cohort.department }} · {{ selected.cohort.category }}</p>
+      <p><code>{{ selected.reference }}</code></p>
+      <RouterLink :to="{ path: '/management-assistant', query: { plan: selected.reference } }">Ask about this plan</RouterLink>
       <h3>Root cause</h3>
       <p class="feedback-message">{{ selected.root_cause }}</p>
       <button v-if="canEdit && !revision" class="secondary" @click="revision = { title: selected.title, root_cause: selected.root_cause, window_days: selected.window_days }">Edit root cause and plan</button>

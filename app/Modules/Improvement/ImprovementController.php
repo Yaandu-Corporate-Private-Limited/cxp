@@ -192,7 +192,7 @@ class ImprovementController
         return $this->json(['message' => 'Effectiveness review recorded.']);
     }
 
-    private function scope(Request $request): Builder
+    public function scope(Request $request): Builder
     {
         return $this->access->scope($request->user(), DB::table('improvement_plans as plan'), 'plan.branch_id', 'plan.department_id', 'capa.view');
     }

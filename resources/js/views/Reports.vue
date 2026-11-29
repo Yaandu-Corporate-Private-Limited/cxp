@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import axios from 'axios'
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api } from '../session'
 import { caseError, label } from '../casework/types'
 
@@ -18,6 +19,7 @@ type Row = {
   destination: { path: string; query: Record<string, string> } | null
 }
 type Detail = { data: Row[]; total: number; page: number; has_more: boolean; exportable_count: number }
+const route = useRoute()
 const filters = ref<Filters>({ from: '', to: '' })
 const summary = ref<Summary>()
 const active = ref<Metric>()
@@ -51,7 +53,19 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(load)
+onMounted(async () => {
+  for (const key of ['from', 'to'] as const) {
+    const value = route.query[key]
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) filters.value[key] = value
+  }
+  for (const key of ['branch_id', 'department_id'] as const) {
+    const value = route.query[key]
+    if (typeof value === 'string' && /^\d{1,15}$/.test(value)) filters.value[key] = Number(value)
+  }
+  await load()
+  const cited = summary.value?.metrics.find(metric => metric.key === route.query.metric)
+  if (cited) await drill(cited)
+})
 
 async function drill(metric: Metric, page = 1, focus = true) {
   if (!summary.value) return
