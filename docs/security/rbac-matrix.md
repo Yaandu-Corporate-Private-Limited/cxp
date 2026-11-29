@@ -18,3 +18,9 @@ A grant is role plus scope plus optional expiry. O is installation-wide, B is br
 | Customer | P | Approved case projection | Submit private messages and validation | Request escalation | Confirm or reject own resolution | — | Request reopening | — |
 
 Combine matching grants only for the action and resource at hand. A different branch grant for the same user does not widen this request. Case owner visibility into other departments is limited to the coordination projection unless also granted detailed access. Negative tests must cover scoped list queries, single resources, aggregates, downloads, background work and Reverb subscriptions. Record delegation issuer, reason, permitted actions and expiry. Enforce no self-approval for high-risk verification and public drafts. Define a separate, expiring and audited break-glass grant for permitted support.
+
+## Sprint 2 enforced permissions
+
+The implementation uses the catalogue in config/staff_roles.php. Organisation administrators can manage settings, scoped staff grants, templates and the full structure after MFA. Branch managers can edit assigned branch details and manage departments and service categories in that branch. They need installation authority to change branch placement or activation. Department roles read their assigned departments and parent branch metadata. Branch managers and auditors can export their assigned branches. Hierarchy placement does not cascade access to children. Later case permissions and customer grants remain planned.
+
+Delegation uses a verified organisation administrator to issue one level of branch or department access. It expires within 30 days and cannot extend the source grant. Revocation or deactivation of the source immediately stops delegated access. Active accounts still need an MFA-verified session for organisational features. Directory detail lookups use the same query scopes as collection and export access.

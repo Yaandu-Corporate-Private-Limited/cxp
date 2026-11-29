@@ -1,0 +1,287 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Organisation and Access API
+  version: 0.2.0
+security:
+  - staffSession: []
+paths:
+  /api/v1/organisation/structure:
+    get:
+      summary: Read the scoped branch, department and taxonomy directory
+      responses:
+        '200': {description: Scoped record lists and editor capabilities}
+        '401': {description: Authentication required}
+  /api/v1/organisation/structure/export:
+    get:
+      summary: Download a CSV containing only records covered by export grants
+      responses:
+        '200':
+          description: Scoped branch and department CSV
+          content:
+            text/csv:
+              schema: {type: string}
+        '403': {description: Export permission required}
+  /api/v1/branches:
+    post:
+      summary: Create a branch
+      requestBody: {$ref: '#/components/requestBodies/Branch'}
+      responses:
+        '201': {description: Branch created}
+        '422': {description: Validation failed}
+  /api/v1/branches/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      summary: Read a branch visible to the current staff member
+      responses:
+        '200': {description: Branch}
+        '404': {description: Record missing or outside scope}
+    put:
+      summary: Update a branch within the current edit scope
+      requestBody: {$ref: '#/components/requestBodies/Branch'}
+      responses:
+        '200': {description: Branch updated}
+        '403': {description: Edit permission required}
+        '422': {description: Invalid branch or hierarchy}
+  /api/v1/departments/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      summary: Read a department visible to the current staff member
+      responses:
+        '200': {description: Department}
+        '404': {description: Record missing or outside scope}
+  /api/v1/branches/{branch}/departments:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    post:
+      summary: Create a department within a branch
+      requestBody: {$ref: '#/components/requestBodies/Department'}
+      responses:
+        '201': {description: Department created}
+        '422': {description: Invalid department or parent}
+  /api/v1/branches/{branch}/departments/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/Id'}
+    put:
+      summary: Update a department within a branch
+      requestBody: {$ref: '#/components/requestBodies/Department'}
+      responses:
+        '200': {description: Department updated}
+        '422': {description: Invalid department or parent}
+  /api/v1/branches/{branch}/categories:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    post:
+      summary: Create a department-mapped service category
+      requestBody: {$ref: '#/components/requestBodies/Category'}
+      responses:
+        '201': {description: Mapping created}
+  /api/v1/branches/{branch}/categories/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+      - {$ref: '#/components/parameters/Id'}
+    put:
+      summary: Update a department-mapped service category
+      requestBody: {$ref: '#/components/requestBodies/Category'}
+      responses:
+        '200': {description: Mapping updated}
+  /api/v1/organisation/templates:
+    get:
+      summary: List configured industry templates
+      responses:
+        '200': {description: Template names}
+  /api/v1/branches/{branch}/template:
+    parameters:
+      - {$ref: '#/components/parameters/Branch'}
+    post:
+      summary: Add missing departments and categories from a configured industry template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              properties:
+                template: {type: string}
+      responses:
+        '200': {description: Template applied}
+  /api/v1/staff:
+    get:
+      summary: List staff, role definitions and grants for organisation administrators
+      responses:
+        '200': {description: Staff and grants}
+  /api/v1/staff/invitations:
+    post:
+      summary: Send or reissue a one-time email invitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: {type: string, maxLength: 255}
+                email: {type: string, format: email}
+      responses:
+        '201': {description: Invitation sent}
+        '503': {description: Email delivery unavailable}
+  /api/v1/staff/invitations/accept:
+    post:
+      security: []
+      summary: Activate an invited staff account with a single-use token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password, password_confirmation]
+              properties:
+                token: {type: string, minLength: 64, maxLength: 64}
+                password: {type: string, minLength: 12}
+                password_confirmation: {type: string, minLength: 12}
+      responses:
+        '200': {description: Invitation accepted}
+        '422': {description: Invalid or expired invitation or invalid password}
+  /api/v1/staff/{user}/status:
+    parameters:
+      - {$ref: '#/components/parameters/User'}
+    put:
+      summary: Activate or deactivate staff and revoke sessions on deactivation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties:
+                active: {type: boolean}
+      responses:
+        '200': {description: Status updated}
+        '403': {description: Protected account or missing permission}
+  /api/v1/staff/{user}/grants:
+    parameters:
+      - {$ref: '#/components/parameters/User'}
+    post:
+      summary: Grant a role at the scope required by its definition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {type: string}
+                branch_id: {type: [integer, 'null']}
+                department_id: {type: [integer, 'null']}
+                expires_at: {type: [string, 'null'], format: date-time}
+      responses:
+        '201': {description: Grant created}
+        '422': {description: Invalid scope or duplicate grant}
+  /api/v1/staff/grants/{grant}:
+    parameters:
+      - {$ref: '#/components/parameters/Grant'}
+    delete:
+      summary: Revoke a role grant and invalidate delegations dependent on it
+      responses:
+        '200': {description: Role revoked}
+        '404': {description: Active grant missing}
+  /api/v1/staff/grants/{grant}/delegations:
+    parameters:
+      - {$ref: '#/components/parameters/Grant'}
+    post:
+      summary: Delegate an existing scoped grant for at most 30 days
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, expires_at]
+              properties:
+                user_id: {type: integer}
+                expires_at: {type: string, format: date-time}
+      responses:
+        '201': {description: Delegation created}
+        '422': {description: Invalid delegate or expiry}
+  /api/v1/staff/preferences:
+    put:
+      summary: Update the current user's language and email preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [preferred_locale, email_notifications]
+              properties:
+                preferred_locale: {type: string, enum: [en, ta]}
+                email_notifications: {type: boolean}
+      responses:
+        '200': {description: Preferences saved}
+components:
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: integer}}
+    Branch: {name: branch, in: path, required: true, schema: {type: integer}}
+    User: {name: user, in: path, required: true, schema: {type: integer}}
+    Grant: {name: grant, in: path, required: true, schema: {type: integer}}
+  requestBodies:
+    Branch:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/StructureNode'}
+              - type: object
+                required: [timezone]
+                properties:
+                  timezone: {type: string, description: IANA time zone}
+                  address: {type: [string, 'null'], maxLength: 500}
+                  holidays: {type: [array, 'null'], items: {type: string, format: date}}
+    Department:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/StructureNode'}
+    Category:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [service, category, department_id]
+            properties:
+              service: {type: string, maxLength: 120}
+              category: {type: string, maxLength: 120}
+              department_id: {type: integer}
+  schemas:
+    StructureNode:
+      type: object
+      required: [name, code, active]
+      properties:
+        name: {type: string, maxLength: 120}
+        code: {type: string, maxLength: 32}
+        active: {type: boolean}
+        parent_id: {type: [integer, 'null']}
+        hours:
+          type: [object, 'null']
+          propertyNames: {enum: [mon, tue, wed, thu, fri, sat, sun]}
+          additionalProperties:
+            type: object
+            required: [opens, closes]
+            properties:
+              opens: {type: string, pattern: '^[0-9]{2}:[0-9]{2}$'}
+              closes: {type: string, pattern: '^[0-9]{2}:[0-9]{2}$'}
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-cx-session
+      description: Same-origin Sanctum session. Mutations also require an XSRF token.

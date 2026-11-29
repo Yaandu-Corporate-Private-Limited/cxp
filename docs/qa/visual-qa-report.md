@@ -9,3 +9,7 @@ Playwright covers 1440×900, 768×1024 and 390×844 using synthetic staff. It ca
 Screenshots are generated under test-results and uploaded by the CI workflow. The intended checks for 1920×1080, 1280×800 and full screen-reader behaviour remain part of pilot visual and accessibility QA.
 
 The local Chromium run passed all nine tests and generated 21 captures. Manual spot checks covered form alignment, field wrapping, focus outline, navigation and the settings layout at representative widths.
+
+## Sprint 2 organisation and access
+
+The organisation and staff browser flows passed at 1440×900, 768×1024 and 390×844. Playwright generated organisation-structure and staff-administration screenshots at each width with synthetic records. Manual spot checks reviewed desktop and tablet structure, and mobile staff invitation and role controls for hierarchy, wrapping and readability. Editors open before the directory and focus the first field so long department lists do not obscure a new form. Advanced screen-reader and pilot checks remain scheduled.

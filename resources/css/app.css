@@ -47,3 +47,22 @@ header { display: flex; align-items: center; justify-content: flex-end; gap: 1re
   nav { display: flex; flex-wrap: wrap; margin-top: .5rem; }
   header { padding: .5rem 1rem; }
 }
+
+.organisation-grid { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.55fr); gap: 1rem; align-items: start; }
+.organisation-grid .panel { max-width: none; }
+.structure-editor { margin-top: 1rem; }
+.section-heading, .button-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .625rem; margin-bottom: .625rem; }
+.button-row { justify-content: flex-start; margin: 0; }
+.record-list { display: grid; gap: .5rem; margin: .75rem 0 1.25rem; }
+.record-list li { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem; padding-block: .375rem; border-bottom: 1px solid #d8e0e5; overflow-wrap: anywhere; }
+.record-list [aria-pressed="true"] { font-weight: 700; }
+.check-label { display: flex; align-items: center; gap: .5rem; }
+.check-label input { min-height: 1.25rem; width: 1.125rem; accent-color: #09665f; }
+.hours-row { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: .5rem; }
+.hours-row > .check-label { min-width: 7rem; min-height: 2.75rem; }
+textarea { border: 1px solid #85919b; border-radius: .375rem; padding: .625rem .75rem; }
+@media (max-width: 1150px) { .organisation-grid { grid-template-columns: minmax(0, 1fr); } }
+.role-permissions { margin-top: .75rem; font-size: .875rem; }
+.role-permissions dt { font-weight: 650; }
+.role-permissions dd { color: #475662; margin-bottom: .625rem; overflow-wrap: anywhere; }
+.before-structure { margin-bottom: 1rem; }

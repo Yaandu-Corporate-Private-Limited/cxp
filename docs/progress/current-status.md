@@ -1,6 +1,6 @@
 # Sprint 0 completion report
 
-See the [Sprint 1 foundation report](sprint-01.md) for the latest implementation status.
+See the [Sprint 2 organisation and access report](sprint-02.md) for the latest implementation status and the [Sprint 1 foundation report](sprint-01.md) for the previous release.
 
 **Date** 29 November 2026
 

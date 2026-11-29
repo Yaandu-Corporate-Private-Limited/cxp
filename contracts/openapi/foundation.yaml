@@ -23,7 +23,7 @@ paths:
         '401': {description: Authentication required}
   /api/v1/staff/other-sessions:
     delete:
-      summary: Revoke all other sessions for the authenticated administrator
+      summary: Revoke all other sessions for the MFA-verified staff member
       security: [{staffSession: []}]
       responses:
         '204': {description: Other sessions deleted}
@@ -56,6 +56,8 @@ paths:
                 name: {type: string, maxLength: 120}
                 industry: {type: string, maxLength: 80, description: Value from options.industries}
                 timezone: {type: string, description: IANA identifier from options.timezones}
+                display_name: {type: [string, 'null'], maxLength: 120}
+                accent_colour: {type: [string, 'null'], pattern: '^#[0-9a-fA-F]{6}$'}
                 locale: {type: string, enum: [en, ta]}
       responses:
         '200':
@@ -80,6 +82,8 @@ components:
             name: {type: string}
             industry: {type: string}
             timezone: {type: string}
+            display_name: {type: [string, 'null']}
+            accent_colour: {type: [string, 'null']}
             locale: {type: string, enum: [en, ta]}
         options:
           type: object

@@ -1,0 +1,138 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class OrganisationAccessTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_organisation_tree_templates_and_calendar_validation(): void
+    {
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $north = $this->postJson('/api/v1/branches', $this->branch('North'))->assertCreated()->json('data.id');
+        $south = $this->postJson('/api/v1/branches', [...$this->branch('South'), 'parent_id' => $north])->assertCreated()->json('data.id');
+        $this->putJson('/api/v1/branches/'.$north, [...$this->branch('North'), 'parent_id' => $south])
+            ->assertUnprocessable()->assertJsonValidationErrors('parent_id');
+        $this->putJson('/api/v1/branches/'.$north, [
+            ...$this->branch('North'), 'hours' => ['mon' => ['opens' => '17:00', 'closes' => '09:00']],
+        ])->assertUnprocessable()->assertJsonValidationErrors('hours.mon.closes');
+
+        $this->postJson("/api/v1/branches/$north/template", ['template' => 'Healthcare'])->assertOk();
+        $count = DB::table('service_categories')->where('branch_id', $north)->count();
+        $this->assertGreaterThan(0, $count);
+        $this->postJson("/api/v1/branches/$north/template", ['template' => 'Healthcare'])->assertOk();
+        $this->assertSame($count, DB::table('service_categories')->where('branch_id', $north)->count());
+        $this->postJson("/api/v1/branches/$south/template", ['template' => 'Hospitality'])->assertOk();
+        $this->assertDatabaseHas('departments', ['branch_id' => $south, 'code' => 'reception']);
+
+        $parent = DB::table('departments')->where('branch_id', $south)->value('id');
+        $this->postJson("/api/v1/branches/$north/departments", [
+            'name' => 'Cross scope', 'code' => 'cross', 'parent_id' => $parent, 'active' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('parent_id');
+    }
+
+    public function test_scoped_staff_cannot_view_edit_or_export_other_records(): void
+    {
+        $staff = User::factory()->create();
+        $north = DB::table('branches')->insertGetId($this->bareBranch('North'));
+        $south = DB::table('branches')->insertGetId($this->bareBranch('South'));
+        $allowed = DB::table('departments')->insertGetId(['branch_id' => $north, 'name' => 'Allowed', 'code' => 'a']);
+        $sibling = DB::table('departments')->insertGetId(['branch_id' => $north, 'name' => 'Sibling', 'code' => 'b']);
+        $foreign = DB::table('departments')->insertGetId(['branch_id' => $south, 'name' => 'Foreign', 'code' => 'c']);
+        $grant = DB::table('staff_grants')->insertGetId([
+            'user_id' => $staff->id, 'role' => 'department_head', 'branch_id' => $north, 'department_id' => $allowed,
+        ]);
+        $this->signIn($staff);
+        $this->getJson('/api/v1/organisation/structure')
+            ->assertJsonCount(1, 'branches')->assertJsonCount(1, 'departments')
+            ->assertJsonPath('departments.0.id', $allowed);
+        $this->getJson('/api/v1/departments/'.$allowed)->assertOk();
+        $this->getJson('/api/v1/departments/'.$sibling)->assertNotFound();
+        $this->getJson('/api/v1/departments/'.$foreign)->assertNotFound();
+        $this->getJson('/api/v1/branches/'.$south)->assertNotFound();
+        $this->putJson('/api/v1/branches/'.$north, $this->branch('Updated'))->assertForbidden();
+        $this->getJson('/api/v1/organisation/structure/export')->assertForbidden();
+
+        DB::table('staff_grants')->where('id', $grant)->update(['role' => 'branch_manager', 'department_id' => null]);
+        $this->putJson('/api/v1/branches/'.$north, $this->branch('Updated'))->assertOk();
+        $this->putJson('/api/v1/branches/'.$south, $this->branch('Denied'))->assertForbidden();
+        $download = $this->get('/api/v1/organisation/structure/export')->assertOk();
+        $csv = $download->streamedContent();
+        $this->assertStringContainsString('Allowed', $csv);
+        $this->assertStringNotContainsString('Foreign', $csv);
+        $this->assertStringNotContainsString('South', $csv);
+    }
+
+    public function test_invitation_is_single_use_and_deactivation_revokes_sessions(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($admin);
+        $created = $this->postJson('/api/v1/staff/invitations', ['name' => 'Invitee', 'email' => 'Invitee@example.test'])
+            ->assertCreated()->json('id');
+        $this->assertDatabaseHas('users', ['id' => $created, 'email' => 'invitee@example.test', 'active' => false]);
+        $transport = app('mailer')->getSymfonyTransport();
+        $email = $transport->messages()->last()->getOriginalMessage();
+        $this->assertMatchesRegularExpression('~/accept-invitation#[A-Za-z0-9]{64}~', $email->getTextBody());
+        $token = substr($email->getTextBody(), -64);
+        $this->assertDatabaseHas('staff_invitations', ['user_id' => $created, 'token_hash' => hash('sha256', $token)]);
+
+        $payload = ['token' => $token, 'password' => 'synthetic-invitee-password', 'password_confirmation' => 'synthetic-invitee-password'];
+        $this->postJson('/api/v1/staff/invitations/accept', $payload)->assertOk();
+        $this->postJson('/api/v1/staff/invitations/accept', $payload)->assertUnprocessable();
+        $this->assertTrue(Hash::check($payload['password'], User::findOrFail($created)->password));
+        DB::table('sessions')->insert(['id' => 'synthetic', 'user_id' => $created, 'payload' => '', 'last_activity' => time()]);
+        $this->putJson("/api/v1/staff/$created/status", ['active' => false])->assertOk();
+        $this->assertDatabaseMissing('sessions', ['user_id' => $created]);
+        $this->assertNull(app('auth')->createUserProvider('users')->retrieveById($created));
+        $this->putJson("/api/v1/staff/$created/status", ['active' => true])->assertOk();
+        $this->assertNotNull(app('auth')->createUserProvider('users')->retrieveById($created));
+    }
+
+    public function test_delegation_expires_and_source_revocation_removes_scope(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $source = User::factory()->create();
+        $delegate = User::factory()->create();
+        $branch = DB::table('branches')->insertGetId($this->bareBranch('Branch'));
+        $this->signIn($admin);
+        $this->postJson('/api/v1/staff/'.$source->id.'/grants', ['role' => 'branch_manager', 'branch_id' => $branch])->assertCreated();
+        $grant = DB::table('staff_grants')->where('user_id', $source->id)->value('id');
+        $this->postJson("/api/v1/staff/grants/$grant/delegations", [
+            'user_id' => $delegate->id, 'expires_at' => now()->addDay()->toISOString(),
+        ])->assertCreated();
+        $this->signIn($delegate);
+        $this->getJson('/api/v1/branches/'.$branch)->assertOk();
+        $this->travel(2)->days();
+        $this->getJson('/api/v1/branches/'.$branch)->assertNotFound();
+        $this->travelBack();
+        $this->signIn($admin);
+        $this->deleteJson("/api/v1/staff/grants/$grant")->assertOk();
+        $this->signIn($delegate);
+        $this->getJson('/api/v1/branches/'.$branch)->assertNotFound();
+    }
+
+    private function signIn(User $staff): void
+    {
+        $staff->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
+        config(['sanctum.stateful' => ['localhost']]);
+        app('auth')->forgetGuards();
+        $this->actingAs($staff, 'web')->withHeader('Origin', 'http://localhost')
+            ->withSession(['staff.mfa_fingerprint' => $staff->mfaFingerprint()]);
+    }
+
+    private function branch(string $name): array
+    {
+        return [...$this->bareBranch($name), 'hours' => ['mon' => ['opens' => '09:00', 'closes' => '17:00']], 'holidays' => ['2026-12-25']];
+    }
+
+    private function bareBranch(string $name): array
+    {
+        return ['name' => $name, 'code' => strtolower($name), 'timezone' => 'Asia/Kolkata', 'active' => true];
+    }
+}

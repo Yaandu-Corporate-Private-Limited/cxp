@@ -4,6 +4,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import SignIn from './views/SignIn.vue'
 import Workspace from './views/Workspace.vue'
+import Invitation from './views/Invitation.vue'
 import '../css/app.css'
 
 const router = createRouter({
@@ -15,6 +16,9 @@ const router = createRouter({
     { path: '/', component: Workspace },
     { path: '/settings', component: Workspace },
     { path: '/account', component: Workspace },
+    { path: '/organisation', component: Workspace },
+    { path: '/staff', component: Workspace },
+    { path: '/accept-invitation', component: Invitation },
   ],
 })
 

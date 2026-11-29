@@ -7,3 +7,11 @@ The product is in discovery. Implementation sprints will document initial setup,
 Use the [local setup instructions](../../README.md) to create the initial account. In My account, confirm your password to enrol an authenticator. Store recovery codes in an approved secure location. Sign out and sign in with the authenticator before using Organisation settings. The settings form saves the installation's name, industry, time zone and default locale. An MFA-verified administrator can revoke their other staff sessions from My account.
 
 Industry and time zone use dropdowns. The installation operator can customise the industry list or restrict the IANA time zone list in config/organisation.php. An existing saved value remains selectable until replaced. For India, select **India Standard Time (Asia/Kolkata)**.
+
+## Sprint 2 organisation and staff administration
+
+Sign in with your authenticator. In **Organisation structure**, create branches and choose their parent, time zone, business hours and holiday dates. Select a branch to add departments, choose department parents, or map service categories. Switch to **Hierarchy** to see the tree within your scope. Apply the Healthcare or Hospitality template to add missing departments and categories. The template keeps existing records. An authorised staff member can download a scoped branch and department CSV.
+
+In **Staff**, invite an employee using their work email. Invitations expire after 24 hours and can be reissued while pending. Local development sends them to Mailpit. Assign a role and its required branch or department scope. To arrange temporary coverage, select **Delegate** on an eligible scoped grant and choose an active colleague and expiry. Deactivating an account signs it out. Revoking the source grant also removes access from its delegates.
+
+Set the staff workspace display name and accent in **Organisation settings**. Staff members can save language and email preferences under **My account**. The notification engine will use these preferences when it is implemented.

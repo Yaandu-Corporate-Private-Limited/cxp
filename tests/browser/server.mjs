@@ -6,13 +6,14 @@ import { join, resolve } from 'node:path'
 
 const dir = mkdtempSync(join(tmpdir(), 'yaandu-browser-'))
 const database = join(dir, 'browser.sqlite')
+const port = process.env.YAANDU_BROWSER_PORT ?? '8091'
 writeFileSync(database, '')
 const env = {
   ...process.env,
   APP_ENV: 'testing',
   BCRYPT_ROUNDS: '4',
   APP_KEY: 'base64:' + randomBytes(32).toString('base64'),
-  APP_URL: 'http://localhost:8091',
+  APP_URL: 'http://localhost:' + port,
   DB_CONNECTION: 'sqlite',
   DB_DATABASE: database,
   DB_URL: '',
@@ -21,7 +22,7 @@ const env = {
   CACHE_STORE: 'array',
   QUEUE_CONNECTION: 'sync',
   MAIL_MAILER: 'array',
-  SANCTUM_STATEFUL_DOMAINS: 'localhost:8091',
+  SANCTUM_STATEFUL_DOMAINS: 'localhost:' + port,
 }
 
 for (const args of [
@@ -35,7 +36,7 @@ for (const args of [
   }
 }
 
-const server = spawn('php', ['-S', '127.0.0.1:8091', resolve('vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], { cwd: 'public', env, stdio: 'inherit' })
+const server = spawn('php', ['-S', '127.0.0.1:' + port, resolve('vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], { cwd: 'public', env, stdio: 'inherit' })
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.kill(signal))
 server.on('close', (code) => {
   rmSync(dir, { recursive: true, force: true })

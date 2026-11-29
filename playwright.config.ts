@@ -1,10 +1,12 @@
 import { defineConfig } from '@playwright/test'
 
-const baseURL = process.env.YAANDU_TEST_URL ?? 'http://localhost:8091'
+const port = process.env.YAANDU_BROWSER_PORT ?? '8091'
+const baseURL = process.env.YAANDU_TEST_URL ?? 'http://localhost:' + port
 
 export default defineConfig({
   testDir: 'tests/browser',
   workers: 1,
+  outputDir: process.env.YAANDU_BROWSER_OUTPUT ?? 'test-results',
   timeout: 60_000,
   expect: { timeout: 10_000 },
   use: {
@@ -14,6 +16,7 @@ export default defineConfig({
   webServer: process.env.YAANDU_TEST_URL ? undefined : {
     command: 'node tests/browser/server.mjs',
     url: baseURL + '/health/ready',
+    env: { YAANDU_BROWSER_PORT: port },
     reuseExistingServer: false,
   },
   projects: [

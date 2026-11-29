@@ -28,6 +28,8 @@ class SettingsController
             'name' => ['required', 'string', 'max:120'],
             'industry' => ['required', 'string', 'max:80', Rule::in($options['industries'])],
             'timezone' => ['required', 'string', Rule::in($options['timezones'])],
+            'display_name' => ['nullable', 'string', 'max:120'],
+            'accent_colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'locale' => ['required', Rule::in(['en', 'ta'])],
         ]);
 

@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Modules\Access;
+
+use App\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class StaffAccess
+{
+    public function verified(User $user): bool
+    {
+        return $user->active && $user->hasEnabledTwoFactorAuthentication()
+            && request()->hasSession()
+            && hash_equals($user->mfaFingerprint(), (string) request()->session()->get('staff.mfa_fingerprint'));
+    }
+
+    public function allows(User $user, string $permission, ?int $branch = null, ?int $department = null): bool
+    {
+        if (! $this->verified($user)) {
+            return false;
+        }
+
+        return $user->is_administrator || $this->grants($user, $permission)->contains(
+            fn (object $grant): bool => ($grant->branch_id === null || (int) $grant->branch_id === $branch)
+                && ($grant->department_id === null || (int) $grant->department_id === $department)
+        );
+    }
+
+    public function scope(User $user, Builder $query, string $branchColumn, ?string $departmentColumn = null, string $permission = 'structure.view'): Builder
+    {
+        if (! $this->verified($user)) {
+            return $query->whereRaw('1 = 0');
+        }
+        if ($user->is_administrator) {
+            return $query;
+        }
+        $grants = $this->grants($user, $permission);
+        if ($grants->contains(fn (object $grant): bool => $grant->branch_id === null)) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $where) use ($grants, $branchColumn, $departmentColumn): void {
+            $where->whereRaw('1 = 0');
+            foreach ($grants as $grant) {
+                $where->orWhere(function (Builder $scope) use ($grant, $branchColumn, $departmentColumn): void {
+                    $scope->where($branchColumn, $grant->branch_id);
+                    if ($departmentColumn !== null && $grant->department_id !== null) {
+                        $scope->where($departmentColumn, $grant->department_id);
+                    }
+                });
+            }
+        });
+    }
+
+    private function grants(User $user, string $permission): Collection
+    {
+        $roles = array_keys(array_filter(config('staff_roles'), fn (array $role): bool => in_array($permission, $role['permissions'], true)));
+
+        return DB::table('staff_grants as grant')
+            ->leftJoin('staff_grants as source', 'source.id', '=', 'grant.delegated_from_id')
+            ->leftJoin('users as delegator', 'delegator.id', '=', 'source.user_id')
+            ->leftJoin('branches as branch', 'branch.id', '=', 'grant.branch_id')
+            ->leftJoin('departments as department', 'department.id', '=', 'grant.department_id')
+            ->where('grant.user_id', $user->id)->whereIn('grant.role', $roles)->whereNull('grant.revoked_at')
+            ->where(fn (Builder $where) => $where->whereNull('grant.expires_at')->orWhere('grant.expires_at', '>', now()))
+            ->where(fn (Builder $where) => $where->whereNull('grant.branch_id')->orWhere('branch.active', true))
+            ->where(fn (Builder $where) => $where->whereNull('grant.department_id')->orWhere('department.active', true))
+            ->where(fn (Builder $where) => $where->whereNull('grant.delegated_from_id')->orWhere(
+                fn (Builder $delegation) => $delegation->whereNull('source.revoked_at')->where('delegator.active', true)
+                    ->where(fn (Builder $valid) => $valid->whereNull('source.expires_at')->orWhere('source.expires_at', '>', now()))
+            ))
+            ->get(['grant.branch_id', 'grant.department_id']);
+    }
+}

@@ -2,8 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
+import Organisation from './Organisation.vue'
+import Staff from './Staff.vue'
 
-type Settings = { name: string; industry: string; timezone: string; locale: string }
+type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
 type SettingsResponse = { data: Settings; options: SettingsOptions }
 const session = useSession()
@@ -59,6 +61,7 @@ function saveSettings() {
     const { data } = await api.put<SettingsResponse>('/api/v1/organisation/settings', settings.value)
     settings.value = data.data
     settingsOptions.value = data.options
+    await session.load()
     notice.value = 'Organisation settings saved.'
   })
 }
@@ -83,10 +86,21 @@ function confirm() {
   })
 }
 
+function savePreferences() {
+  return perform(async () => {
+    if (!session.staff) return
+    await api.put('/api/v1/staff/preferences', {
+      preferred_locale: session.staff.preferred_locale,
+      email_notifications: session.staff.email_notifications,
+    })
+    notice.value = 'Preferences saved.'
+  })
+}
+
 function revoke() {
   return perform(async () => {
     await api.delete('/api/v1/staff/other-sessions')
-    notice.value = 'Other staff sessions have been revoked.'
+    notice.value = 'Your other sessions have been revoked.'
   })
 }
 </script>
@@ -96,7 +110,10 @@ function revoke() {
   <div class="workspace" :class="{ 'navigation-collapsed': !navigationOpen }">
     <aside class="rail">
       <div class="rail-heading">
-        <div v-if="navigationOpen" class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
+        <div v-if="navigationOpen" class="brand">
+          <span class="mark" aria-hidden="true" :style="{ boxShadow: session.staff?.branding?.accent_colour ? 'inset 0 -4px ' + session.staff.branding.accent_colour : undefined }">Y</span>
+          {{ session.staff?.branding?.display_name ?? 'Yaandu CX' }}
+        </div>
         <button v-if="session.staff" class="nav-toggle secondary" type="button"
           :aria-expanded="navigationOpen" aria-controls="staff-navigation"
           :aria-label="navigationOpen ? 'Hide navigation' : 'Show navigation'"
@@ -107,6 +124,8 @@ function revoke() {
       <nav v-if="session.staff" v-show="navigationOpen" id="staff-navigation" aria-label="Staff navigation">
         <RouterLink to="/" exact-active-class="selected">Workspace</RouterLink>
         <RouterLink to="/account" exact-active-class="selected">My account</RouterLink>
+        <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
+        <RouterLink v-if="session.staff.canManageOrganisation" to="/staff" exact-active-class="selected">Staff</RouterLink>
         <RouterLink v-if="session.staff.canManageOrganisation" to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
       </nav>
     </aside>
@@ -120,7 +139,10 @@ function revoke() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
-          <template v-if="page === '/settings'">
+          <Organisation v-if="page === '/organisation' && session.staff.verified" />
+          <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
+          <p v-else-if="page === '/organisation' || page === '/staff'">This workspace requires a verified session with the appropriate role.</p>
+          <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">
               <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
@@ -138,6 +160,10 @@ function revoke() {
               </label>
               <label>Default locale
                 <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
+              </label>
+              <label>Brand display name <input v-model="settings.display_name" maxlength="120"></label>
+              <label>Brand accent colour
+                <input v-model="settings.accent_colour" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">
               </label>
               <button class="primary" :disabled="busy">Save settings</button>
             </form>
@@ -160,21 +186,29 @@ function revoke() {
               </form>
               <template v-else>
                 <p>Authenticator enabled.</p>
-                <button v-if="session.staff.canManageOrganisation" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
+                <button v-if="session.staff.verified" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
               </template>
               <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
             </section>
+            <form class="panel structure-editor" @submit.prevent="savePreferences">
+              <h2>Preferences</h2>
+              <label>Preferred language
+                <select v-model="session.staff.preferred_locale"><option value="en">English</option><option value="ta">Tamil</option></select>
+              </label>
+              <label class="check-label"><input v-model="session.staff.email_notifications" type="checkbox"> Email notifications</label>
+              <button class="primary" :disabled="busy">Save preferences</button>
+            </form>
           </template>
           <template v-else>
             <h1>Staff workspace</h1>
-            <section v-if="session.staff.administrator && !session.staff.mfaEnabled" class="panel">
-              <h2>Secure your administrator account</h2>
-              <p>Set up an authenticator before managing organisation settings.</p>
+            <section v-if="!session.staff.mfaEnabled" class="panel">
+              <h2>Secure your staff account</h2>
+              <p>Set up an authenticator before opening staff workspaces.</p>
               <RouterLink to="/account">Set up multi-factor authentication</RouterLink>
             </section>
-            <section v-else-if="session.staff.administrator && !session.staff.canManageOrganisation" class="panel">
-              <h2>Verify your administrator session</h2>
-              <p>Sign out and sign in with your authenticator to manage organisation settings.</p>
+            <section v-else-if="!session.staff.verified" class="panel">
+              <h2>Verify your staff session</h2>
+              <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
             <section v-else-if="session.staff.canManageOrganisation" class="panel">
               <h2>Configure this installation</h2>

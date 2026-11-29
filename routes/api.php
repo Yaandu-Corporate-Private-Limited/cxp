@@ -1,18 +1,29 @@
 <?php
 
+use App\Modules\Access\StaffAccess;
+use App\Modules\Access\StaffController;
 use App\Modules\Organisation\SettingsController;
+use App\Modules\Organisation\StructureController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/v1/staff/invitations/accept', [StaffController::class, 'accept'])->middleware('throttle:10,1');
+
 Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/staff/me', function (Request $request): array {
         $user = $request->user();
 
+        $branding = DB::table('organisation_settings')->where('id', 1)->first(['display_name', 'accent_colour']);
+
         return ['data' => [
             'name' => $user->name, 'email' => $user->email,
             'administrator' => (bool) $user->is_administrator,
+            'branding' => $branding,
+            'verified' => app(StaffAccess::class)->verified($user),
+            'preferred_locale' => $user->preferred_locale,
+            'email_notifications' => $user->email_notifications,
             'mfaEnabled' => $user->hasEnabledTwoFactorAuthentication(),
             'canManageOrganisation' => Gate::allows('manage-organisation'),
         ]];
@@ -23,8 +34,31 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::put('/organisation/settings', [SettingsController::class, 'update'])
         ->can('manage-organisation');
 
+    Route::get('/organisation/structure/export', [StructureController::class, 'export']);
+    Route::get('/organisation/structure', [StructureController::class, 'index']);
+    Route::get('/branches/{id}', [StructureController::class, 'showBranch'])->whereNumber('id');
+    Route::get('/departments/{id}', [StructureController::class, 'showDepartment'])->whereNumber('id');
+    Route::post('/branches', [StructureController::class, 'saveBranch']);
+    Route::put('/branches/{id}', [StructureController::class, 'saveBranch'])->whereNumber('id');
+    Route::post('/branches/{branch}/departments', [StructureController::class, 'saveDepartment'])->whereNumber('branch');
+    Route::put('/branches/{branch}/departments/{id}', [StructureController::class, 'saveDepartment'])->whereNumber(['branch', 'id']);
+    Route::post('/branches/{branch}/categories', [StructureController::class, 'saveCategory'])->whereNumber('branch');
+    Route::put('/branches/{branch}/categories/{id}', [StructureController::class, 'saveCategory'])->whereNumber(['branch', 'id']);
+    Route::get('/organisation/templates', [StructureController::class, 'templates'])->can('manage-organisation');
+    Route::post('/branches/{branch}/template', [StructureController::class, 'applyTemplate'])->whereNumber('branch')->can('manage-organisation');
+
+    Route::put('/staff/preferences', [StaffController::class, 'preferences']);
+    Route::middleware('can:manage-organisation')->group(function (): void {
+        Route::get('/staff', [StaffController::class, 'index']);
+        Route::post('/staff/invitations', [StaffController::class, 'invite'])->middleware('throttle:20,1');
+        Route::put('/staff/{user}/status', [StaffController::class, 'status'])->whereNumber('user');
+        Route::post('/staff/{user}/grants', [StaffController::class, 'grant'])->whereNumber('user');
+        Route::post('/staff/grants/{grant}/delegations', [StaffController::class, 'delegate'])->whereNumber('grant');
+        Route::delete('/staff/grants/{grant}', [StaffController::class, 'revoke'])->whereNumber('grant');
+    });
+
     Route::delete('/staff/other-sessions', function (Request $request) {
-        Gate::authorize('manage-organisation');
+        abort_unless(app(StaffAccess::class)->verified($request->user()), 403);
         DB::table('sessions')
             ->where('user_id', $request->user()->id)
             ->where('id', '<>', $request->session()->getId())
