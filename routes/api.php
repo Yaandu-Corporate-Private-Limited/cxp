@@ -120,6 +120,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');
     Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');
     Route::get('/workflow-policies', [WorkflowPolicyController::class, 'index'])->can('manage-organisation');
+    Route::post('/workflow-policies/validate', [WorkflowPolicyController::class, 'validateDraft'])->can('manage-organisation');
     Route::post('/workflow-policies', [WorkflowPolicyController::class, 'publish'])->can('manage-organisation');
     Route::get('/tickets/{reference}/sla', [TicketSlaController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::post('/tickets/{reference}/sla/milestones', [TicketSlaController::class, 'milestone'])->where('reference', '[0-9A-Z]{26}');

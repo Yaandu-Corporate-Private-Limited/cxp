@@ -61,3 +61,7 @@ Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff f
 ## Sprint 13.1 management assistant
 
 Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff flow opened the assistant from an improvement plan and followed a filtered answer to the report drill-down. Captures in `test-results/sprint-13-assistant` were visually reviewed at all three widths.
+
+## Sprint 13.2 workflow designer
+
+Chromium passed nine cases at 1440×900, 768×1024 and 390×844. The workflow journey previewed a published version, removed a required path, checked the validation message, restored the path and published a valid draft. Designer captures in `test-results/sprint-13-workflow-designer` were visually reviewed at all three widths.

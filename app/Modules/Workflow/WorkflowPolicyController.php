@@ -21,6 +21,35 @@ class WorkflowPolicyController
 
     public function publish(Request $request): JsonResponse
     {
+        $values = $this->validatedDraft($request);
+
+        $department = $values['department_id'] ?? null;
+        $priority = $values['priority'] ?? null;
+        $scope = ($department ?? '*').':'.($priority ?? '*');
+        $id = DB::transaction(function () use ($request, $values, $department, $priority, $scope): int {
+            DB::table('organisation_settings')->where('id', 1)->lockForUpdate()->firstOrFail();
+            $version = (int) DB::table('workflow_versions')->where('scope_key', $scope)->max('version') + 1;
+            $definition = array_intersect_key($values, array_flip(['transitions', 'sla_minutes', 'reminder_minutes', 'escalation_minutes']));
+
+            return DB::table('workflow_versions')->insertGetId([
+                'scope_key' => $scope, 'department_id' => $department, 'priority' => $priority,
+                'version' => $version, 'name' => $values['name'], 'definition' => json_encode($definition, JSON_THROW_ON_ERROR),
+                'published_by' => $request->user()->id, 'published_at' => now(),
+            ]);
+        });
+
+        return response()->json(['id' => $id, 'message' => 'Workflow version published.'], 201);
+    }
+
+    public function validateDraft(Request $request): JsonResponse
+    {
+        $this->validatedDraft($request);
+
+        return response()->json(['message' => 'Workflow draft is valid.']);
+    }
+
+    private function validatedDraft(Request $request): array
+    {
         $edges = config('workflow.edges');
         $milestones = array_keys(config('workflow.milestones'));
         $values = $request->validate([
@@ -52,21 +81,6 @@ class WorkflowPolicyController
             throw ValidationException::withMessages(['transitions' => 'Every enabled work path must lead through investigation and independent verification.']);
         }
 
-        $department = $values['department_id'] ?? null;
-        $priority = $values['priority'] ?? null;
-        $scope = ($department ?? '*').':'.($priority ?? '*');
-        $id = DB::transaction(function () use ($request, $values, $department, $priority, $scope): int {
-            DB::table('organisation_settings')->where('id', 1)->lockForUpdate()->firstOrFail();
-            $version = (int) DB::table('workflow_versions')->where('scope_key', $scope)->max('version') + 1;
-            $definition = array_intersect_key($values, array_flip(['transitions', 'sla_minutes', 'reminder_minutes', 'escalation_minutes']));
-
-            return DB::table('workflow_versions')->insertGetId([
-                'scope_key' => $scope, 'department_id' => $department, 'priority' => $priority,
-                'version' => $version, 'name' => $values['name'], 'definition' => json_encode($definition, JSON_THROW_ON_ERROR),
-                'published_by' => $request->user()->id, 'published_at' => now(),
-            ]);
-        });
-
-        return response()->json(['id' => $id, 'message' => 'Workflow version published.'], 201);
+        return $values;
     }
 }

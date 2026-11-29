@@ -71,3 +71,7 @@ Set `SCHEDULED_REPORT_EMAIL_ENABLED=true` only with an approved mail transport. 
 ## Management assistant
 
 Open **Management assistant**, choose a suggested question and set the reporting scope or date range as needed. Use **Sources** to review the underlying metric. From an improvement plan, select **Ask about this plan** to load its reference. The assistant cites the saved effectiveness review and related tickets you can open.
+
+## Visual workflow designer
+
+In **Workflow policies**, open **Preview workflow** to inspect a published version. Choose **Copy as draft** to edit a copy. Select a path on the map to change its enabled state, role or reason requirement. Use **Validate draft** to check it before publication. Publishing creates a new version for future tickets that match the selected scope.

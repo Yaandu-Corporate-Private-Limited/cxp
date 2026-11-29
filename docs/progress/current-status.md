@@ -1,6 +1,6 @@
 # Sprint 0 completion report
 
-See the [Sprint 13.1 management assistant report](sprint-13-assistant.md), [Sprint 12.3 scheduled reporting report](sprint-12-scheduled-reports.md) and [Sprint 11 technical pilot rehearsal](sprint-11.md) for implementation and pilot status.
+See the [Sprint 13.2 visual workflow designer report](sprint-13-workflow-designer.md), [Sprint 13.1 management assistant report](sprint-13-assistant.md) and [Sprint 11 technical pilot rehearsal](sprint-11.md) for implementation and pilot status.
 
 **Date** 29 November 2026
 

@@ -37,11 +37,14 @@ class WorkflowTest extends TestCase
         $policy['name'] = 'Billing policy';
         $policy['department_id'] = $department;
         $policy['transitions']['open:in_progress']['reason_required'] = true;
+        $this->postJson('/api/v1/workflow-policies/validate', $policy)->assertOk()->assertJsonPath('message', 'Workflow draft is valid.');
+        $this->assertDatabaseCount('workflow_versions', count($base));
         $this->postJson('/api/v1/workflow-policies', $policy)->assertCreated();
         $policy['name'] = 'Billing policy updated';
         $this->postJson('/api/v1/workflow-policies', $policy)->assertCreated();
         $deadEnd = $policy;
         unset($deadEnd['transitions']['acknowledged:in_progress']);
+        $this->postJson('/api/v1/workflow-policies/validate', $deadEnd)->assertUnprocessable()->assertJsonValidationErrors('transitions');
         $this->postJson('/api/v1/workflow-policies', $deadEnd)->assertUnprocessable();
         $policy['transitions']['pending_verification:resolved']['permission'] = 'work';
         $this->postJson('/api/v1/workflow-policies', $policy)->assertUnprocessable();
@@ -55,6 +58,7 @@ class WorkflowTest extends TestCase
         $this->postJson($new.'/transition', ['status' => 'in_progress', 'reason' => 'Synthetic triage'])->assertOk();
         $this->signIn(User::factory()->create());
         $this->getJson('/api/v1/workflow-policies')->assertForbidden();
+        $this->postJson('/api/v1/workflow-policies/validate', $deadEnd)->assertForbidden();
         $this->getJson($new.'/sla')->assertNotFound();
     }
 

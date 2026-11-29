@@ -106,3 +106,14 @@ button[aria-pressed="true"].secondary { border-color: #09665f; background: #e6f3
 .report-records li { overflow-wrap: anywhere; }
 .report-records p { margin-bottom: 0; }
 .report-records time { display: block; font-size: .875rem; }
+
+.workflow-panel { max-width: min(100%, 56rem); }
+.workflow-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.workflow-node { min-width: 0; border: 1px solid #d8e0e5; border-radius: .5rem; padding: .75rem; background: #f5f7f8; }
+.workflow-node h3 { margin: 0 0 .5rem; font-weight: 650; }
+.workflow-routes { display: grid; gap: .375rem; margin: 0; padding: 0; list-style: none; }
+.workflow-route { width: 100%; padding: .5rem; border: 1px solid #85919b; border-radius: .375rem; background: white; color: #18242d; text-align: start; }
+.workflow-route small { display: block; color: #475662; }
+.workflow-route[aria-pressed="true"] { background: #e6f3f0; border-color: #09665f; }
+.workflow-inspector { display: grid; gap: .625rem; padding: .75rem; border: 1px solid #d8e0e5; border-radius: .5rem; }
+.workflow-inspector p { margin: 0; }

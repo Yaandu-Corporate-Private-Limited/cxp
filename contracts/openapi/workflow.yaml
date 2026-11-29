@@ -13,34 +13,18 @@ paths:
         '403': {description: Organisation administration permission required}
     post:
       summary: Publish an immutable workflow version
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, transitions, sla_minutes, reminder_minutes, escalation_minutes]
-              properties:
-                name: {type: string, maxLength: 120}
-                department_id: {type: [integer, 'null']}
-                priority: {enum: [low, normal, high, urgent, null]}
-                transitions:
-                  type: object
-                  additionalProperties:
-                    type: object
-                    required: [permission, reason_required]
-                    properties:
-                      permission: {enum: [work, verify, manage]}
-                      reason_required: {type: boolean}
-                sla_minutes:
-                  type: object
-                  required: [acknowledgement, first_response, investigation, containment, corrective_action, internal_resolution, customer_follow_up]
-                  additionalProperties: {type: integer, minimum: 1, maximum: 10080}
-                reminder_minutes: {type: integer, minimum: 0, maximum: 10080}
-                escalation_minutes: {type: integer, minimum: 1, maximum: 10080}
+      requestBody: {$ref: '#/components/requestBodies/WorkflowDraft'}
       responses:
         '201': {description: Published policy identifier}
         '422': {description: Invalid scope, transition path, permission or deadline}
+  /api/v1/workflow-policies/validate:
+    post:
+      summary: Validate a workflow draft before publishing
+      requestBody: {$ref: '#/components/requestBodies/WorkflowDraft'}
+      responses:
+        '200': {description: Draft passed publication validation}
+        '403': {description: Organisation administration permission required}
+        '422': {description: Draft contains invalid transitions, roles, deadlines or scope}
   /api/v1/tickets/{reference}/sla:
     parameters:
       - $ref: '#/components/parameters/Ticket'
@@ -128,6 +112,32 @@ paths:
         '200': {description: Notice read}
         '404': {description: Notice unavailable to the staff member}
 components:
+  requestBodies:
+    WorkflowDraft:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, transitions, sla_minutes, reminder_minutes, escalation_minutes]
+            properties:
+              name: {type: string, maxLength: 120}
+              department_id: {type: [integer, 'null']}
+              priority: {enum: [low, normal, high, urgent, null]}
+              transitions:
+                type: object
+                additionalProperties:
+                  type: object
+                  required: [permission, reason_required]
+                  properties:
+                    permission: {enum: [work, verify, manage]}
+                    reason_required: {type: boolean}
+              sla_minutes:
+                type: object
+                required: [acknowledgement, first_response, investigation, containment, corrective_action, internal_resolution, customer_follow_up]
+                additionalProperties: {type: integer, minimum: 1, maximum: 10080}
+              reminder_minutes: {type: integer, minimum: 0, maximum: 10080}
+              escalation_minutes: {type: integer, minimum: 1, maximum: 10080}
   parameters:
     Ticket:
       name: reference
