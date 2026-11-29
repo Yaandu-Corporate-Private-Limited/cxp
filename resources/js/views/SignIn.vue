@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api, errorMessage } from '../session'
+
+const props = withDefaults(defineProps<{ mode?: 'login' | 'forgot' | 'reset' }>(), { mode: 'login' })
+const route = useRoute()
+const router = useRouter()
+const email = ref(typeof route.query.email === 'string' ? route.query.email : '')
+const password = ref('')
+const confirmation = ref('')
+const code = ref('')
+const challenge = ref(false)
+const recovery = ref(false)
+const busy = ref(false)
+const message = ref('')
+const error = ref('')
+
+async function submit() {
+  busy.value = true
+  message.value = ''
+  error.value = ''
+  try {
+    await api.get('/sanctum/csrf-cookie')
+    if (props.mode === 'forgot') {
+      try {
+        await api.post('/forgot-password', { email: email.value })
+      } catch (failure) {
+        const status = (failure as { response?: { status?: number } }).response?.status
+        if (status !== 422) throw failure
+      }
+      message.value = 'If this address is eligible, you will receive a reset link.'
+      return
+    }
+    if (props.mode === 'reset') {
+      await api.post('/reset-password', {
+        email: email.value, password: password.value, password_confirmation: confirmation.value, token: route.params.token,
+      })
+      await router.push('/login')
+      return
+    }
+    if (challenge.value) {
+      await api.post('/two-factor-challenge', recovery.value ? { recovery_code: code.value } : { code: code.value })
+    } else {
+      const { data } = await api.post('/login', { email: email.value, password: password.value })
+      if (data?.two_factor) {
+        challenge.value = true
+        password.value = ''
+        return
+      }
+    }
+    await router.push('/')
+  } catch (failure) {
+    error.value = errorMessage(failure, 'The request could not be completed. Try again.')
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <main class="entry">
+    <div class="entry-panel">
+      <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
+      <h1>{{ challenge ? 'Verify your sign-in' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Staff sign-in' }}</h1>
+      <form @submit.prevent="submit">
+        <label v-if="!challenge">Work email <input v-model="email" type="email" autocomplete="username" required></label>
+        <label v-if="!challenge && mode !== 'forgot'">Password
+          <input v-model="password" type="password" :autocomplete="mode === 'reset' ? 'new-password' : 'current-password'" required>
+        </label>
+        <label v-if="mode === 'reset'">Confirm password <input v-model="confirmation" type="password" autocomplete="new-password" required></label>
+        <label v-if="challenge">{{ recovery ? 'Recovery code' : 'Authenticator code' }}
+          <input v-model="code" :inputmode="recovery ? 'text' : 'numeric'" autocomplete="one-time-code" required>
+        </label>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="message" role="status">{{ message }}</p>
+        <button class="primary" :disabled="busy">{{ busy ? 'Please wait…' : challenge ? 'Verify' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Save password' : 'Sign in' }}</button>
+      </form>
+      <button v-if="challenge" class="text-button" type="button" @click="recovery = !recovery; code = ''">{{ recovery ? 'Use authenticator code' : 'Use a recovery code' }}</button>
+      <RouterLink v-else-if="mode === 'login'" to="/forgot-password">Forgot password?</RouterLink>
+      <RouterLink v-else to="/login">Back to sign-in</RouterLink>
+    </div>
+  </main>
+</template>

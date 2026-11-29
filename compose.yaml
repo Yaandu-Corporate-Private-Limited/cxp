@@ -1,0 +1,66 @@
+name: yaandu-cx
+x-app: &app
+  image: yaandu-cx-app:local
+  build:
+    context: .
+    dockerfile: infra/Dockerfile
+    target: application
+  env_file: .env
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  app:
+    <<: *app
+  worker:
+    <<: *app
+    user: www-data
+    command: php artisan horizon
+  scheduler:
+    <<: *app
+    user: www-data
+    command: php artisan schedule:work
+  reverb:
+    <<: *app
+    user: www-data
+    command: php artisan reverb:start
+    profiles: ["realtime"]
+  edge:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+      target: edge
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - app
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-yaandu}
+      POSTGRES_USER: ${DB_USERNAME:-yaandu}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  mail:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  postgres-data:

@@ -1,0 +1,55 @@
+import { expect, test } from '@playwright/test'
+
+test('staff sign-in and recovery are available by keyboard', async ({ page }, testInfo) => {
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: 'Staff sign-in' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('textbox', { name: 'Work email' })).toBeFocused()
+  const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+  expect(noOverflow).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('sign-in.png') })
+
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('password-recovery.png') })
+  await page.goto('/reset-password/synthetic-token?email=browser%40example.test')
+  await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('password-reset.png') })
+  await page.getByRole('link', { name: 'Back to sign-in' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('staff-only routes direct anonymous users to sign-in', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('verified administrator can navigate and persist organisation settings', async ({ page }, testInfo) => {
+  test.skip(Boolean(process.env.YAANDU_TEST_URL), 'Uses the isolated browser server with synthetic administrator fixtures.')
+
+  await page.goto('/login')
+  await page.getByLabel('Work email').fill('browser-' + testInfo.project.name + '@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Verify your sign-in' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('mfa-challenge.png') })
+  await page.getByRole('button', { name: 'Use a recovery code' }).click()
+  await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
+  await page.getByRole('button', { name: 'Verify' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
+  await page.getByRole('button', { name: 'Hide navigation' }).click()
+  await expect(page.getByRole('navigation', { name: 'Staff navigation' })).toBeHidden()
+  await page.getByRole('button', { name: 'Show navigation' }).click()
+  await page.screenshot({ path: testInfo.outputPath('workspace.png') })
+  await page.getByRole('navigation').getByRole('link', { name: 'Organisation settings' }).click()
+  await page.getByLabel('Organisation name').fill('Synthetic ' + testInfo.project.name)
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await expect(page.getByRole('status')).toContainText('Organisation settings saved.')
+  await page.screenshot({ path: testInfo.outputPath('organisation-settings.png') })
+  await page.getByRole('link', { name: 'My account' }).click()
+  await expect(page.getByRole('heading', { name: 'My account' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('account.png') })
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})

@@ -1,0 +1,30 @@
+import axios from 'axios'
+import { defineStore } from 'pinia'
+
+export const api = axios.create({
+  headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+  withXSRFToken: true,
+})
+
+export type Staff = { name: string; email: string; administrator: boolean; mfaEnabled: boolean; canManageOrganisation: boolean }
+
+export const useSession = defineStore('session', {
+  state: () => ({ staff: null as Staff | null }),
+  actions: {
+    async load() {
+      this.staff = (await api.get<{ data: Staff }>('/api/v1/staff/me')).data.data
+    },
+    async signOut() {
+      await api.post('/logout')
+      this.staff = null
+    },
+  },
+})
+
+export function errorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    if (error.response?.status === 429) return 'Too many attempts. Wait a minute and try again.'
+    if (error.response?.status === 422) return error.response.data?.message || fallback
+  }
+  return fallback
+}

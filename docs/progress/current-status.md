@@ -1,5 +1,7 @@
 # Sprint 0 completion report
 
+See the [Sprint 1 foundation report](sprint-01.md) for the latest implementation status.
+
 **Date** 29 November 2026
 
 **Status** Discovery deliverables prepared for sponsor approval. Sprint 1 awaits approval.

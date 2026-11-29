@@ -9,3 +9,7 @@ Implementation begins only after Sprint 0 approval. The existing host is macOS a
 5. Run PHPUnit or Pest, Vitest, Playwright and contract compatibility checks locally and in GitHub Actions. Build and audit platform images and dependencies. Keep logs and screenshots synthetic.
 
 Production onboarding will use the startup wizard for organisation, industry, administrator, branch, departments, branding, email, AI, intake channels, workflow and SLA. Keep bootstrap one-time and restricted. Fresh-install and upgrade command examples belong with their implemented scripts.
+
+## Sprint 1 foundation
+
+The current development commands and administrator bootstrap are in the [repository README](../../README.md). Sprint 1 uses the approved Laravel 13 baseline and locks PHP and frontend dependencies. Local Compose includes NGINX, PHP-FPM, PostgreSQL, Redis, Horizon, Scheduler and a mail sink. Reverb configuration is available behind a development profile. Current verification and outstanding work are in the [Sprint 1 report](../progress/sprint-01.md).

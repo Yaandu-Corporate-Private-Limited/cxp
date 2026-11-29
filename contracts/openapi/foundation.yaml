@@ -1,0 +1,66 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Foundation API
+  version: 0.1.0
+paths:
+  /health/live:
+    get:
+      summary: Check process liveness
+      responses:
+        '200': {description: Application is running}
+  /health/ready:
+    get:
+      summary: Check database and configured queue availability
+      responses:
+        '200': {description: Ready}
+        '503': {description: Dependencies unavailable}
+  /api/v1/staff/me:
+    get:
+      summary: Read the current staff identity and session capabilities
+      security: [{staffSession: []}]
+      responses:
+        '200': {description: Current staff identity}
+        '401': {description: Authentication required}
+  /api/v1/staff/other-sessions:
+    delete:
+      summary: Revoke all other sessions for the authenticated administrator
+      security: [{staffSession: []}]
+      responses:
+        '204': {description: Other sessions deleted}
+        '401': {description: Authentication required}
+        '403': {description: Verified administrator session required}
+  /api/v1/organisation/settings:
+    get:
+      summary: Read the installation profile as a verified administrator
+      security: [{staffSession: []}]
+      responses:
+        '200': {description: Installation profile}
+        '401': {description: Authentication required}
+        '403': {description: Verified administrator session required}
+    put:
+      summary: Update the installation profile with a redacted audit event
+      security: [{staffSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, industry, timezone, locale]
+              properties:
+                name: {type: string, maxLength: 120}
+                industry: {type: string, maxLength: 80}
+                timezone: {type: string, description: IANA time zone}
+                locale: {type: string, enum: [en, ta]}
+      responses:
+        '200': {description: Updated profile}
+        '401': {description: Authentication required}
+        '403': {description: Verified administrator session required}
+        '422': {description: Validation failed}
+components:
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-cx-session
+      description: Same-origin Sanctum session. Mutations require a valid X-XSRF-TOKEN.
