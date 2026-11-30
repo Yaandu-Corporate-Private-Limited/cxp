@@ -69,7 +69,7 @@ This delivers a local drafting aid. General translation, free-form model draftin
 
 ## Open master-prompt scope
 
-General-purpose translation and model drafting, the remaining KPI catalogue, and provider-specific sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+The remaining KPI catalogue and provider-specific sync and retry tooling are open. Local model translation and drafting are implemented as opt-in previews and await model validation and activation. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
 
 ## Email verification at feedback submission
 
@@ -110,3 +110,12 @@ Reports now include business response and customer-confirmed resolution rates, f
 - 68 backend tests and 1,201 assertions passed on SQLite and isolated PostgreSQL. Tests cover denominators, elapsed time, reopened cycles and branch scope. Pint, TypeScript, Vite and OpenAPI parsing passed.
 - Playwright passed 18 checks across desktop, tablet and mobile. Outcome cards and report drill-downs were exercised and screenshots reviewed.
 - The rebuilt local Compose stack returned a healthy readiness response.
+
+## Optional local model writing
+
+Eligible first-party anonymous feedback can be translated after a permitted staff member approves the source for local processing. Input guards block sensitive matches, critical flags and embedded instructions. Model drafting uses only the approved bilingual starter. Both tools produce unsaved previews and keep the existing independent response approval flow.
+
+- SQLite and isolated PostgreSQL passed 69 backend tests and 1,215 assertions. The enabled-path tests used synthetic HTTP responses and verified model access, source restrictions and private and public draft behavior.
+- All 11 Python tests passed. The local writing case exercised the opt-in switch, refused prompt-like input before the model call, and rejected an invalid structured model response.
+- Playwright passed 18 checks across desktop, tablet and mobile. The translation path used a synthetic model response. Screenshots, TypeScript, Vite, Pint and both OpenAPI YAML contracts were checked.
+- The local app reached the internal writing endpoint and confirmed it is unavailable in the default rules configuration. Live English and Tamil model output remains unverified pending model selection and setup.

@@ -95,6 +95,25 @@ paths:
       responses:
         '200': {description: Scoped feedback detail including submitted question and answer labels}
         '404': {description: Record missing, expired or outside scope}
+  /api/v1/feedback/{reference}/translation:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    post:
+      summary: Preview an unsaved local model translation for approved feedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locale, safe_to_process]
+              properties:
+                locale: {enum: [en, ta]}
+                safe_to_process: {type: boolean, const: true}
+      responses:
+        '200': {description: Translation text and target locale for staff review}
+        '404': {description: Local writing disabled or feedback unavailable to the caller}
+        '422': {description: Invalid request or feedback requires manual translation}
+        '503': {description: Approved local model unavailable}
   /api/v1/feedback/{reference}/attachment/link:
     parameters: [{$ref: '#/components/parameters/Reference'}]
     get:

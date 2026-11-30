@@ -13,6 +13,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use LogicException;
 use ReflectionProperty;
@@ -154,6 +155,30 @@ class FeedbackIntakeTest extends TestCase
         $this->get($link)->assertNotFound();
         $this->artisan('feedback:purge-expired')->assertSuccessful();
         $this->assertDatabaseCount('feedback_attachments', 0);
+    }
+
+    public function test_local_translation_requires_approval_and_rejects_flagged_feedback_before_model_access(): void
+    {
+        $branch = $this->branch('north');
+        $public = '/api/v1/public/feedback';
+        $reference = $this->postJson($public, $this->payload($branch), $this->key())->assertCreated()->json('reference');
+        $flaggedReference = $this->postJson($public, [...$this->payload($branch), 'message' => 'Wrong medication synthetic test'], $this->key())
+            ->assertCreated()->json('reference');
+        $path = '/api/v1/feedback/'.$reference.'/translation';
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $payload = ['locale' => 'ta', 'safe_to_process' => true];
+        $this->postJson($path, $payload)->assertNotFound();
+        config(['feedback_ai.local_writing_enabled' => true]);
+        Http::fake(['http://ai:8000/v1/write' => Http::response(['text' => 'செயற்கை மொழிபெயர்ப்பு'])]);
+        $this->postJson($path, ['locale' => 'ta'])->assertUnprocessable();
+        $this->postJson('/api/v1/feedback/'.$flaggedReference.'/translation', $payload)->assertUnprocessable();
+        Http::assertNothingSent();
+        $this->postJson($path, $payload)->assertOk()->assertExactJson(['text' => 'செயற்கை மொழிபெயர்ப்பு', 'locale' => 'ta']);
+        Http::assertSentCount(1);
+
+        $this->signIn(User::factory()->create());
+        $this->postJson($path, $payload)->assertNotFound();
+        Http::assertSentCount(1);
     }
 
     public function test_configured_questions_are_localised_validated_and_retained_with_feedback(): void

@@ -9,14 +9,14 @@ type Version = {
   id: number; audience: Audience; version: number; state: string; body: string; own_draft: boolean
   history: { action: string; actor_id: number; created_at: string; reason: string | null }[]
 }
-type Responses = { can_draft: boolean; can_review: boolean; can_publish: boolean; versions: Version[] }
+type Responses = { can_draft: boolean; can_review: boolean; can_publish: boolean; local_writing_enabled: boolean; versions: Version[] }
 type CustomerMessage = { version: number; message: string; published_at: string }
 const props = defineProps<{ reference: string }>()
 const root = '/api/v1/cases/' + props.reference
 const responses = ref<Responses>()
 const audience = ref<Audience>('private')
 const text = ref('')
-const suggestion = ref<{ body: string; basis: 'generic' | 'reviewed_feedback' }>()
+const suggestion = ref<{ body: string; basis: 'generic' | 'reviewed_feedback' | 'local_model' }>()
 const draftLocale = ref<'en' | 'ta'>('en')
 const reason = ref('')
 const privacyConfirmed = ref(false)
@@ -67,7 +67,7 @@ async function perform(task: () => Promise<unknown>, success: string) {
   }
 }
 
-async function suggest() {
+async function suggest(mode?: 'model') {
   if (busy.value) return
   busy.value = true
   error.value = ''
@@ -75,7 +75,7 @@ async function suggest() {
   suggestion.value = undefined
   try {
     suggestion.value = (await api.get(root + '/response-suggestion', {
-      params: { audience: audience.value, locale: draftLocale.value },
+      params: { audience: audience.value, locale: draftLocale.value, mode },
     })).data
   } catch (failure) {
     error.value = caseError(failure, 'Could not generate a draft starter.')
@@ -158,9 +158,12 @@ async function togglePreview() {
             <option value="ta">தமிழ்</option>
           </select>
         </label>
-        <button type="button" class="secondary" :disabled="busy" @click="suggest">Suggest draft starter</button>
+        <div class="button-row">
+          <button type="button" class="secondary" :disabled="busy" @click="suggest()">Suggest draft starter</button>
+          <button v-if="responses.local_writing_enabled" type="button" class="secondary" :disabled="busy" @click="suggest('model')">Suggest model wording</button>
+        </div>
         <div v-if="suggestion">
-          <p role="status">{{ suggestion.basis === 'reviewed_feedback' ? 'Starter based on reviewed feedback.' : 'General acknowledgement starter.' }}</p>
+          <p role="status">{{ suggestion.basis === 'local_model' ? 'Review this model-generated wording before saving.' : suggestion.basis === 'reviewed_feedback' ? 'Starter based on reviewed feedback.' : 'General acknowledgement starter.' }}</p>
           <p :lang="draftLocale">{{ suggestion.body }}</p>
           <button type="button" class="secondary" :disabled="busy || draftWithStarter.length > 4000" @click="useSuggestion">{{ text.trim() ? 'Append starter to draft' : 'Use starter in draft' }}</button>
         </div>

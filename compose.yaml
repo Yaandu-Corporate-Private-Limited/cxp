@@ -15,7 +15,7 @@ x-app: &app
 services:
   app:
     <<: *app
-    networks: [default, evidence]
+    networks: [default, evidence, intelligence]
     volumes:
       - case-evidence:/app/storage/app/private/evidence
   worker:
@@ -40,6 +40,7 @@ services:
       dockerfile: services/feedback-ai/Dockerfile
     environment:
       AI_PROVIDER: ${AI_PROVIDER:-rules}
+      AI_LOCAL_WRITING_ENABLED: ${AI_LOCAL_WRITING_ENABLED:-false}
       AI_OLLAMA_MODEL: ${AI_OLLAMA_MODEL:-}
     networks: [intelligence]
     read_only: true

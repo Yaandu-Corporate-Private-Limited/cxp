@@ -11,6 +11,7 @@ use App\Modules\Customer\CustomerCaseController;
 use App\Modules\Customer\CustomerSignInController;
 use App\Modules\Feedback\ChannelController;
 use App\Modules\Feedback\FeedbackAttachmentController;
+use App\Modules\Feedback\FeedbackTranslationController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
 use App\Modules\Improvement\ImprovementController;
@@ -206,6 +207,8 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/feedback', [InboxController::class, 'index']);
     Route::post('/feedback/staff', [IntakeController::class, 'staff'])->middleware('throttle:40,1');
     Route::put('/feedback/bulk', [InboxController::class, 'bulk']);
+    Route::post('/feedback/{reference}/translation', FeedbackTranslationController::class)
+        ->whereUlid('reference')->middleware('throttle:10,1');
     Route::get('/feedback/{reference}/attachment/link', [FeedbackAttachmentController::class, 'link'])
         ->whereUlid('reference')->middleware('throttle:20,1');
     Route::get('/feedback/{reference}/attachment/download', [FeedbackAttachmentController::class, 'download'])

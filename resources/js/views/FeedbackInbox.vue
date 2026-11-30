@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 
@@ -13,6 +13,7 @@ type Feedback = {
 }
 type Detail = Feedback & {
   message: string; contact_email: string | null; contact_verified: boolean; consent_version: string | null; can_triage: boolean; can_create_case: boolean
+  translation_enabled: boolean
   attachment: { name: string; bytes: number } | null
   question_answers: { id: string; question: string; answer: string }[]
   duplicates: { reference: string; status: string }[]
@@ -174,6 +175,32 @@ async function getAttachment(reference: string) {
   }
 }
 
+const translation = ref<{ reference: string; locale: string; text: string }>()
+const translationLocale = ref('en')
+const safeToProcess = ref(false)
+const translating = ref(false)
+watch(() => detail.value?.reference, () => {
+  translation.value = undefined
+  safeToProcess.value = false
+})
+
+async function translate(reference: string) {
+  if (translating.value || !safeToProcess.value) return
+  translating.value = true
+  translation.value = undefined
+  error.value = ''
+  try {
+    const { data } = await api.post<{ text: string; locale: string }>('/api/v1/feedback/' + reference + '/translation', {
+      locale: translationLocale.value, safe_to_process: true,
+    })
+    if (detail.value?.reference === reference) translation.value = { ...data, reference }
+  } catch (failure) {
+    error.value = errorMessage(failure, 'Local translation is unavailable.')
+  } finally {
+    translating.value = false
+  }
+}
+
 </script>
 
 <template>
@@ -208,6 +235,24 @@ async function getAttachment(reference: string) {
         <dt>{{ item.question }}</dt><dd>{{ item.answer }}</dd>
       </div>
     </dl>
+    <details v-if="detail.translation_enabled" class="feedback-translation">
+      <summary>Local translation</summary>
+      <label>Translate to
+        <select v-model="translationLocale" :disabled="translating">
+          <option value="en">English</option><option value="ta">தமிழ்</option>
+        </select>
+      </label>
+      <label class="check-label">
+        <input v-model="safeToProcess" type="checkbox" :disabled="translating">
+        I reviewed this text for personal and clinical details and approved it for local processing.
+      </label>
+      <button type="button" class="secondary" :disabled="translating || !safeToProcess" @click="translate(detail.reference)">Translate feedback</button>
+      <p v-if="translating" role="status">Translating…</p>
+      <div v-if="translation?.reference === detail.reference">
+        <p role="status">Model translation. Verify it against the original.</p>
+        <p class="feedback-message" :lang="translation.locale">{{ translation.text }}</p>
+      </div>
+    </details>
     <p v-if="detail.attachment">
       <button type="button" class="text-button" @click="getAttachment(detail.reference)">Download attachment</button>
       <span> {{ detail.attachment.name }}</span>
@@ -288,3 +333,8 @@ async function getAttachment(reference: string) {
     <button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button>
   </nav>
 </template>
+
+<style scoped>
+.feedback-translation > label { margin-block: .75rem; }
+.feedback-translation .check-label input { flex-shrink: 0; }
+</style>

@@ -50,3 +50,13 @@ class Analysis(Recommendation):
     provider_version: Annotated[str, StringConstraints(min_length=1, max_length=100)]
     requires_review: bool
     flags: list[Flag] = Field(max_length=3)
+
+
+class WritingInput(StrictModel):
+    task: Literal["translate", "draft"]
+    locale: Literal["en", "ta"]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class WritingOutput(StrictModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]

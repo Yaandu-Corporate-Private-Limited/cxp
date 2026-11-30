@@ -165,3 +165,9 @@ Files and names are encrypted in PostgreSQL with the feedback record. Only staff
 **Reports and actions → Outcome measures** calculates rates and averages from the selected UTC cohort and reporting scope. Business response rate counts cases with a released private response out of cases created. Customer-confirmed resolution counts confirmed decisions out of the latest eligible validations. Feedback ratings and customer satisfaction remain separate averages.
 
 SLA compliance counts measured first-cycle resolutions that met the recorded effective deadline. The average acknowledgement and resolution times are elapsed calendar minutes from ticket creation to the first-cycle milestone. The resolution average uses the same measured resolutions as the SLA rate. Reopened cycles are outside these first-cycle measures. Each card links to its records and percentage cards also link to the denominator.
+
+## Optional local model writing
+
+With an approved local model enabled, sensitive-feedback staff can request a translation of eligible anonymous first-party feedback into English or Tamil. Confirm that you reviewed the text for personal and clinical details and verify the translation before relying on it. Contact-bearing feedback, records without public consent, and text flagged by the input checks require manual handling.
+
+In **Resolution responses**, **Suggest model wording** generates an editable acknowledgement from the approved starter. It does not send the original feedback, case history or reviewer notes to the model. Translations and model suggestions are previews. Staff save, approve and release responses through the usual workflow.

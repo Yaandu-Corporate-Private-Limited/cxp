@@ -21,3 +21,7 @@ Set `PRODUCT_EDITION` in the application environment to `standard`, `professiona
 Operators can set boolean overrides for individual features in `config/product.php`, then rebuild and refresh production configuration caches. Edition flags work locally. They do not activate an external provider or change staff permissions. A disabled feature keeps its saved data. Disabled scheduling pauses generation and delivery until the feature is available again. The offline licence checker evaluates a supplied licence independently of these settings.
 
 After initial administrator bootstrap and MFA verification, use **Guided setup** in the staff workspace to configure the organisation and review the live setup checks. [Administrator walkthrough](../user/admin-guide.md#guided-installation-setup)
+
+## Optional internal model for writing
+
+Writing previews ship disabled. After approval and validation of a local model, provision Ollama on the private intelligence network under the existing `ollama` hostname without exposing it publicly. Configure `AI_PROVIDER=ollama`, `AI_OLLAMA_MODEL` and `AI_LOCAL_WRITING_ENABLED=true`, then restart the app and classifier with the updated environment. Setting the writing switch while the classifier uses the rules provider leaves model requests unavailable. Evaluate English and Tamil output in staging before enabling it for staff.

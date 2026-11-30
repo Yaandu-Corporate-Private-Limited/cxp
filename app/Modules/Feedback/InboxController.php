@@ -3,6 +3,7 @@
 namespace App\Modules\Feedback;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Intelligence\LocalWriting;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,7 +59,7 @@ class InboxController
         ]);
     }
 
-    public function show(Request $request, string $reference): JsonResponse
+    public function show(Request $request, LocalWriting $writing, string $reference): JsonResponse
     {
         $row = $this->records($request)->where('reference', $reference)->firstOrFail();
         $canViewContact = $this->access->allows($request->user(), 'feedback.contact', (int) $row->branch_id, $this->department($row));
@@ -69,6 +70,7 @@ class InboxController
                 : json_decode(Crypt::decryptString($row->question_answers), true, flags: JSON_THROW_ON_ERROR),
             'contact_email' => $row->contact_email !== null && $canViewContact
                 ? Crypt::decryptString($row->contact_email) : null,
+            'translation_enabled' => $canViewContact && $writing->available() && $writing->canTranslate($row),
             'attachment' => $attachment === null ? null : ['name' => Crypt::decryptString($attachment->name), 'bytes' => $attachment->bytes],
             'consent_version' => $row->consent_version,
             'can_create_case' => $this->access->allows($request->user(), 'case.manage', (int) $row->branch_id) && $row->source !== 'google_fixture',

@@ -37,6 +37,18 @@ class FeedbackAnalysis
 
     public function servicePayload(object $feedback, string $text): array
     {
+        [$redacted, $sensitive] = $this->redact($text);
+
+        return [
+            'text' => $redacted,
+            'language_hint' => $feedback->language,
+            'sensitive_redacted' => $sensitive || $feedback->contact_email !== null,
+            'targets' => $this->targets((int) $feedback->branch_id),
+        ];
+    }
+
+    public function redact(string $text): array
+    {
         $patterns = [
             '/[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}.\-]+\.[\p{L}]{2,}/u' => '[EMAIL]',
             '/(?<![\p{L}\p{N}])\+?\d(?:[\s().-]*\d){7,14}(?!\d)/u' => '[PHONE]',
@@ -48,11 +60,6 @@ class FeedbackAnalysis
             $count += $replaced;
         }
 
-        return [
-            'text' => $text,
-            'language_hint' => $feedback->language,
-            'sensitive_redacted' => $count > 0 || $feedback->contact_email !== null,
-            'targets' => $this->targets((int) $feedback->branch_id),
-        ];
+        return [$text, $count > 0];
     }
 }

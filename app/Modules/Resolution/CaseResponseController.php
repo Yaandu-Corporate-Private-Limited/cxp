@@ -5,6 +5,7 @@ namespace App\Modules\Resolution;
 use App\Modules\Access\StaffAccess;
 use App\Modules\Customer\CustomerAccess;
 use App\Modules\Customer\CustomerValidation;
+use App\Modules\Intelligence\LocalWriting;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class CaseResponseController
 
         return response()->json([
             ...$permissions,
+            'local_writing_enabled' => (bool) config('feedback_ai.local_writing_enabled'),
             'versions' => $rows->map(fn (object $row): array => [
                 'id' => $row->id, 'audience' => $row->audience, 'version' => $row->version, 'state' => $row->state,
                 'body' => Crypt::decryptString($row->body), 'published_at' => $row->published_at,
@@ -39,16 +41,26 @@ class CaseResponseController
         ]);
     }
 
-    public function suggest(Request $request, ResponseDraftSuggestion $suggestions, string $reference): JsonResponse
+    public function suggest(Request $request, ResponseDraftSuggestion $suggestions, LocalWriting $writing, string $reference): JsonResponse
     {
         $case = $this->scope($request, $reference)->firstOrFail();
         abort_unless($this->permissions($request, $case)['can_draft'], 403);
         $values = $request->validate([
             'audience' => ['required', Rule::in(['public', 'private'])],
             'locale' => ['required', Rule::in(['en', 'ta'])],
+            'mode' => ['sometimes', Rule::in(['model'])],
         ]);
+        $starter = $suggestions->text($request, $case, $values['audience'], $values['locale']);
+        if (($values['mode'] ?? null) === 'model') {
+            abort_unless($writing->available(), 404);
+            $body = $writing->transform('draft', $values['locale'], $starter['body']);
+            if ($values['audience'] === 'public') {
+                $this->responses->assertNoSensitiveContent($body);
+            }
+            $starter = ['body' => $body, 'basis' => 'local_model'];
+        }
 
-        return response()->json($suggestions->text($request, $case, $values['audience'], $values['locale']))
+        return response()->json($starter)
             ->header('Cache-Control', 'no-store');
     }
 

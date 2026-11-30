@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added opt-in local model previews for English–Tamil translation and response drafting.
 - Added scoped response, resolution, SLA and feedback rating KPIs with drill-downs.
 - Added optional scanned customer attachments with encrypted storage and scoped staff downloads.
 - Added redacted delivery history and retry instructions for managed inbound webhooks.

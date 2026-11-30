@@ -8,6 +8,7 @@ use App\Modules\Feedback\FirstPartyFeedbackSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -75,6 +76,13 @@ class ResolutionTest extends TestCase
         DB::table('feedback_analyses')->where('feedback_id', $feedback)
             ->update(['review' => Crypt::encryptString(json_encode([...$review, 'decision' => 'dismissed'], JSON_THROW_ON_ERROR))]);
         $this->getJson($suggest.'?audience=private&locale=en')->assertOk()->assertJsonPath('basis', 'generic');
+        config(['feedback_ai.local_writing_enabled' => true]);
+        Http::fake(['http://ai:8000/v1/write' => Http::response(['text' => 'Thank you for taking the time to share feedback.'])]);
+        $this->getJson($suggest.'?audience=public&locale=en&mode=model')->assertOk()
+            ->assertJsonPath('basis', 'local_model');
+        Http::assertSent(fn ($request) => $request->data() === [
+            'task' => 'draft', 'locale' => 'en', 'text' => config('response_drafting.greeting.en'),
+        ]);
         $this->assertDatabaseCount('case_responses', 0);
         $this->assertDatabaseCount('case_response_events', 0);
 

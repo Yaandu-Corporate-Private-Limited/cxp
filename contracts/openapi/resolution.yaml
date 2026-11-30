@@ -9,15 +9,17 @@ paths:
     parameters:
       - {name: reference, in: path, required: true, schema: {type: string}}
     get:
-      summary: Generate an unsaved response starter from approved local wording
+      summary: Generate an unsaved response starter or request optional local model wording
       parameters:
         - {name: audience, in: query, required: true, schema: {enum: [public, private]}}
         - {name: locale, in: query, required: true, schema: {enum: [en, ta]}}
+        - {name: mode, in: query, schema: {enum: [model]}}
       responses:
-        '200': {description: Draft starter body and its generic or reviewed_feedback basis}
+        '200': {description: Draft starter body and its generic, reviewed_feedback or local_model basis}
         '403': {description: Case drafting permission required}
         '404': {description: Case missing or outside scope}
-        '422': {description: Invalid language or audience}
+        '422': {description: Invalid language, audience or text requiring manual review}
+        '503': {description: Approved local model unavailable}
   /api/v1/cases/{reference}/responses:
     parameters:
       - $ref: '#/components/parameters/Case'
