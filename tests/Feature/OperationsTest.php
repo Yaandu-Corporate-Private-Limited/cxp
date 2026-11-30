@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\FirstPartyFeedbackSource;
+use App\Modules\Operations\IntegrationDeliveryHistory;
 use App\Modules\Workflow\WorkflowNotices;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -217,6 +218,14 @@ class OperationsTest extends TestCase
         $replacement = $this->putJson($route.'/'.$one['reference'], ['action' => 'rotate'])->assertOk()->json('secret');
         $this->event($event, $body, $time, $one['secret'], connection: $one['reference'])->assertUnauthorized();
         $this->event($event, $body, $time, $replacement, connection: $one['reference'])->assertOk()->assertExactJson($first);
+        $this->event($event, '{"message":"Synthetic altered feedback","language":"en"}', $time, $replacement, connection: $one['reference'])
+            ->assertConflict();
+        $this->event((string) Str::uuid(), '{"message":"x"}', $time, $replacement, connection: $one['reference'])->assertUnprocessable();
+        $history = $route.'/'.$one['reference'].'/delivery-history';
+        $this->getJson($history)->assertOk()->assertJsonCount(1, 'days')->assertJsonPath('days.0.received', 1)
+            ->assertJsonPath('days.0.replayed', 1)->assertJsonPath('days.0.rejected', 1)->assertJsonPath('days.0.conflicts', 1)
+            ->assertDontSee($replacement)->assertDontSee('Synthetic altered feedback');
+
         $this->putJson($route.'/'.$one['reference'], ['action' => 'revoke'])->assertOk();
         $this->putJson($route.'/'.$one['reference'], ['action' => 'revoke'])->assertOk();
         $this->event($event, $body, $time, $replacement, connection: $one['reference'])->assertNotFound();
@@ -224,6 +233,11 @@ class OperationsTest extends TestCase
         $this->event($event, $body, $time, $two['secret'], connection: $two['reference'])->assertOk()->assertExactJson($second);
         $this->assertDatabaseCount('feedback', 2);
         $this->assertDatabaseCount('audit_events', 4);
+        $this->signIn(User::factory()->create());
+        $this->getJson($history)->assertForbidden();
+        $this->travel(30)->days();
+        app(IntegrationDeliveryHistory::class)->prune();
+        $this->assertDatabaseCount('integration_delivery_days', 0);
     }
 
     private function signIn(User $user): void

@@ -5,6 +5,7 @@ use App\Modules\Customer\CustomerValidation;
 use App\Modules\Intelligence\AnalyzeFeedback;
 use App\Modules\Intelligence\FeedbackAnalysis;
 use App\Modules\Operations\FeedbackRetention;
+use App\Modules\Operations\IntegrationDeliveryHistory;
 use App\Modules\Operations\OfflineLicence;
 use App\Modules\Operations\OperationalHealth;
 use App\Modules\Operations\ProductEdition;
@@ -61,6 +62,9 @@ Schedule::command('feedback:purge-expired')->daily()->withoutOverlapping();
 
 Schedule::call(fn () => DB::table('feedback_email_challenges')->where('expires_at', '<=', now())->delete())
     ->name('feedback:expire-email-challenges')->everyTenMinutes()->withoutOverlapping();
+
+Schedule::call(fn () => app(IntegrationDeliveryHistory::class)->prune())
+    ->name('integrations:prune-delivery-history')->daily()->withoutOverlapping();
 
 Artisan::command('feedback:retention-preview', function (FeedbackRetention $retention): void {
     $this->line(json_encode($retention->preview(), JSON_THROW_ON_ERROR));

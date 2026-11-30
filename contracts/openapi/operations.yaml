@@ -39,6 +39,15 @@ paths:
         '200': {description: Read-only purge preview and up to 10 recent feedback purge runs}
         '401': {description: Staff authentication required}
         '403': {description: Organisation administration or MFA verification required}
+  /api/v1/integration-connections/{reference}/delivery-history:
+    get:
+      summary: View aggregate signed delivery outcomes for a managed connection
+      parameters:
+        - {name: reference, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Connection name and daily accepted, replayed, rejected and conflict counts for up to 30 UTC days}
+        '403': {description: MFA-verified organisation administration permission required}
+        '404': {description: Managed connections are disabled or the connection does not exist}
   /api/v1/integrations/feedback/events:
     post:
       summary: Accept one signed first-party feedback event

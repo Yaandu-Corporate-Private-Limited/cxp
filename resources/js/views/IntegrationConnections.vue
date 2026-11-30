@@ -4,6 +4,8 @@ import { api } from '../session'
 import { caseError } from '../casework/types'
 
 type Connection = { reference: string; name: string; branch: string; active: number; branch_active: boolean; last_received_at: string | null }
+type History = { name: string; days: { day: string; received: number; replayed: number; rejected: number; conflicts: number }[] }
+const history = ref<History>()
 const endpoint = '/api/v1/integration-connections'
 const rows = ref<Connection[]>([])
 const branches = ref<{ id: number; name: string }[]>([])
@@ -47,6 +49,13 @@ function create() {
     branch.value = undefined
     notice.value = 'Integration connection created.'
     await load(1)
+  })
+}
+
+function loadHistory(reference: string) {
+  return perform(async () => {
+    history.value = undefined
+    history.value = (await api.get<History>(endpoint + '/' + reference + '/delivery-history')).data
   })
 }
 
@@ -95,9 +104,12 @@ function update() {
           <p>Webhook path <code>/api/v1/integrations/feedback/{{ row.reference }}/events</code></p>
           <p v-if="row.last_received_at">Last accepted event <time :datetime="row.last_received_at">{{ new Date(row.last_received_at).toLocaleString() }}</time></p>
         </div>
-        <div v-if="row.active" class="button-row">
+        <div class="button-row">
+          <button class="secondary" :disabled="busy" @click="loadHistory(row.reference)">Delivery history</button>
+          <template v-if="row.active">
           <button class="secondary" :disabled="busy" @click="pending = { reference: row.reference, action: 'rotate' }">Rotate secret</button>
           <button class="secondary" :disabled="busy" @click="pending = { reference: row.reference, action: 'revoke' }">Revoke connection</button>
+          </template>
         </div>
         <div v-if="pending?.reference === row.reference" class="structure-editor">
           <p>{{ pending.action === 'rotate' ? 'The previous secret stops working immediately.' : 'Revocation permanently stops this connection.' }}</p>
@@ -112,5 +124,18 @@ function update() {
       <button class="secondary" :disabled="busy || page <= 1" @click="perform(() => load(page - 1))">Previous</button>
       <button class="secondary" :disabled="busy || !hasMore" @click="perform(() => load(page + 1))">Next</button>
     </div>
+  </section>
+  <section v-if="history" class="panel" aria-labelledby="delivery-history-heading">
+    <h2 id="delivery-history-heading">Delivery history</h2>
+    <p>{{ history.name }} · Last 30 UTC calendar days</p>
+    <p v-if="!history.days.length">No signed delivery outcomes recorded in this period.</p>
+    <ul v-else class="record-list">
+      <li v-for="day in history.days" :key="day.day">
+        <strong><time :datetime="day.day">{{ day.day }}</time></strong>
+        <span>{{ day.received }} accepted · {{ day.replayed }} duplicate · {{ day.rejected }} rejected · {{ day.conflicts }} conflict</span>
+      </li>
+    </ul>
+    <p>To retry a delivery, the sending system signs a fresh timestamp with the same event ID and unchanged payload. For a corrected payload, use a new event ID.</p>
+    <button class="secondary" type="button" @click="history = undefined">Close delivery history</button>
   </section>
 </template>

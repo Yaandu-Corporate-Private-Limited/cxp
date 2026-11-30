@@ -147,6 +147,8 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         Route::get('/audit', [OperationsConsoleController::class, 'audit']);
         Route::get('/retention', [OperationsConsoleController::class, 'retention']);
     });
+    Route::get('/integration-connections/{reference}/delivery-history', [IntegrationConnectionController::class, 'history'])
+        ->whereUlid('reference')->can('manage-organisation')->middleware([RequireEditionFeature::class.':managed_connections', 'throttle:30,1']);
     Route::get('/integration-connections', [IntegrationConnectionController::class, 'index'])->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
     Route::post('/integration-connections', [IntegrationConnectionController::class, 'create'])->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
     Route::put('/integration-connections/{reference}', [IntegrationConnectionController::class, 'update'])->whereUlid('reference')->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added redacted delivery history and retry instructions for managed inbound webhooks.
 - Added six role-specific dashboards with live scoped metrics and report drill-downs.
 - Added optional email verification at public feedback submission while preserving anonymous submission.
 - Added local English and Tamil response starters for staff to review and edit.

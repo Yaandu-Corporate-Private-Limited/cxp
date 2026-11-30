@@ -31,6 +31,13 @@ class IntegrationConnectionController
         ]);
     }
 
+    public function history(IntegrationDeliveryHistory $history, string $reference): JsonResponse
+    {
+        $connection = DB::table('integration_connections')->where('reference', $reference)->firstOrFail(['id', 'name']);
+
+        return $this->json(['name' => $connection->name, 'days' => $history->recent($connection->id)]);
+    }
+
     public function create(Request $request): JsonResponse
     {
         $values = $request->validate([

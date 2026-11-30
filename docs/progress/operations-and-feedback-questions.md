@@ -69,7 +69,7 @@ This delivers a local drafting aid. General translation, free-form model draftin
 
 ## Open master-prompt scope
 
-Customer uploads, general-purpose translation and model drafting, the remaining KPI catalogue, and integration sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+Customer uploads, general-purpose translation and model drafting, the remaining KPI catalogue, and provider-specific sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
 
 ## Email verification at feedback submission
 
@@ -86,3 +86,11 @@ Added layouts for executive management, branch management, customer experience, 
 - 66 backend tests with 1,133 assertions passed on SQLite and isolated PostgreSQL, including branch and assigned-ticket isolation. Pint, the frontend build and OpenAPI parsing passed.
 - Playwright passed 15 checks across desktop, tablet and mobile. The staff flow switched roles and opened a linked metric. The layouts were reviewed at each size.
 - Rebuilt the local Compose stack and verified readiness.
+
+## Managed webhook delivery history
+
+Installation administrators can inspect a managed connection's daily delivery outcomes for the last 30 UTC calendar days. The counters separate accepted submissions, duplicate retries, signed rejections and conflicts. Unsigned and invalidly signed requests never add history. The scheduler prunes older days. The sender can retry using a fresh timestamp and the same event ID and payload. The history retains no payload, event ID or signing material.
+
+- SQLite and isolated PostgreSQL each passed 66 tests and 1,145 assertions. The new checks cover all four counters, authentication isolation, redaction and expiry. Pint, TypeScript, Vite and OpenAPI parsing passed.
+- Playwright passed 15 tests across desktop, tablet and mobile. The history panel was reviewed at all three sizes.
+- The additive migration applied to the local Compose stack and readiness returned `{"status":"ok"}`.

@@ -147,3 +147,9 @@ The installation operator can enable `FEEDBACK_INTAKE_OTP_ENABLED` after configu
 ## Role dashboards
 
 Open **Role dashboards** from **Reports and actions**. The role layouts cover executive management, branch management, customer experience, department management, department executives and quality assurance. Staff see layouts for their active grants. Installation administrators can inspect all six. Each layout uses the caller's current reporting permissions and the last 30 UTC calendar days. Select a metric to open the normal report, where date, branch and department filters and permitted exports are available.
+
+## Managed webhook delivery history
+
+In **Integration connections**, open **Delivery history** for a managed inbound connection. Each day shows accepted submissions, identical retries, signed rejections and conflicts. The last 30 UTC calendar days are available. Requests that fail signature authentication are excluded. The history contains aggregate counters and omits event IDs, signing material and feedback content.
+
+For a transient failure, retry from the sending system with a fresh timestamp and signature and the same event ID and payload. If the payload needs a correction, issue a new event ID. Review the [webhook contract](../../contracts/openapi/operations.yaml) for the authentication and response details.

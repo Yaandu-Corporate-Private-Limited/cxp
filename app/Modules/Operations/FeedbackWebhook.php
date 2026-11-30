@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 class FeedbackWebhook
 {
@@ -20,22 +23,47 @@ class FeedbackWebhook
         $branch = config('operations.feedback_webhook.branch_id');
         abort_unless(is_string($secret) && strlen($secret) >= 32 && $branch > 0, 404);
 
-        return $this->receive($request, $intake, $secret, $branch, (string) $branch);
+        [$body, $event] = $this->authenticate($request, $secret);
+
+        return $this->receive($intake, $body, $event, $branch, (string) $branch);
     }
 
-    public function connection(Request $request, FeedbackIntake $intake, string $connection): JsonResponse
+    public function connection(Request $request, FeedbackIntake $intake, IntegrationDeliveryHistory $history, string $connection): JsonResponse
     {
-        return DB::transaction(function () use ($request, $intake, $connection): JsonResponse {
+        $result = DB::transaction(function () use ($request, $intake, $history, $connection): JsonResponse|Throwable {
             $query = DB::table('integration_connections')->where('reference', strtoupper($connection));
             $row = (clone $query)->whereNotNull('secret')->lockForUpdate()->firstOrFail();
-            $response = $this->receive($request, $intake, Crypt::decryptString($row->secret), $row->branch_id, 'connection:'.$row->reference);
+            [$body, $event] = $this->authenticate($request, Crypt::decryptString($row->secret));
+            try {
+                $response = $this->receive($intake, $body, $event, $row->branch_id, 'connection:'.$row->reference);
+            } catch (ValidationException $failure) {
+                $history->record($row->id, 'rejected');
+
+                return $failure;
+            } catch (HttpExceptionInterface $failure) {
+                $status = $failure->getStatusCode();
+                if (! in_array($status, [404, 409, 422], true)) {
+                    throw $failure;
+                }
+
+                $history->record($row->id, $status === 409 ? 'conflicts' : 'rejected');
+
+                return $failure;
+            }
+
+            $history->record($row->id, $response->getStatusCode() === 201 ? 'received' : 'replayed');
             $query->update(['last_received_at' => now()]);
 
             return $response;
         });
+        if ($result instanceof Throwable) {
+            throw $result;
+        }
+
+        return $result;
     }
 
-    private function receive(Request $request, FeedbackIntake $intake, string $secret, int $branch, string $namespace): JsonResponse
+    private function authenticate(Request $request, string $secret): array
     {
         abort_unless($request->isJson(), 415);
         $body = $request->getContent();
@@ -49,6 +77,12 @@ class FeedbackWebhook
             && preg_match('/^sha256=[a-f0-9]{64}$/D', $signature), 401, 'Event authentication failed.');
         $expected = hash_hmac('sha256', $timestamp."\n".$event."\n".$body, $secret);
         abort_unless(hash_equals('sha256='.$expected, $signature), 401, 'Event authentication failed.');
+
+        return [$body, $event];
+    }
+
+    private function receive(FeedbackIntake $intake, string $body, string $event, int $branch, string $namespace): JsonResponse
+    {
         abort_unless(DB::table('branches')->where('id', $branch)->where('active', true)->exists(), 404);
 
         // Decode the signed bytes explicitly so query parameters cannot supply unsigned fields.
