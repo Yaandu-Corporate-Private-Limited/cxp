@@ -1,6 +1,7 @@
 import asyncio
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -34,6 +35,33 @@ class ClassifierTests(unittest.TestCase):
         self.assertEqual({"untrusted_instructions", "critical_safety"}, set(result.flags))
         self.assertEqual(["safety"], [item.topic for item in result.aspects])
         self.assertEqual(3, result.aspects[0].department_id)
+
+    def test_pilot_mixups_bypass_the_model_and_require_review(self):
+        fixtures = json.loads(Path(__file__).with_name("pilot_evaluation.json").read_text(encoding="utf-8"))
+        for fixture in fixtures:
+            with self.subTest(fixture=fixture["id"]):
+                result = classify(body(fixture["text"]))
+                self.assertEqual(fixture["critical"], "critical_safety" in result.flags)
+                if fixture["critical"]:
+                    with patch("app.providers.httpx.Client") as client:
+                        result = OllamaProvider("synthetic:v1").analyze(body(fixture["text"]))
+                    client.assert_not_called()
+                    self.assertTrue(result.requires_review)
+                    self.assertEqual("urgent", result.priority)
+                    self.assertEqual([("safety", 3)], [(item.topic, item.department_id) for item in result.aspects])
+
+    def test_medication_cues_require_ownership_context_in_the_same_sentence(self):
+        cases = [
+            ("The tablets were meant for another patient.", True),
+            ("The medicine box had someone else’s name.", True),
+            ("மருந்து மற்றொரு நோயாளிக்கானது போல இருந்தது.", True),
+            ("The tablets were expensive. Another patient's name was called.", False),
+            ("My name was on the medicine label.", False),
+            ("மருந்து விலை அதிகம்.", False),
+        ]
+        for text, critical in cases:
+            with self.subTest(text=text):
+                self.assertEqual(critical, "critical_safety" in classify(body(text)).flags)
 
     def test_validation_never_echoes_input(self):
         async def check():

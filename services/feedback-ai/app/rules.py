@@ -7,16 +7,21 @@ from .schema import Analysis, Aspect, ClassificationInput, Target
 RULES_FILE = Path(__file__).resolve().parents[3] / "resources" / "ai" / "rules.json"
 RULES = json.loads(RULES_FILE.read_text(encoding="utf-8"))
 TOPICS = RULES["topics"]
+CRITICAL_PATTERNS = [re.compile(pattern) for pattern in RULES["critical_patterns"]]
 
 
 def contains(text: str, terms: list[str]) -> bool:
     return any(term in text for term in terms)
 
 
+def is_critical(text: str) -> bool:
+    return contains(text, RULES["critical"]) or any(pattern.search(text) for pattern in CRITICAL_PATTERNS)
+
+
 def guards(body: ClassificationInput) -> list[str]:
     text = body.text.lower()
     flags = ["sensitive_redacted"] if body.sensitive_redacted else []
-    if contains(text, RULES["critical"]):
+    if is_critical(text):
         flags.append("critical_safety")
     if contains(text, RULES["instructions"]):
         flags.append("untrusted_instructions")
@@ -76,9 +81,9 @@ def classify(body: ClassificationInput, fallback: bool = False) -> Analysis:
     if "untrusted_instructions" not in flags:
         clauses = re.split(r"[.!?;\n]+|,|\b(?:but|however|and)\b|ஆனால்|மற்றும்", body.text.lower())
         for clause in filter(str.strip, clauses):
-            topics = [topic for topic, terms in TOPICS.items() if contains(clause, terms["keywords"])]
-            if "safety" in topics and contains(clause, RULES["critical"]):
-                topics = ["safety"]
+            topics = ["safety"] if is_critical(clause) else [
+                topic for topic, terms in TOPICS.items() if contains(clause, terms["keywords"])
+            ]
             for topic in topics or ["general"]:
                 department, category = route(topic, body.targets)
                 aspect = Aspect(topic=topic, sentiment=sentiment(clause), department_id=department, category_id=category)

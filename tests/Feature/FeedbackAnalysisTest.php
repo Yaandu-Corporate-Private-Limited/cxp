@@ -79,6 +79,43 @@ class FeedbackAnalysisTest extends TestCase
         $this->assertDatabaseCount('case_responses', 0);
     }
 
+    public function test_indirect_medication_mixups_are_prioritised_for_manual_review(): void
+    {
+        Http::fake();
+        $branch = $this->branch('north');
+        $safety = $this->department($branch, 'Medical quality and safety');
+        $fixtures = json_decode(
+            file_get_contents(base_path('services/feedback-ai/tests/pilot_evaluation.json')),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+
+        foreach (array_filter($fixtures, fn (array $row): bool => $row['critical']) as $fixture) {
+            $this->feedback($branch, $fixture['text']);
+            $row = DB::table('feedback_analyses')->latest('id')->first();
+            $this->assertTrue((bool) $row->critical_hint, $fixture['id']);
+            $this->process($row->id);
+            $recommendation = DB::table('feedback_analyses')->where('id', $row->id)->value('recommendation');
+            $result = json_decode(Crypt::decryptString($recommendation), true, flags: JSON_THROW_ON_ERROR);
+
+            $this->assertSame('rules-2', $result['provider_version']);
+            $this->assertSame('urgent', $result['priority']);
+            $this->assertSame(['critical_safety'], $result['flags']);
+            $this->assertSame([[
+                'topic' => 'safety',
+                'sentiment' => 'negative',
+                'department_id' => $safety,
+                'category_id' => null,
+            ]], $result['aspects']);
+            $this->assertTrue($result['requires_review']);
+        }
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('cases', 0);
+        $this->assertDatabaseCount('tickets', 0);
+        $this->assertDatabaseCount('case_responses', 0);
+    }
+
     public function test_provider_identifiers_are_validated_and_repeated_failures_open_the_circuit(): void
     {
         $payload = ['text' => 'Billing delay.', 'language_hint' => 'en', 'sensitive_redacted' => false, 'targets' => []];

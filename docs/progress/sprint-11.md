@@ -24,7 +24,7 @@ Backend regressions cover manual staff triage and ticket creation during classif
 
 ## Pilot gates
 
-The supplemental rules evaluation detected one of three critical examples. The missed reports described another person’s medication indirectly in English and Tamil. Keep human review and obtain approval of the safety benchmark and threshold before live use. Google access remains disabled. External image scanning, full screen-reader review, site-specific retention and recovery tests, signed UAT and deployment authorisation remain open.
+The initial supplemental rules evaluation detected one of three critical examples. The [classification follow-up](pilot-safety-classification.md) records the updated results. The missed reports described another person’s medication indirectly in English and Tamil. Keep human review and obtain approval of the safety benchmark and threshold before live use. Google access remains disabled. External image scanning, full screen-reader review, site-specific retention and recovery tests, signed UAT and deployment authorisation remain open.
 
 ## Verification
 

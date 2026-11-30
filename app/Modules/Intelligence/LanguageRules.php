@@ -20,7 +20,18 @@ class LanguageRules
 
     public function isCritical(string $text): bool
     {
-        return $this->contains(Str::lower($text), $this->rules['critical']);
+        $text = Str::lower($text);
+        if ($this->contains($text, $this->rules['critical'])) {
+            return true;
+        }
+
+        foreach ($this->rules['critical_patterns'] as $pattern) {
+            if (preg_match('~'.$pattern.'~u', $text) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function flags(array $body): array
@@ -48,10 +59,9 @@ class LanguageRules
                     continue;
                 }
 
-                $topics = array_keys(array_filter($this->rules['topics'], fn (array $entry): bool => $this->contains($clause, $entry['keywords'])));
-                if (in_array('safety', $topics, true) && $this->isCritical($clause)) {
-                    $topics = ['safety'];
-                }
+                $topics = $this->isCritical($clause)
+                    ? ['safety']
+                    : array_keys(array_filter($this->rules['topics'], fn (array $entry): bool => $this->contains($clause, $entry['keywords'])));
                 foreach ($topics ?: ['general'] as $topic) {
                     $aspect = $this->aspect($topic, $this->sentiment($clause), $body['targets']);
                     if (! in_array($aspect, $aspects, true) && count($aspects) < 8) {
