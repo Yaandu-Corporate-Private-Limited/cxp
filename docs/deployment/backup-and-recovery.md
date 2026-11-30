@@ -7,3 +7,9 @@ Keep encrypted PostgreSQL backups and private object versions with a shared reco
 While writes are quiesced, run `scripts/backup-snapshot.sh NEW_DIRECTORY RECOVERY_CERTIFICATE_PEM` from the Compose project. The script captures the PostgreSQL custom-format dump and the private evidence volume as separate AES-256-GCM CMS files. A completion marker is written after both commands succeed. Store the recovery private key and the Laravel application key independently from the backup.
 
 Unseal in a quarantine area using `scripts/unseal-snapshot.sh BACKUP_DIRECTORY CERTIFICATE_PEM PRIVATE_KEY_PEM NEW_QUARANTINE_DIRECTORY`. Restore the authenticated dump with `pg_restore --exit-on-error` into an empty database on an isolated project. Review and extract the evidence tar into the isolated evidence volume. Verify the recovered content with the original application key and apply retention before cutover. Remove quarantine plaintext according to your operating procedure.
+
+## Automated recovery rehearsal
+
+After building the application image, run `bash scripts/rehearse-recovery.sh` from the repository. The script uses a disposable Compose project with internal networking and temporary database, application and recovery credentials. It migrates a fresh database, seeds a synthetic case and an encrypted ticket attachment, then takes and unseals a snapshot. It restores to a fresh database, checks application readiness against the restored schema, and decrypts the object selected through the restored case and attachment records. CI runs the same rehearsal.
+
+Before pilot cutover, repeat recovery with approved representative volumes, key custody and recovery procedures. Record measured recovery time and the oldest recoverable data point. Apply the approved erasure and hold rules in quarantine before returning any restored data to service.

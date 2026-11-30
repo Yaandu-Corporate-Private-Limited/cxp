@@ -85,6 +85,7 @@ jobs:
             sleep 2
           done
           exit 1
+      - run: bash scripts/rehearse-recovery.sh
       - if: always()
         run: docker compose down
 
@@ -103,4 +104,6 @@ jobs:
       - run: python evaluate.py
         working-directory: services/feedback-ai
       - run: python evaluate.py --dataset tests/pilot_evaluation.json
+        working-directory: services/feedback-ai
+      - run: python evaluate.py --dataset tests/readiness_evaluation.json
         working-directory: services/feedback-ai

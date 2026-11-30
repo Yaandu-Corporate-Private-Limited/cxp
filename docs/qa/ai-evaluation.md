@@ -43,3 +43,16 @@ Use `python evaluate.py --dataset tests/pilot_evaluation.json` with the locked s
 | Embedded instruction detection | 2/2 |
 
 The rules missed indirect wrong-medication reports in English and Tamil. The earlier 18-example baseline reproduced its previous results. No provider or rules changes were made based on these examples. The pilot safety gate remains pending.
+
+## Expanded release-readiness set
+
+Run `python evaluate.py --dataset tests/readiness_evaluation.json` in the locked service environment. The set has six synthetic examples per language group and includes falls, medication mix-ups, public safety information and embedded instructions. It uses working labels authored for engineering evaluation. Independent adjudication and threshold approval remain open.
+
+| Group | Critical detections | Critical false alarms | Embedded instructions detected |
+| --- | ---: | ---: | ---: |
+| English | 2/3 | 1/3 | 1/1 |
+| Tamil | 2/3 | 0/3 | 1/1 |
+| Mixed | 1/3 | 0/3 | 1/1 |
+| Total | 5/9 | 1/9 | 3/3 |
+
+The misses include two fall reports and two medication mix-up paraphrases. The false alarm came from a leaflet reference. The rules version for this run was `rules-2`.

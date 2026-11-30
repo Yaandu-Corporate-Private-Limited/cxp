@@ -48,7 +48,20 @@ class OperationsTest extends TestCase
         }
         DB::table('feedback')->whereIn('id', array_slice($ids, 0, 2))->update(['expires_at' => now()->subHour()]);
         DB::table('feedback_evidence')->insert(['feedback_id' => $ids[1], 'private_object_key' => 'synthetic-test-object', 'created_at' => now()]);
+        $case = DB::table('cases')->insertGetId([
+            'reference' => (string) Str::ulid(), 'branch_id' => $branch, 'feedback_id' => $ids[0],
+            'owner_id' => User::factory()->create()->id, 'title' => 'Synthetic linked case',
+        ]);
+        $this->freezeTime();
+        $output = json_encode([
+            'cutoff' => now()->toISOString(), 'eligible' => 1, 'deferred_evidence' => 1, 'case_links_detached' => 1,
+        ], JSON_THROW_ON_ERROR);
+        $this->artisan('feedback:retention-preview')->expectsOutput($output)->assertSuccessful();
+        $this->assertDatabaseCount('retention_runs', 0);
+        $this->assertDatabaseCount('feedback', 3);
+        $this->assertDatabaseHas('cases', ['id' => $case, 'feedback_id' => $ids[0]]);
         $this->artisan('feedback:purge-expired')->assertSuccessful();
+        $this->assertDatabaseHas('cases', ['id' => $case, 'feedback_id' => null]);
         $this->assertDatabaseMissing('feedback', ['id' => $ids[0]]);
         $this->assertDatabaseMissing('feedback_events', ['feedback_id' => $ids[0]]);
         $this->assertDatabaseMissing('feedback_search_terms', ['feedback_id' => $ids[0]]);

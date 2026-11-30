@@ -58,6 +58,10 @@ Artisan::command('feedback:purge-expired', function (FeedbackRetention $retentio
 
 Schedule::command('feedback:purge-expired')->daily()->withoutOverlapping();
 
+Artisan::command('feedback:retention-preview', function (FeedbackRetention $retention): void {
+    $this->line(json_encode($retention->preview(), JSON_THROW_ON_ERROR));
+})->purpose('Show aggregate impact of the feedback purge without changing data');
+
 Artisan::command('feedback:queue-analysis {--backfill : Include pre-existing eligible feedback}', function (FeedbackAnalysis $analysis): void {
     if (! config('feedback_ai.enabled')) {
         return;
