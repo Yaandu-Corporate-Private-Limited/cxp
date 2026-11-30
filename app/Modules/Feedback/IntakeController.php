@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 class IntakeController
 {
-    public function form(FeedbackQuestions $questions, ?string $key = null): JsonResponse
+    public function form(FeedbackQuestions $questions, FeedbackAttachment $attachments, ?string $key = null): JsonResponse
     {
         $channel = $key === null ? null : $this->channel($key);
         $branding = DB::table('organisation_settings')->where('id', 1)->first(['name', 'display_name']);
@@ -22,6 +22,7 @@ class IntakeController
             'channel' => $channel === null ? null : ['name' => $channel->name, 'kind' => $channel->kind],
             'organisation' => $branding->display_name ?: $branding->name,
             'consent_version' => config('feedback.consent_version'),
+            'attachments_enabled' => $attachments->acceptsUploads(),
             'email_verification' => (bool) config('feedback.intake_otp_enabled'),
             ...$questions->form(),
         ]);
@@ -36,7 +37,7 @@ class IntakeController
             ->header('Cache-Control', 'no-store');
     }
 
-    public function submit(Request $request, FeedbackIntake $intake, FeedbackQuestions $questions, IntakeEmailVerification $verification, ?string $key = null): JsonResponse
+    public function submit(Request $request, FeedbackIntake $intake, FeedbackQuestions $questions, IntakeEmailVerification $verification, FeedbackAttachment $attachments, ?string $key = null): JsonResponse
     {
         $channel = $key === null ? null : $this->channel($key);
         $values = $this->validateFeedback($request, true);
@@ -53,6 +54,9 @@ class IntakeController
             ...($answers === [] ? [] : ['question_answers' => $answers]),
             'consent_version' => config('feedback.consent_version'),
         ];
+        if (isset($values['attachment'])) {
+            $input['attachment'] = $attachments->prepare($values['attachment']);
+        }
         if (! config('feedback.intake_otp_enabled') || $input['contact_email'] === null) {
             return $this->persist($intake, $request, $source, $input);
         }
@@ -118,6 +122,7 @@ class IntakeController
             'consent' => ['required', 'accepted'],
             'consent_version' => ['required', Rule::in([config('feedback.consent_version')])],
             'contact_email' => ['nullable', 'email:rfc', 'max:254'],
+            'attachment' => ['nullable', 'file', 'mimes:pdf,png,jpg,jpeg', 'max:512'],
         ] : [
             ...$rules,
             'source' => ['required', Rule::in(['manual', 'telephone'])],

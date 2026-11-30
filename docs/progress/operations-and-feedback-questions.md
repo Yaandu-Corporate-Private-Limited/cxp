@@ -69,7 +69,7 @@ This delivers a local drafting aid. General translation, free-form model draftin
 
 ## Open master-prompt scope
 
-Customer uploads, general-purpose translation and model drafting, the remaining KPI catalogue, and provider-specific sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+General-purpose translation and model drafting, the remaining KPI catalogue, and provider-specific sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
 
 ## Email verification at feedback submission
 
@@ -94,3 +94,11 @@ Installation administrators can inspect a managed connection's daily delivery ou
 - SQLite and isolated PostgreSQL each passed 66 tests and 1,145 assertions. The new checks cover all four counters, authentication isolation, redaction and expiry. Pint, TypeScript, Vite and OpenAPI parsing passed.
 - Playwright passed 15 tests across desktop, tablet and mobile. The history panel was reviewed at all three sizes.
 - The additive migration applied to the local Compose stack and readiness returned `{"status":"ok"}`.
+
+## Customer feedback attachments
+
+The public form can accept one scanned PDF, PNG or JPEG when the operator enables attachments and configures the approved scanner. Accepted bytes and the filename are encrypted in PostgreSQL and removed with the feedback record. Sensitive feedback access and a short-lived signature are both verified at download. The attachment is outside classifier input and the download is audited.
+
+- 67 backend tests and 1,168 assertions passed on SQLite and isolated PostgreSQL, including disabled uploads, rejected scans, replay, signed downloads, branch isolation and cascade expiry.
+- Playwright passed 18 checks across desktop, tablet and mobile. Multipart upload controls and the synthetic file submission were reviewed visually. Pint, TypeScript, Vite and OpenAPI YAML checks passed.
+- The local Compose migration and readiness check passed with public uploads disabled. The deployed app reached the local scanner with a harmless synthetic file.

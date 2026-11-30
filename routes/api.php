@@ -10,6 +10,7 @@ use App\Modules\Cases\TicketController;
 use App\Modules\Customer\CustomerCaseController;
 use App\Modules\Customer\CustomerSignInController;
 use App\Modules\Feedback\ChannelController;
+use App\Modules\Feedback\FeedbackAttachmentController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
 use App\Modules\Improvement\ImprovementController;
@@ -205,6 +206,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/feedback', [InboxController::class, 'index']);
     Route::post('/feedback/staff', [IntakeController::class, 'staff'])->middleware('throttle:40,1');
     Route::put('/feedback/bulk', [InboxController::class, 'bulk']);
+    Route::get('/feedback/{reference}/attachment/link', [FeedbackAttachmentController::class, 'link'])
+        ->whereUlid('reference')->middleware('throttle:20,1');
+    Route::get('/feedback/{reference}/attachment/download', [FeedbackAttachmentController::class, 'download'])
+        ->whereUlid('reference')->middleware(['signed:relative', 'throttle:20,1'])->name('feedback.attachment.download');
     Route::get('/feedback/{reference}', [InboxController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/feedback/{reference}/triage', [InboxController::class, 'triage'])->where('reference', '[0-9A-Z]{26}');
     Route::post('/feedback/{reference}/notes', [InboxController::class, 'note'])->where('reference', '[0-9A-Z]{26}');

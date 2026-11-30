@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Cases\EvidenceScanner;
 use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\SendIntakeCode;
 use App\Modules\Feedback\SyntheticGoogleSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
@@ -105,6 +107,53 @@ class FeedbackIntakeTest extends TestCase
         $this->postJson($route, [...$payload, 'email_challenge' => $next, 'email_code' => $nextCode], $this->key())
             ->assertUnprocessable();
         $this->assertDatabaseCount('feedback', 0);
+    }
+
+    public function test_customer_attachments_are_scanned_encrypted_scoped_and_purged_with_feedback(): void
+    {
+        $branch = $this->branch('north');
+        $other = $this->branch('south');
+        $route = '/api/v1/public/feedback';
+        $contents = "%PDF-1.4\nSynthetic attachment content";
+        $makeUpload = fn () => UploadedFile::fake()->createWithContent('synthetic.pdf', $contents);
+        $payload = $this->payload($branch);
+        $this->getJson($route)->assertJsonPath('attachments_enabled', false);
+        $this->post($route, [...$payload, 'attachment' => $makeUpload()], [...$this->key(), 'Accept' => 'application/json'])
+            ->assertServiceUnavailable();
+        config(['feedback.attachments_enabled' => true, 'casework.evidence_scanner_enabled' => true]);
+        $this->getJson($route)->assertJsonPath('attachments_enabled', true);
+        $scanner = $this->mock(EvidenceScanner::class);
+        $scanner->shouldReceive('clean')->once()->with($contents)->andReturn(false);
+        $this->post($route, [...$payload, 'attachment' => $makeUpload()], [...$this->key(), 'Accept' => 'application/json'])
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('feedback', 0);
+
+        $scanner->shouldReceive('clean')->once()->with($contents)->andReturn(true);
+        $headers = [...$this->key(), 'Accept' => 'application/json'];
+        $reference = $this->post($route, [...$payload, 'attachment' => $makeUpload()], $headers)->assertCreated()->json('reference');
+        $this->post($route, [...$payload, 'attachment' => $makeUpload()], $headers)->assertOk()->assertJsonPath('reference', $reference);
+        $stored = DB::table('feedback_attachments')->firstOrFail();
+        $this->assertNotSame('synthetic.pdf', $stored->name);
+        $this->assertSame(base64_encode($contents), Crypt::decryptString($stored->contents));
+
+        $path = '/api/v1/feedback/'.$reference;
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($admin);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.attachment.name', 'synthetic.pdf');
+        $link = $this->getJson($path.'/attachment/link')->assertOk()->json('url');
+        $this->getJson($path.'/attachment/download')->assertForbidden();
+        $this->assertSame($contents, $this->get($link)->assertOk()->streamedContent());
+        $this->assertDatabaseHas('audit_events', ['action' => 'feedback.attachment.downloaded', 'resource_id' => $reference]);
+
+        $staff = User::factory()->create();
+        DB::table('staff_grants')->insert(['user_id' => $staff->id, 'role' => 'branch_manager', 'branch_id' => $other]);
+        $this->signIn($staff);
+        $this->get($link)->assertNotFound();
+        $this->signIn($admin);
+        DB::table('feedback')->where('reference', $reference)->update(['expires_at' => now()->subMinute()]);
+        $this->get($link)->assertNotFound();
+        $this->artisan('feedback:purge-expired')->assertSuccessful();
+        $this->assertDatabaseCount('feedback_attachments', 0);
     }
 
     public function test_configured_questions_are_localised_validated_and_retained_with_feedback(): void

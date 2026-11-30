@@ -10,6 +10,8 @@ use Illuminate\Support\Str;
 
 class FeedbackIntake
 {
+    public function __construct(private FeedbackAttachment $attachments) {}
+
     public function store(FeedbackSource $source, array $input, string $key): array
     {
         $scope = $source->scope();
@@ -55,6 +57,9 @@ class FeedbackIntake
             }
 
             $id = DB::table('feedback')->where('reference', $reference)->value('id');
+            if (isset($input['attachment'])) {
+                $this->attachments->save($id, $input['attachment']);
+            }
             DB::table('feedback_events')->insert([
                 'feedback_id' => $id,
                 'actor_id' => $input['submitted_by'] ?? null,

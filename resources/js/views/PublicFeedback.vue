@@ -11,6 +11,7 @@ type Form = {
   channel: { name: string; kind: string } | null
   consent_version: string
   email_verification?: boolean
+  attachments_enabled?: boolean
   questions_version: string | null
   questions: { id: string; required: boolean; label: Record<Locale, string>; options: Record<string, Record<Locale, string>> }[]
 }
@@ -21,6 +22,8 @@ const branch = ref<number | null>(null)
 const language = ref<Locale>('en')
 const answers = ref<Record<string, string>>({})
 const message = ref('')
+const attachment = ref<File>()
+let attachmentRevision = 0
 const contact = ref('')
 const contactField = ref<HTMLInputElement>()
 const emailChallenge = ref('')
@@ -49,6 +52,8 @@ const text = computed(() => language.value === 'ta' ? {
   requestCode: 'மின்னஞ்சல் குறியீட்டை அனுப்பவும்', emailCode: 'மின்னஞ்சல் சரிபார்ப்புக் குறியீடு',
   codeSent: 'ஆறு இலக்கக் குறியீட்டிற்கு உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.',
   codeFailed: 'குறியீட்டை அனுப்ப முடியவில்லை. மீண்டும் முயலவும்.',
+  attachment: 'இணைப்பு (விருப்பம்)', attachmentHelp: 'PDF, PNG அல்லது JPEG, அதிகபட்சம் 512 KB.',
+  attachmentInvalid: '512 KB அல்லது அதற்குக் குறைவான கோப்பைத் தேர்ந்தெடுக்கவும்.',
   option: 'ஒரு பதிலைத் தேர்ந்தெடுக்கவும்',
   instruction: 'உங்கள் அனுபவத்தைப் பகிரவும். மருத்துவ விவரங்கள் அல்லது அடையாள எண்களைச் சேர்க்க வேண்டாம்.',
 } : {
@@ -59,6 +64,8 @@ const text = computed(() => language.value === 'ta' ? {
   requestCode: 'Send email code', emailCode: 'Email verification code',
   codeSent: 'Check your email for a six-digit code.',
   codeFailed: 'Could not send a verification code. Try again.',
+  attachment: 'Attachment (optional)', attachmentHelp: 'PDF, PNG or JPEG, up to 512 KB.',
+  attachmentInvalid: 'Choose a file of 512 KB or less.',
   option: 'Select an answer',
   instruction: 'Tell us about your experience. Leave out medical details and identity numbers.',
 })
@@ -93,6 +100,28 @@ async function requestEmailCode() {
   }
 }
 
+function chooseAttachment(event: Event) {
+  const field = event.target as HTMLInputElement
+  attachment.value = field.files?.[0]
+  attachmentRevision++
+  field.setCustomValidity((attachment.value?.size ?? 0) > 512 * 1024 ? text.value.attachmentInvalid : '')
+  field.reportValidity()
+}
+
+function withAttachment(payload: Record<string, unknown>, file: File) {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(payload)) {
+    if (value === null || value === undefined) continue
+    if (key === 'answers') {
+      for (const [id, answer] of Object.entries(value as Record<string, string>)) body.append('answers[' + id + ']', answer)
+    } else {
+      body.append(key, value === true ? '1' : String(value))
+    }
+  }
+  body.append('attachment', file)
+  return body
+}
+
 async function submit() {
   if (!form.value || busy.value || sendingCode.value || (needsEmailCode.value && !emailChallenge.value)) return
   busy.value = true
@@ -104,16 +133,17 @@ async function submit() {
     ...(needsEmailCode.value ? { email_challenge: emailChallenge.value, email_code: emailCode.value } : {}),
     ...(form.value.questions_version ? { questions_version: form.value.questions_version, answers: answers.value } : {}),
   }
-  const serialized = JSON.stringify(payload)
+  const serialized = JSON.stringify(attachment.value ? { ...payload, attachmentRevision } : payload)
   if (serialized !== previousPayload) {
     previousPayload = serialized
     submissionKey = crypto.randomUUID()
   }
   try {
-    const { data } = await api.post<{ reference: string; tracking_code?: string }>(endpoint, payload, { headers: { 'Idempotency-Key': submissionKey } })
+    const { data } = await api.post<{ reference: string; tracking_code?: string }>(endpoint, attachment.value ? withAttachment(payload, attachment.value) : payload, { headers: { 'Idempotency-Key': submissionKey } })
     reference.value = data.reference
     tracking.value = data.tracking_code ?? ''
     message.value = ''
+    attachment.value = undefined
     answers.value = {}
     contact.value = ''
     previousPayload = ''
@@ -165,6 +195,12 @@ async function submit() {
               <option v-for="(label, choice) in question.options" :key="choice" :value="choice">{{ label[language] }}</option>
             </select>
           </label>
+          <template v-if="form.attachments_enabled">
+            <label>{{ text.attachment }}
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg" aria-describedby="attachment-help" @change="chooseAttachment">
+            </label>
+            <p id="attachment-help" class="form-help">{{ text.attachmentHelp }}</p>
+          </template>
           <label>{{ text.contact }} <input ref="contactField" v-model.trim="contact" type="email" autocomplete="email" maxlength="254"></label>
           <template v-if="needsEmailCode">
             <button class="secondary" type="button" :disabled="busy || sendingCode" @click="requestEmailCode">{{ text.requestCode }}</button>

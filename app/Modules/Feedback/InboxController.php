@@ -61,13 +61,15 @@ class InboxController
     public function show(Request $request, string $reference): JsonResponse
     {
         $row = $this->records($request)->where('reference', $reference)->firstOrFail();
+        $canViewContact = $this->access->allows($request->user(), 'feedback.contact', (int) $row->branch_id, $this->department($row));
+        $attachment = $canViewContact ? DB::table('feedback_attachments')->where('feedback_id', $row->id)->first(['name', 'bytes']) : null;
         $data = $this->summary($row) + [
             'message' => Crypt::decryptString($row->message),
             'question_answers' => $row->question_answers === null ? []
                 : json_decode(Crypt::decryptString($row->question_answers), true, flags: JSON_THROW_ON_ERROR),
-            'contact_email' => $row->contact_email !== null
-                && $this->access->allows($request->user(), 'feedback.contact', (int) $row->branch_id, $this->department($row))
+            'contact_email' => $row->contact_email !== null && $canViewContact
                 ? Crypt::decryptString($row->contact_email) : null,
+            'attachment' => $attachment === null ? null : ['name' => Crypt::decryptString($attachment->name), 'bytes' => $attachment->bytes],
             'consent_version' => $row->consent_version,
             'can_create_case' => $this->access->allows($request->user(), 'case.manage', (int) $row->branch_id) && $row->source !== 'google_fixture',
             'can_triage' => $this->access->allows($request->user(), 'feedback.triage', (int) $row->branch_id, $this->department($row)),

@@ -153,3 +153,9 @@ Open **Role dashboards** from **Reports and actions**. The role layouts cover ex
 In **Integration connections**, open **Delivery history** for a managed inbound connection. Each day shows accepted submissions, identical retries, signed rejections and conflicts. The last 30 UTC calendar days are available. Requests that fail signature authentication are excluded. The history contains aggregate counters and omits event IDs, signing material and feedback content.
 
 For a transient failure, retry from the sending system with a fresh timestamp and signature and the same event ID and payload. If the payload needs a correction, issue a new event ID. Review the [webhook contract](../../contracts/openapi/operations.yaml) for the authentication and response details.
+
+## Customer feedback attachments
+
+When the approved scanner is running, an operator can enable `FEEDBACK_ATTACHMENTS_ENABLED` together with `CASEWORK_EVIDENCE_SCANNER`. A customer can then attach one PDF, PNG or JPEG up to 512 KiB to a direct, QR or embedded form. Sending feedback without a file remains available. The scanner must accept the file before the submission is saved.
+
+Files and names are encrypted in PostgreSQL with the feedback record. Only staff with sensitive feedback access can view or download the attachment from its detail. Downloads use short-lived signed URLs and are audited. The feedback expiry policy removes the attachment with its parent. Site backup retention remains governed by the deployment's approved backup policy.

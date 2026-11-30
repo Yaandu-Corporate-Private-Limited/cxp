@@ -29,7 +29,7 @@ paths:
       security: []
       summary: Get public branding, active branches, consent version and configured questions
       responses:
-        '200': {description: Public form metadata with questions, a nullable questions_version and email_verification}
+        '200': {description: Public form metadata with questions, a nullable questions_version, email_verification and attachments_enabled}
     post:
       security: []
       summary: Submit direct feedback at the selected branch
@@ -47,7 +47,7 @@ paths:
       security: []
       summary: Get public form metadata for an active QR or website channel
       responses:
-        '200': {description: Public form metadata with questions, a nullable questions_version and email_verification}
+        '200': {description: Public form metadata with questions, a nullable questions_version, email_verification and attachments_enabled}
         '404': {description: Channel unavailable}
     post:
       security: []
@@ -95,6 +95,21 @@ paths:
       responses:
         '200': {description: Scoped feedback detail including submitted question and answer labels}
         '404': {description: Record missing, expired or outside scope}
+  /api/v1/feedback/{reference}/attachment/link:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    get:
+      summary: Request a five-minute signed download URL for a scanned feedback attachment
+      responses:
+        '200': {description: Relative download URL}
+        '404': {description: Attachment unavailable, expired or outside sensitive feedback scope}
+  /api/v1/feedback/{reference}/attachment/download:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    get:
+      summary: Download the attachment after signed URL and live staff scope checks
+      responses:
+        '200': {description: Private attachment download}
+        '403': {description: Missing or expired URL signature}
+        '404': {description: Attachment unavailable, expired or outside sensitive feedback scope}
   /api/v1/feedback/{reference}/triage:
     parameters: [{$ref: '#/components/parameters/Reference'}]
     put:
@@ -201,29 +216,17 @@ components:
       required: true
       content:
         application/json:
+          schema: {$ref: '#/components/schemas/PublicFeedbackInput'}
+        multipart/form-data:
           schema:
             allOf:
-              - {$ref: '#/components/schemas/FeedbackInput'}
+              - {$ref: '#/components/schemas/PublicFeedbackInput'}
               - type: object
-                required: [consent, consent_version]
                 properties:
-                  consent: {type: boolean, const: true}
-                  consent_version: {type: string}
-                email_challenge:
-                  type: string
-                  description: Required with an email address when email_verification is enabled
-                email_code:
-                  type: string
-                  pattern: '^[0-9]{6}$'
-                  description: Code delivered to the email address
-                questions_version:
-                  type: string
-                  description: Required when the form supplies a questions version
-                answers:
-                  type: object
-                  additionalProperties: {type: string}
-                  description: Configured question IDs mapped to configured option IDs. Required questions must be answered.
-                  contact_email: {type: [string, 'null'], format: email, maxLength: 254}
+                  attachment:
+                    type: string
+                    format: binary
+                    description: One PDF, PNG or JPEG up to 512 KiB when attachments_enabled is true
     StaffFeedback:
       required: true
       content:
@@ -237,6 +240,30 @@ components:
                   source: {type: string, enum: [manual, telephone]}
                   department_id: {type: [integer, 'null']}
   schemas:
+    PublicFeedbackInput:
+      allOf:
+        - {$ref: '#/components/schemas/FeedbackInput'}
+        - type: object
+          required: [consent, consent_version]
+          properties:
+            consent: {type: boolean, const: true}
+            consent_version: {type: string}
+            contact_email: {type: [string, 'null'], format: email, maxLength: 254}
+            email_challenge:
+              type: string
+              pattern: '^[a-f0-9]{48}$'
+              description: Required with an email address when email_verification is enabled
+            email_code:
+              type: string
+              pattern: '^[0-9]{6}$'
+              description: Code delivered to the email address
+            questions_version:
+              type: string
+              description: Required when the form supplies a questions version
+            answers:
+              type: object
+              additionalProperties: {type: string}
+              description: Configured question ID to option ID mapping. For multipart use fields of the form answers[question_id].
     FeedbackInput:
       type: object
       required: [branch_id, message, language]

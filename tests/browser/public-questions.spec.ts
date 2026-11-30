@@ -76,3 +76,31 @@ test('public email verification is only required when an email is provided', asy
   await submit.click()
   await expect(page.getByText('SYNTHETIC-VERIFIED-RECEIPT')).toBeVisible()
 })
+
+test('public feedback supports an optional multipart attachment', async ({ page }, testInfo) => {
+  test.skip(Boolean(process.env.YAANDU_TEST_URL), 'Uses a synthetic public form response.')
+  await page.route('**/api/v1/public/feedback', async route => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().headers()['content-type']).toContain('multipart/form-data; boundary=')
+      expect(route.request().postData()).toContain('filename="synthetic.pdf"')
+      expect(route.request().postData()).toContain('name="message"')
+      await route.fulfill({ status: 201, json: { reference: 'SYNTHETIC-ATTACHMENT-RECEIPT' } })
+      return
+    }
+    await route.fulfill({ json: {
+      organisation: 'Synthetic organisation',
+      branches: [{ id: 1, name: 'Synthetic branch' }],
+      channel: null, consent_version: 'feedback-v1', questions_version: null, questions: [], attachments_enabled: true,
+    } })
+  })
+  await page.goto('/feedback')
+  await page.getByRole('textbox', { name: 'Your feedback' }).fill('Synthetic attachment submission.')
+  await page.getByLabel('Attachment (optional)').setInputFiles({
+    name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nSynthetic attachment'),
+  })
+  await page.getByRole('checkbox').check()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('public-attachment.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Send feedback', exact: true }).click()
+  await expect(page.getByText('SYNTHETIC-ATTACHMENT-RECEIPT')).toBeVisible()
+})

@@ -13,6 +13,7 @@ type Feedback = {
 }
 type Detail = Feedback & {
   message: string; contact_email: string | null; contact_verified: boolean; consent_version: string | null; can_triage: boolean; can_create_case: boolean
+  attachment: { name: string; bytes: number } | null
   question_answers: { id: string; question: string; answer: string }[]
   duplicates: { reference: string; status: string }[]
   events: { action: string; occurred_at: string; note: string | null }[]
@@ -164,6 +165,15 @@ function submitEntry() {
     await open(data.reference)
   }, 'Feedback recorded.')
 }
+async function getAttachment(reference: string) {
+  try {
+    const { data } = await api.get<{ url: string }>('/api/v1/feedback/' + reference + '/attachment/link')
+    window.location.assign(data.url)
+  } catch (failure) {
+    error.value = errorMessage(failure, 'Could not open the attachment.')
+  }
+}
+
 </script>
 
 <template>
@@ -198,6 +208,10 @@ function submitEntry() {
         <dt>{{ item.question }}</dt><dd>{{ item.answer }}</dd>
       </div>
     </dl>
+    <p v-if="detail.attachment">
+      <button type="button" class="text-button" @click="getAttachment(detail.reference)">Download attachment</button>
+      <span> {{ detail.attachment.name }}</span>
+    </p>
     <p v-if="detail.contact_email">Contact email {{ detail.contact_email }}<template v-if="detail.contact_verified"> · Verified at submission</template></p>
     <p v-if="detail.consent_version">Consent version {{ detail.consent_version }}</p>
     <form v-if="detail.can_triage" class="feedback-filters" @submit.prevent="triage">
