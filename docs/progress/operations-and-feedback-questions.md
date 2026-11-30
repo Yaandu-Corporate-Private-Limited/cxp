@@ -69,7 +69,7 @@ This delivers a local drafting aid. General translation, free-form model draftin
 
 ## Open master-prompt scope
 
-The remaining reporting visualisations and provider-specific sync tooling are open. Local model translation and drafting are implemented as opt-in previews and await model validation and activation. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+Provider-specific sync tooling and verification are open. Local model translation and drafting are implemented as opt-in previews and await model validation and activation. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
 
 ## Email verification at feedback submission
 
@@ -133,3 +133,11 @@ Added actionable grievances, recurring complaints, reopened cases, escalated tic
 A standalone standard-library client sends or retries one signed feedback event. It uses the original event ID and exact payload bytes, re-signs at each attempt, honours bounded retry delays and reports accepted, already accepted, rejected and retry-later outcomes. It does not follow redirects.
 
 Three loopback tests verified signature input, exact payload replay, terminal conflicts and redirects, transient exhaustion and redacted command output. CI includes the tests. External provider sync and retries still depend on provider access and approval.
+
+## Dashboard charts
+
+Reports now include 12 additional charts alongside the sentiment distribution. Charts use existing report permissions and open scoped record lists with the selected dates and grouping. Reviewed aspect charts count positive and negative topic labels from staff-reviewed analyses. A migration and backfill project those labels into reporting without storing review text.
+
+- SQLite and isolated PostgreSQL each passed 70 tests and 1,296 assertions. PHP formatting, TypeScript, Vite and OpenAPI parsing also passed.
+- Playwright passed nine checks across desktop, tablet and mobile, plus three mobile checks after the final layout update.
+- The local Docker stack applied the migration and ran the aspect backfill. The rebuilt stack passed readiness.

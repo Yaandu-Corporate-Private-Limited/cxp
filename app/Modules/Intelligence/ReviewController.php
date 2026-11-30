@@ -119,6 +119,7 @@ class ReviewController
             DB::table('feedback_analyses')->where('id', $row->id)->update([
                 'state' => 'reviewed', 'review' => $payload, 'revision' => $revision, 'updated_at' => now(),
             ]);
+            app(ReviewedAspects::class)->sync($row->id, $values);
             DB::table('feedback_analysis_reviews')->insert([
                 'analysis_id' => $row->id, 'reviewer_id' => $request->user()->id, 'review' => $payload,
                 'decision' => $values['decision'], 'revision' => $revision, 'created_at' => now(),

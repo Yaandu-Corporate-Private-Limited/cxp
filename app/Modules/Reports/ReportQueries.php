@@ -108,6 +108,9 @@ class ReportQueries
                     ->where('ticket.department_id', $filters['department_id']));
             }
         }
+        if ($kind === 'feedback' && isset($filters['category_id'])) {
+            $query->where('feedback.service_category_id', $filters['category_id']);
+        }
         $query->where($cohort, '>=', $filters['from'].' 00:00:00')
             ->where($cohort, '<', Carbon::parse($filters['to'], 'UTC')->addDay());
 
@@ -132,6 +135,11 @@ class ReportQueries
                 ->whereColumn('timer.ticket_id', 'ticket.id')->where('escalation.kind', 'breach')),
             'corrective_pending' => $query->whereExists(fn (Builder $action) => $action->from('improvement_actions as action')
                 ->whereColumn('action.improvement_plan_id', 'plan.id')->where('action.kind', 'corrective')->whereNull('action.completed_at')),
+            'feedback_positive_aspect', 'feedback_negative_aspect' => $query->whereExists(fn (Builder $aspect) => $aspect
+                ->from('feedback_reviewed_aspects as reviewed')->join('feedback_analyses as analysis', 'analysis.id', '=', 'reviewed.analysis_id')
+                ->whereColumn('analysis.feedback_id', 'feedback.id')
+                ->where('reviewed.sentiment', $metric === 'feedback_positive_aspect' ? 'positive' : 'negative')
+                ->when(isset($filters['aspect_topic']), fn (Builder $topic) => $topic->where('reviewed.topic', $filters['aspect_topic']))),
             'feedback_rated' => $query->whereNotNull('feedback.rating'),
             'cases_responded' => $query->whereExists(fn (Builder $response) => $response->from('case_responses as sent')
                 ->whereColumn('sent.case_id', 'cases.id')->where('sent.audience', 'private')

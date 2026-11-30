@@ -144,6 +144,20 @@ class ReportingTest extends TestCase
             ], (string) Str::uuid());
             DB::table('feedback')->where('reference', $result['reference'])->update(['sentiment' => 'negative']);
         }
+        $visible = DB::table('feedback_analyses')->whereIn('feedback_id', DB::table('feedback')->where('branch_id', $north)->select('id'));
+        $visible->update([
+            'state' => 'reviewed', 'review' => Crypt::encryptString(json_encode([
+                'decision' => 'accepted',
+                'aspects' => [
+                    ['topic' => 'billing', 'sentiment' => 'negative'],
+                    ['topic' => 'billing', 'sentiment' => 'negative'],
+                    ['topic' => 'staff', 'sentiment' => 'positive'],
+                ],
+            ], JSON_THROW_ON_ERROR)),
+        ]);
+        $this->artisan('reports:backfill-reviewed-aspects')->assertSuccessful();
+        $this->artisan('reports:backfill-reviewed-aspects')->assertSuccessful();
+        $this->assertDatabaseCount('feedback_reviewed_aspects', 4);
         $this->validation($case, 'rejected', null, $manager->id, 1);
         $timer = DB::table('ticket_sla_timers')->insertGetId([
             'ticket_id' => $ticket, 'cycle' => 1, 'milestone' => 'acknowledgement', 'state' => 'running',
@@ -182,6 +196,26 @@ class ReportingTest extends TestCase
                 ->assertJsonPath('data.0.destination.path', $destination);
         }
         $this->getJson('/api/v1/reports/positive_recognitions')->assertDontSee('Synthetic reason');
+        $this->getJson('/api/v1/reports/charts/complaint_categories')->assertOk()
+            ->assertJsonPath('entries.0.filters.category_id', $category)->assertJsonPath('entries.0.value', 2);
+        $this->getJson('/api/v1/reports/actionable_grievances?category_id='.$category)->assertJsonPath('total', 2);
+        $this->getJson('/api/v1/reports/charts/negative_aspects')->assertOk()
+            ->assertJsonPath('entries.0.filters.aspect_topic', 'billing')->assertJsonPath('entries.0.value', 2);
+        $this->getJson('/api/v1/reports/feedback_negative_aspect?aspect_topic=billing')->assertJsonPath('total', 2);
+
+        $today = now('UTC')->toDateString();
+        foreach ([
+            'feedback_trend', 'sla_trend', 'resolution_trend', 'satisfaction_trend', 'escalation_trend', 'recurrence_trend',
+        ] as $chart) {
+            $this->getJson("/api/v1/reports/charts/$chart?from=$today&to=$today")->assertOk()->assertJsonCount(1, 'entries');
+        }
+        $this->getJson("/api/v1/reports/charts/recurrence_trend?from=$today&to=$today")->assertJsonPath('entries.0.value', 2);
+        $this->getJson('/api/v1/reports/charts/branch_performance')->assertOk()
+            ->assertJsonCount(1, 'entries')->assertJsonPath('entries.0.filters.branch_id', $north);
+        $this->getJson('/api/v1/reports/charts/department_workload')->assertOk()
+            ->assertJsonCount(1, 'entries')->assertJsonPath('entries.0.filters.department_id', $department);
+        $this->getJson('/api/v1/reports/charts/unknown')->assertNotFound();
+
     }
 
     public function test_role_dashboard_presets_respect_branch_and_assigned_ticket_scope(): void

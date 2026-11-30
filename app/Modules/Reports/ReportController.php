@@ -3,10 +3,12 @@
 namespace App\Modules\Reports;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Intelligence\LanguageRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController
@@ -77,6 +79,11 @@ class ReportController
         $outcomes[] = ['label' => 'Average feedback rating', 'metric' => 'feedback_rated', 'value' => $average, 'unit' => 'rating', 'count' => $count];
 
         return $outcomes;
+    }
+
+    public function chart(Request $request, ReportCharts $charts, string $chart): JsonResponse
+    {
+        return $this->json($charts->build($request, $this->filters($request), $chart));
     }
 
     public function comparison(Request $request, string $metric): JsonResponse
@@ -185,6 +192,8 @@ class ReportController
             'to' => ['nullable', 'date_format:Y-m-d'],
             'branch_id' => ['nullable', 'integer', 'min:1'],
             'department_id' => ['nullable', 'integer', 'min:1'],
+            'category_id' => ['nullable', 'integer', 'min:1'],
+            'aspect_topic' => ['nullable', 'string', Rule::in(app(LanguageRules::class)->topics())],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ]);
         unset($filters['page']);

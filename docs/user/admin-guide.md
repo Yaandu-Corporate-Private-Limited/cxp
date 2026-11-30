@@ -189,3 +189,11 @@ python3 scripts/deliver-feedback-event.py \
 ```
 
 The command signs each attempt with the current timestamp. It retries temporary HTTP and connection failures within the configured attempt budget. Conflicts and other permanent HTTP responses stop immediately. Exit status 0 means accepted or already accepted. Status 1 means rejected and status 75 means retain the event for a later retry. The command prints outcome metadata without printing the secret or payload.
+
+## Trends and breakdowns
+
+Open **Reports and actions → Trends and breakdowns**. Select a chart and apply the usual reporting date and scope filters. Time charts show UTC days for periods up to 31 days and calendar months for longer periods. Dates follow the underlying report's cohort. Feedback trends use receipt dates, ticket/SLA trends use ticket creation dates, and satisfaction uses the response release cohort. The recurrence chart measures recurring complaints within each displayed day or month.
+
+Branch performance measures private response coverage. Department performance measures first-resolution SLA compliance. Workload counts open departmental tickets. Complaint categories group actionable feedback with a mapped category. Grouped charts show up to 20 entries. Select a group to open its records. Percentage charts also open the eligible records used as the denominator.
+
+Aspect charts count positive and negative topics from accepted or corrected staff reviews. Run `php artisan reports:backfill-reviewed-aspects` after the upgrade to include historical reviews. It is repeatable and prints aggregate counts only.

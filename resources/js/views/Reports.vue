@@ -3,11 +3,12 @@ import axios from 'axios'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, useSession } from '../session'
+import ReportCharts from './ReportCharts.vue'
 import { caseError, label } from '../casework/types'
 
 const session = useSession()
 
-type Filters = { from: string; to: string; branch_id?: number; department_id?: number }
+type Filters = { from: string; to: string; branch_id?: number; department_id?: number; category_id?: number; aspect_topic?: string }
 type Metric = { key: string; label: string; definition: string; count: number; kind: string }
 type Outcome = { label: string; metric: string; value: number | null } & (
   { unit: 'percent'; base: string; numerator: number; denominator: number } |
@@ -36,6 +37,8 @@ const filters = ref<Filters>({ from: '', to: '' })
 const summary = ref<Summary>()
 const active = ref<Metric>()
 const details = ref<Detail>()
+const detailFilters = ref<Filters>()
+const detailContext = ref('')
 const detailHeading = ref<HTMLElement>()
 const loading = ref(false)
 const loadingRows = ref(false)
@@ -89,15 +92,20 @@ onMounted(async () => {
   if (cited) await drill(cited)
 })
 
-async function drill(metric: Metric, page = 1, focus = true) {
+async function drill(metric: Metric, page = 1, focus = true, scope?: Partial<Filters>, context = '') {
   if (!summary.value) return
   loadingRows.value = true
-  if (active.value?.key !== metric.key) comparison.value = undefined
+  const applied = { ...summary.value.filters, ...scope }
+  if (active.value?.key !== metric.key || JSON.stringify(applied) !== JSON.stringify(detailFilters.value)) {
+    comparison.value = undefined
+  }
+  detailFilters.value = applied
+  detailContext.value = context
   active.value = metric
   details.value = undefined
   error.value = ''
   try {
-    const { data } = await api.get<Detail>('/api/v1/reports/' + metric.key, { params: { ...summary.value.filters, page } })
+    const { data } = await api.get<Detail>('/api/v1/reports/' + metric.key, { params: { ...detailFilters.value, page } })
     details.value = data
     if (focus) {
       await nextTick()
@@ -108,6 +116,11 @@ async function drill(metric: Metric, page = 1, focus = true) {
   } finally {
     loadingRows.value = false
   }
+}
+
+function openChart(key: string, scope: Partial<Filters>, context: string) {
+  const metric = summary.value?.metrics.find(item => item.key === key)
+  if (metric) return drill(metric, 1, true, scope, context)
 }
 
 function openOutcome(key: string) {
@@ -127,7 +140,7 @@ async function compare() {
   error.value = ''
   try {
     comparison.value = (await api.get<Comparison>('/api/v1/reports/comparison/' + active.value.key, {
-      params: summary.value.filters,
+      params: detailFilters.value,
     })).data
   } catch (failure) {
     error.value = caseError(failure, 'The period comparison could not be loaded.')
@@ -140,7 +153,9 @@ async function openPeriod(period: Period) {
   const metric = active.value
   if (!metric) return
   filters.value = { ...period.filters }
-  if (await load()) await drill(metric)
+  delete filters.value.category_id
+  delete filters.value.aspect_topic
+  if (await load()) await drill(metric, 1, true, period.filters)
 }
 
 function periodWidth(value: number, comparison: Comparison) {
@@ -152,7 +167,7 @@ async function exportRows() {
   error.value = ''
   try {
     const { data } = await api.get<Blob>('/api/v1/reports/' + active.value.key + '/export', {
-      params: summary.value.filters, responseType: 'blob',
+      params: detailFilters.value, responseType: 'blob',
     })
     const url = URL.createObjectURL(data)
     const link = document.createElement('a')
@@ -247,6 +262,7 @@ async function exportRows() {
           </li>
         </ul>
       </section>
+      <ReportCharts :filters="summary.filters" :busy="loading || loadingRows || comparing || exporting" @drill="openChart" />
       <section class="panel" aria-labelledby="report-metrics-heading">
         <h2 id="report-metrics-heading">Report metrics</h2>
         <ul class="record-list reports-metrics">
@@ -262,6 +278,7 @@ async function exportRows() {
           <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
         </div>
         <p>{{ active.definition }}</p>
+        <p v-if="detailContext">Chart group {{ detailContext }}</p>
         <button v-if="session.staff?.features.report_comparisons" type="button" class="secondary" :disabled="comparing || loading || loadingRows" @click="compare">Compare with previous period</button>
         <p v-if="comparing" role="status">Loading period comparison…</p>
         <section v-if="comparison" class="structure-editor" aria-label="Period comparison">
@@ -300,9 +317,9 @@ async function exportRows() {
             </li>
           </ul>
           <nav v-if="details.page > 1 || details.has_more" class="button-row" aria-label="Report pages">
-            <button class="secondary" :disabled="details.page === 1 || exporting" @click="drill(active, details.page - 1)">Previous</button>
+            <button class="secondary" :disabled="details.page === 1 || exporting" @click="drill(active, details.page - 1, true, detailFilters, detailContext)">Previous</button>
             <span>Page {{ details.page }}</span>
-            <button class="secondary" :disabled="!details.has_more || exporting" @click="drill(active, details.page + 1)">Next</button>
+            <button class="secondary" :disabled="!details.has_more || exporting" @click="drill(active, details.page + 1, true, detailFilters, detailContext)">Next</button>
           </nav>
         </template>
       </section>

@@ -140,6 +140,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     });
     Route::get('/role-dashboards', RoleDashboardController::class)->middleware('throttle:30,1');
     Route::get('/reports', [ReportController::class, 'index'])->middleware('throttle:60,1');
+    Route::get('/reports/charts/{chart}', [ReportController::class, 'chart'])->where('chart', '[a-z_]+')->middleware('throttle:30,1');
     Route::get('/reports/comparison/{metric}', [ReportController::class, 'comparison'])->where('metric', '[a-z_]+')->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':report_comparisons');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');
     Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');

@@ -58,6 +58,20 @@ paths:
         '200': {description: Applied filters, metric counts and definitions including operational grievance and improvement metrics, scope choices, sentiment distribution metrics and total, and outcome percentages or averages with their measured records}
         '403': {description: Verified staff reporting permission required}
         '422': {description: Invalid filters or a period longer than 366 days}
+  /api/v1/reports/charts/{chart}:
+    get:
+      summary: Build a scoped chart whose groups can be opened as report records
+      parameters:
+        - {name: chart, in: path, required: true, schema: {enum: [feedback_trend, branch_performance, department_performance, complaint_categories, positive_aspects, negative_aspects, sla_trend, resolution_trend, satisfaction_trend, escalation_trend, department_workload, recurrence_trend]}}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Branch'}
+        - {$ref: '#/components/parameters/Department'}
+      responses:
+        '200': {description: Metric and optional denominator keys, unit, chart groups, measures and matching drill-down filters}
+        '403': {description: Verified reporting permission required}
+        '404': {description: Unknown chart}
+        '422': {description: Invalid filters}
   /api/v1/reports/{metric}:
     parameters:
       - $ref: '#/components/parameters/Metric'
@@ -65,6 +79,8 @@ paths:
       - $ref: '#/components/parameters/To'
       - $ref: '#/components/parameters/Branch'
       - $ref: '#/components/parameters/Department'
+      - {name: category_id, in: query, schema: {type: integer, minimum: 1}, description: Feedback category from a chart group}
+      - {name: aspect_topic, in: query, schema: {type: string}, description: Reviewed topic from a positive or negative aspect chart}
     get:
       summary: Page through the records counted by one metric
       parameters:

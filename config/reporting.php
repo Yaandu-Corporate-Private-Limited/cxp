@@ -19,6 +19,8 @@ return [
         'feedback_unclassified' => ['Unclassified feedback', 'feedback', 'Feedback that has not been classified.'],
         'recurring_complaints' => ['Recurring complaints', 'feedback', 'Negative or mixed feedback in a branch and mapped category with at least two visible complaints in this period.'],
         'actionable_grievances' => ['Actionable grievances', 'feedback', 'New or reviewed feedback that is negative, mixed or urgent.'],
+        'feedback_positive_aspect' => ['Feedback with reviewed positive aspects', 'feedback', 'Feedback with at least one staff-reviewed positive topic.'],
+        'feedback_negative_aspect' => ['Feedback with reviewed negative aspects', 'feedback', 'Feedback with at least one staff-reviewed negative topic.'],
         'feedback_rated' => ['Rated feedback', 'feedback', 'Unexpired feedback with a recorded 1–5 rating.'],
         'cases_received' => ['Cases created', 'case', 'All cases created in this period.'],
         'cases_responded' => ['Cases with a released response', 'case', 'Cases created in this period with at least one published private response.'],

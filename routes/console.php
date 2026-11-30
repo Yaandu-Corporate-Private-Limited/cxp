@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Modules\Customer\CustomerValidation;
 use App\Modules\Intelligence\AnalyzeFeedback;
 use App\Modules\Intelligence\FeedbackAnalysis;
+use App\Modules\Intelligence\ReviewedAspects;
 use App\Modules\Operations\FeedbackRetention;
 use App\Modules\Operations\IntegrationDeliveryHistory;
 use App\Modules\Operations\OfflineLicence;
@@ -65,6 +66,13 @@ Schedule::call(fn () => DB::table('feedback_email_challenges')->where('expires_a
 
 Schedule::call(fn () => app(IntegrationDeliveryHistory::class)->prune())
     ->name('integrations:prune-delivery-history')->daily()->withoutOverlapping();
+
+Artisan::command('reports:backfill-reviewed-aspects', function (ReviewedAspects $aspects): int {
+    $result = $aspects->backfill();
+    $this->line(json_encode($result, JSON_THROW_ON_ERROR));
+
+    return $result['unreadable'] === 0 ? 0 : 1;
+})->purpose('Rebuild report topic counters from historical staff feedback reviews');
 
 Artisan::command('feedback:retention-preview', function (FeedbackRetention $retention): void {
     $this->line(json_encode($retention->preview(), JSON_THROW_ON_ERROR));

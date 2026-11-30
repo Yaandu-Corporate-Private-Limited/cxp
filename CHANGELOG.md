@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added dashboard trend and breakdown charts with scoped drill-downs and reviewed aspect counts.
 - Added a sender command for bounded retries of signed feedback events.
 - Added scoped operational KPIs for grievances, recurring complaints, reopenings, escalations, recognitions and corrective actions.
 - Added opt-in local model previews for English–Tamil translation and response drafting.
