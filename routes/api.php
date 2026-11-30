@@ -27,6 +27,7 @@ use App\Modules\Reports\ReportQueries;
 use App\Modules\Reports\ReportScheduleController;
 use App\Modules\Resolution\CaseResponseController;
 use App\Modules\Workflow\NoticeController;
+use App\Modules\Workflow\NotificationTemplateController;
 use App\Modules\Workflow\TicketSlaController;
 use App\Modules\Workflow\WorkflowPolicyController;
 use Illuminate\Http\Request;
@@ -137,6 +138,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/integration-connections', [IntegrationConnectionController::class, 'index'])->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
     Route::post('/integration-connections', [IntegrationConnectionController::class, 'create'])->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
     Route::put('/integration-connections/{reference}', [IntegrationConnectionController::class, 'update'])->whereUlid('reference')->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
+    Route::prefix('notification-templates')->middleware(['can:manage-organisation', 'throttle:30,1'])->group(function (): void {
+        Route::get('/', [NotificationTemplateController::class, 'index']);
+        Route::put('/{template}', [NotificationTemplateController::class, 'publish'])->where('template', '[a-z_]+');
+    });
     Route::get('/workflow-policies', [WorkflowPolicyController::class, 'index'])->can('manage-organisation');
     Route::post('/workflow-policies/validate', [WorkflowPolicyController::class, 'validateDraft'])->can('manage-organisation');
     Route::post('/workflow-policies', [WorkflowPolicyController::class, 'publish'])->can('manage-organisation');

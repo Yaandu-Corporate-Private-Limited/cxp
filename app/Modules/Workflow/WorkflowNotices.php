@@ -9,7 +9,7 @@ use Throwable;
 
 class WorkflowNotices
 {
-    public function __construct(private StaffAccess $access) {}
+    public function __construct(private StaffAccess $access, private NotificationTemplates $templates) {}
 
     public function reminder(object $ticket, int $event): void
     {
@@ -51,7 +51,7 @@ class WorkflowNotices
     {
         DB::table('workflow_notices')->insertOrIgnore([
             'user_id' => $recipient, 'event_key' => 'recognition-approved-'.$award, 'template' => 'recognition_approved',
-            'message' => 'You received approved recognition. View it in the Recognition workspace.',
+            'message' => $this->templates->message('recognition_approved'),
             'created_at' => now(), 'email_claimed_at' => now(),
         ]);
     }
@@ -60,7 +60,7 @@ class WorkflowNotices
     {
         DB::table('workflow_notices')->insertOrIgnore([
             'user_id' => $recipient, 'event_key' => 'scheduled-report-'.$run, 'template' => 'scheduled_report',
-            'message' => 'A scheduled report is ready. Open the scheduled reports workspace.',
+            'message' => $this->templates->message('scheduled_report'),
             'created_at' => now(), 'email_claimed_at' => now(),
         ]);
     }
@@ -106,10 +106,16 @@ class WorkflowNotices
 
     private function enqueue(object $ticket, string $key, string $template, array $users): void
     {
-        foreach (array_unique(array_filter($users)) as $user) {
+        $users = array_unique(array_filter($users));
+        if ($users === []) {
+            return;
+        }
+
+        $message = $this->templates->message($template);
+        foreach ($users as $user) {
             DB::table('workflow_notices')->insertOrIgnore([
                 'user_id' => $user, 'ticket_id' => $ticket->id, 'event_key' => $key, 'template' => $template,
-                'message' => config('workflow.templates.'.$template), 'created_at' => now(),
+                'message' => $message, 'created_at' => now(),
             ]);
         }
     }

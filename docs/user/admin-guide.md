@@ -127,3 +127,7 @@ The review checks for an active branch, an active department and a published def
 ## Sentiment and action queues
 
 In **Reports and actions**, apply the date, branch and department filters. **Sentiment distribution** shows the share of visible unexpired feedback in each classification, including unclassified feedback in the denominator. Select a classification to open its scoped records. **Quick actions** includes critical feedback and pending customer validation. Critical feedback includes urgent records and unreviewed critical safety flags. Dismissed feedback is excluded. Pending validation counts the latest eligible pending invitation for each case.
+
+## Notification templates
+
+Open **Operations → Notification templates** as an MFA-verified installation administrator. Select a notice, edit its plain-text message and save. **Restore default** publishes a new revision with the original wording. Use generic wording and omit personal details. Workflow email, where already configured and allowed by staff preferences, uses the notice's stored text. Scheduled report emails keep their separate sign-in reminder. Edits apply to notices created after the change.

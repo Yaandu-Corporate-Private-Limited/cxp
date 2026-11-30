@@ -23,6 +23,8 @@ return [
         'resolved:in_progress' => 'verify',
     ],
     'templates' => [
+        'recognition_approved' => 'You received approved recognition. View it in the Recognition workspace.',
+        'scheduled_report' => 'A scheduled report is ready. Open the scheduled reports workspace.',
         'sla_reminder' => 'A ticket milestone is approaching its deadline.',
         'sla_breached' => 'A ticket milestone has breached its deadline.',
         'verification_requested' => 'A ticket is awaiting verification.',

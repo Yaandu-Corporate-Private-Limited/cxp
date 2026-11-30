@@ -5,6 +5,34 @@ info:
 security:
   - staffSession: []
 paths:
+  /api/v1/notification-templates:
+    get:
+      summary: List the effective messages and revisions for editable staff notices
+      responses:
+        '200': {description: Template keys, effective and default messages, and current revisions}
+        '403': {description: Verified organisation administration permission required}
+  /api/v1/notification-templates/{template}:
+    parameters:
+      - {name: template, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Publish an edited template or restore its default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, revision]
+              properties:
+                operation: {enum: [save, reset]}
+                revision: {type: integer, minimum: 0}
+                message: {type: string, minLength: 3, maxLength: 140, description: Required for save}
+      responses:
+        '200': {description: Current template projection after applying the change}
+        '403': {description: Verified organisation administration permission required}
+        '404': {description: Unknown template}
+        '409': {description: Template revision changed since it was loaded}
+        '422': {description: Invalid revision, operation or plain-text message}
   /api/v1/workflow-policies:
     get:
       summary: List published policies and the available edges and milestones

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\FirstPartyFeedbackSource;
+use App\Modules\Workflow\WorkflowNotices;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -155,6 +156,40 @@ class OperationsTest extends TestCase
 
         config(['product.edition' => 'incorrect', 'product.overrides' => []]);
         $this->getJson('/api/v1/staff/me')->assertJsonPath('data.features.report_comparisons', false);
+    }
+
+    public function test_notification_template_revisions_are_authorised_audited_and_apply_only_to_new_notices(): void
+    {
+        $route = '/api/v1/notification-templates';
+        $path = $route.'/recognition_approved';
+        $this->getJson($route)->assertUnauthorized();
+        $staff = User::factory()->create();
+        $this->signIn($staff);
+        $this->putJson($path, ['operation' => 'save', 'revision' => 0, 'message' => 'Synthetic'])->assertForbidden();
+
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($admin);
+        $service = app(WorkflowNotices::class);
+        $service->recognitionApproved(101, $staff->id);
+        $default = config('workflow.templates.recognition_approved');
+        $custom = 'புதிய அங்கீகாரம் கிடைத்துள்ளது.';
+        $this->getJson($route)->assertOk()->assertJsonFragment(['message' => $default, 'revision' => 0]);
+        $this->putJson($route.'/unknown', ['operation' => 'save', 'revision' => 0, 'message' => $custom])->assertNotFound();
+        $this->putJson($path, ['operation' => 'save', 'revision' => 0, 'message' => ' '])
+            ->assertUnprocessable()->assertJsonValidationErrors('message');
+        $this->putJson($path, ['operation' => 'save', 'revision' => 0, 'message' => $custom])
+            ->assertOk()->assertJsonPath('data.revision', 1)->assertJsonPath('data.message', $custom);
+        $this->putJson($path, ['operation' => 'reset', 'revision' => 0])->assertConflict();
+        $this->getJson($route)->assertOk()->assertJsonFragment(['message' => $custom, 'revision' => 1]);
+        $service->recognitionApproved(101, $staff->id);
+        $service->recognitionApproved(102, $staff->id);
+        $this->putJson($path, ['operation' => 'reset', 'revision' => 1])
+            ->assertOk()->assertJsonPath('data.revision', 2)->assertJsonPath('data.message', $default);
+        $service->recognitionApproved(103, $staff->id);
+        $this->assertSame([$default, $custom, $default], DB::table('workflow_notices')->orderBy('id')->pluck('message')->all());
+        $this->assertDatabaseCount('notification_template_versions', 2);
+        $this->assertDatabaseHas('audit_events', ['action' => 'notification.template.updated', 'actor_id' => $admin->id]);
+        $this->assertDatabaseHas('audit_events', ['action' => 'notification.template.reset', 'actor_id' => $admin->id]);
     }
 
     public function test_connections_keep_branch_scope_and_isolate_replay_across_rotation(): void

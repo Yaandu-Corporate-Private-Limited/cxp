@@ -60,6 +60,7 @@ onMounted(refresh)
 
 <template>
   <h1>Operations</h1>
+  <p><RouterLink to="/notification-templates">Notification templates</RouterLink></p>
   <p><button type="button" class="secondary" :disabled="Object.values(busy).some(Boolean)" @click="refresh">Refresh operations</button></p>
 
   <section class="panel" aria-labelledby="operations-health">

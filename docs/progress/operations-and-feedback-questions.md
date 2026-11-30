@@ -40,3 +40,11 @@ The chart, queues, dedicated role dashboards and advanced report builder have se
 - 60 tests and 1,027 assertions passed on SQLite and isolated PostgreSQL, including source-to-report scope and the chart and queue drill-downs. Pint, TypeScript, Vite and the OpenAPI syntax check passed.
 - Playwright passed 12 tests at desktop, tablet and mobile widths. The browser opened a sentiment drill-down, verified both action queues and captured chart screenshots for visual review.
 - The rebuilt local Compose stack returned a healthy readiness result.
+
+## Notification template editor
+
+MFA-verified installation administrators can edit and reset eight staff notice messages. Each edit records a revision and an audit event. New notices snapshot the effective wording. Previously queued notices retain their original text and event idempotency.
+
+- 61 backend tests and 1,050 assertions passed on SQLite and disposable PostgreSQL. Pint, TypeScript, Vite and OpenAPI syntax checks passed.
+- Nine browser tests passed at desktop, tablet and mobile sizes, with save, reload and restore verified at every size. Screenshots were reviewed.
+- The additive migration applied to the local Compose stack and readiness returned `{"status":"ok"}`.
