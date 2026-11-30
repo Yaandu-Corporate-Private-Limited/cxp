@@ -171,3 +171,7 @@ SLA compliance counts measured first-cycle resolutions that met the recorded eff
 With an approved local model enabled, sensitive-feedback staff can request a translation of eligible anonymous first-party feedback into English or Tamil. Confirm that you reviewed the text for personal and clinical details and verify the translation before relying on it. Contact-bearing feedback, records without public consent, and text flagged by the input checks require manual handling.
 
 In **Resolution responses**, **Suggest model wording** generates an editable acknowledgement from the approved starter. It does not send the original feedback, case history or reviewer notes to the model. Translations and model suggestions are previews. Staff save, approve and release responses through the usual workflow.
+
+## Operational reporting queues
+
+Reports include actionable grievances, reopened cases, escalated tickets and approved recognition. **Quick actions** includes recurring complaints and plans with pending corrective actions. Recurrence groups visible negative and mixed feedback by branch and mapped service category. A group qualifies when two or more records occur within the applied period. Recognition and corrective-action detail still requires access to the source workspace. The new counts open the records that made up the measure.

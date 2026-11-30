@@ -119,3 +119,11 @@ Eligible first-party anonymous feedback can be translated after a permitted staf
 - All 11 Python tests passed. The local writing case exercised the opt-in switch, refused prompt-like input before the model call, and rejected an invalid structured model response.
 - Playwright passed 18 checks across desktop, tablet and mobile. The translation path used a synthetic model response. Screenshots, TypeScript, Vite, Pint and both OpenAPI YAML contracts were checked.
 - The local app reached the internal writing endpoint and confirmed it is unavailable in the default rules configuration. Live English and Tamil model output remains unverified pending model selection and setup.
+
+## Operational KPI catalogue
+
+Added actionable grievances, recurring complaints, reopened cases, escalated tickets, approved recognition and pending corrective-action plans to the applicable reports and queues. The measures use current record access. Recognition and corrective action use their source-workspace permissions. Scheduled reporting excludes these two permission-specific measures and the existing personal response-review queue.
+
+- SQLite and isolated PostgreSQL passed 70 tests and 1,259 assertions. Scoped fixtures verified all six counts and their source links. TypeScript, Vite, Pint and OpenAPI YAML parsing passed.
+- Playwright passed nine desktop, tablet and mobile staff checks, including the recurring complaint drill-down and corrective-action entry.
+- The updated local Docker stack passed readiness.

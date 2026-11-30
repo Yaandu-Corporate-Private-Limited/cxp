@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api } from '../session'
 import { caseError, label } from '../casework/types'
 
@@ -58,7 +59,13 @@ async function perform(task: () => Promise<void>, message = '') {
     loading.value = false
   }
 }
-onMounted(() => perform(load))
+const route = useRoute()
+onMounted(async () => {
+  await perform(load)
+  if (typeof route.query.recognition === 'string' && /^\d{1,15}$/.test(route.query.recognition)) {
+    await open(Number(route.query.recognition))
+  }
+})
 
 function open(id: number) {
   person.value = undefined

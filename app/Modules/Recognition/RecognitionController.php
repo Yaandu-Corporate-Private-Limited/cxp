@@ -120,7 +120,7 @@ class RecognitionController
         return $this->json(['message' => 'Recognition decision saved.']);
     }
 
-    private function scoped(Request $request): Builder
+    public function scoped(Request $request): Builder
     {
         return $this->access->scope($request->user(), DB::table('case_recognition_recommendations as suggestion')
             ->join('cases', 'cases.id', '=', 'suggestion.case_id'), 'cases.branch_id', 'suggestion.department_id', 'recognition.view');

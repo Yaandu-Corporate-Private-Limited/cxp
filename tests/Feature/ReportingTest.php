@@ -128,6 +128,62 @@ class ReportingTest extends TestCase
         $this->assertNull($scoped['feedback_rated']['value']);
     }
 
+    public function test_operational_metrics_respect_scope_and_link_to_source_records(): void
+    {
+        [$north, $department, $case, $ticket] = $this->records('North');
+        [$south] = $this->records('South');
+        $manager = User::factory()->create();
+        $this->grant($manager->id, 'branch_manager', $north);
+        $category = DB::table('service_categories')->insertGetId([
+            'branch_id' => $north, 'department_id' => $department, 'service' => 'Accounts', 'category' => 'Billing delay',
+        ]);
+        foreach ([$north, $north, $south] as $branch) {
+            $result = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'operations-report'), [
+                'branch_id' => $branch, 'message' => 'Synthetic billing delay', 'language' => 'en',
+                'service_category_id' => $branch === $north ? $category : null,
+            ], (string) Str::uuid());
+            DB::table('feedback')->where('reference', $result['reference'])->update(['sentiment' => 'negative']);
+        }
+        $this->validation($case, 'rejected', null, $manager->id, 1);
+        $timer = DB::table('ticket_sla_timers')->insertGetId([
+            'ticket_id' => $ticket, 'cycle' => 1, 'milestone' => 'acknowledgement', 'state' => 'running',
+        ]);
+        DB::table('ticket_sla_events')->insert([
+            'timer_id' => $timer, 'kind' => 'breach', 'level' => 1, 'created_at' => now(),
+        ]);
+        $plan = DB::table('improvement_plans')->insertGetId([
+            'reference' => (string) Str::ulid(), 'branch_id' => $north, 'department_id' => $department,
+            'category_id' => $category, 'created_by' => $manager->id, 'title' => 'Synthetic plan',
+            'root_cause' => 'Synthetic cause', 'window_days' => 14, 'created_at' => now(),
+        ]);
+        DB::table('improvement_actions')->insert([
+            'improvement_plan_id' => $plan, 'kind' => 'corrective', 'created_by' => $manager->id, 'description' => 'Synthetic action',
+        ]);
+        $suggestion = DB::table('case_recognition_recommendations')->insertGetId([
+            'case_id' => $case, 'department_id' => $department, 'topic' => 'staff', 'created_at' => now(),
+        ]);
+        $award = DB::table('recognitions')->insertGetId([
+            'recommendation_id' => $suggestion, 'recipient_id' => $manager->id, 'submitted_by' => $manager->id,
+            'state' => 'approved', 'rationale' => Crypt::encryptString('Synthetic reason'), 'created_at' => now(),
+        ]);
+        DB::table('recognition_events')->insert([
+            'recognition_id' => $award, 'actor_id' => $manager->id, 'action' => 'approved', 'created_at' => now(),
+        ]);
+
+        $this->signIn($manager);
+        $metrics = collect($this->getJson('/api/v1/reports')->assertOk()->json('metrics'))->keyBy('key');
+        foreach ([
+            'recurring_complaints' => [2, '/feedback-inbox'], 'actionable_grievances' => [2, '/feedback-inbox'],
+            'cases_reopened' => [1, '/casework'], 'tickets_escalated' => [1, '/casework'],
+            'corrective_pending' => [1, '/improvement'], 'positive_recognitions' => [1, '/recognition'],
+        ] as $metric => [$count, $destination]) {
+            $this->assertSame($count, $metrics[$metric]['count']);
+            $this->getJson('/api/v1/reports/'.$metric)->assertOk()->assertJsonPath('total', $count)
+                ->assertJsonPath('data.0.destination.path', $destination);
+        }
+        $this->getJson('/api/v1/reports/positive_recognitions')->assertDontSee('Synthetic reason');
+    }
+
     public function test_role_dashboard_presets_respect_branch_and_assigned_ticket_scope(): void
     {
         [$north, $department, , $ticket] = $this->records('North');

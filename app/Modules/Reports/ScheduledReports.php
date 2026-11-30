@@ -17,7 +17,7 @@ class ScheduledReports
 
     public function metrics(): array
     {
-        return array_diff_key(config('reporting.metrics'), ['response_review' => true]);
+        return array_diff_key(config('reporting.metrics'), array_fill_keys(config('reporting.personal_metrics'), true));
     }
 
     public function emailAvailable(User $user): bool
