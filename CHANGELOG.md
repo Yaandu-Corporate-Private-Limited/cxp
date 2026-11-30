@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added optional email verification at public feedback submission while preserving anonymous submission.
 - Added local English and Tamil response starters for staff to review and edit.
 - Added private saved report definitions with a rolling date window, scoped metric results and drill-down links.
 - Added editable and audited staff notification messages with revision checks and default restoration.

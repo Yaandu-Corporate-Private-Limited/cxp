@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 
@@ -10,6 +10,7 @@ type Form = {
   branches: { id: number; name: string }[]
   channel: { name: string; kind: string } | null
   consent_version: string
+  email_verification?: boolean
   questions_version: string | null
   questions: { id: string; required: boolean; label: Record<Locale, string>; options: Record<string, Record<Locale, string>> }[]
 }
@@ -21,6 +22,17 @@ const language = ref<Locale>('en')
 const answers = ref<Record<string, string>>({})
 const message = ref('')
 const contact = ref('')
+const contactField = ref<HTMLInputElement>()
+const emailChallenge = ref('')
+const emailCode = ref('')
+const sendingCode = ref(false)
+const codeNotice = ref('')
+const needsEmailCode = computed(() => Boolean(form.value?.email_verification && contact.value.trim()))
+watch(contact, () => {
+  emailChallenge.value = ''
+  emailCode.value = ''
+  codeNotice.value = ''
+})
 const rating = ref<number | null>(null)
 const consent = ref(false)
 const reference = ref('')
@@ -34,6 +46,9 @@ const text = computed(() => language.value === 'ta' ? {
   contact: 'மின்னஞ்சல் (விருப்பம்)', rating: 'மதிப்பீடு (விருப்பம்)', noRating: 'மதிப்பீடு இல்லை',
   consent: 'எனது கருத்தை மதிப்பாய்வு செய்யவும், மின்னஞ்சல் கொடுத்திருந்தால் என்னைத் தொடர்புகொள்ளவும் சம்மதிக்கிறேன்.',
   submit: 'கருத்தை அனுப்பவும்', submitted: 'உங்கள் கருத்து பெறப்பட்டது.', reference: 'குறிப்பு எண்',
+  requestCode: 'மின்னஞ்சல் குறியீட்டை அனுப்பவும்', emailCode: 'மின்னஞ்சல் சரிபார்ப்புக் குறியீடு',
+  codeSent: 'ஆறு இலக்கக் குறியீட்டிற்கு உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.',
+  codeFailed: 'குறியீட்டை அனுப்ப முடியவில்லை. மீண்டும் முயலவும்.',
   option: 'ஒரு பதிலைத் தேர்ந்தெடுக்கவும்',
   instruction: 'உங்கள் அனுபவத்தைப் பகிரவும். மருத்துவ விவரங்கள் அல்லது அடையாள எண்களைச் சேர்க்க வேண்டாம்.',
 } : {
@@ -41,6 +56,9 @@ const text = computed(() => language.value === 'ta' ? {
   contact: 'Email (optional)', rating: 'Rating (optional)', noRating: 'No rating',
   consent: 'I agree that this organisation may review my feedback and contact me if I provide an email address.',
   submit: 'Send feedback', submitted: 'Your feedback has been received.', reference: 'Reference',
+  requestCode: 'Send email code', emailCode: 'Email verification code',
+  codeSent: 'Check your email for a six-digit code.',
+  codeFailed: 'Could not send a verification code. Try again.',
   option: 'Select an answer',
   instruction: 'Tell us about your experience. Leave out medical details and identity numbers.',
 })
@@ -55,14 +73,35 @@ onMounted(async () => {
   }
 })
 
+async function requestEmailCode() {
+  if (!needsEmailCode.value || sendingCode.value || !contactField.value?.reportValidity()) return
+  sendingCode.value = true
+  error.value = ''
+  codeNotice.value = ''
+  const email = contact.value
+  try {
+    const { data } = await api.post<{ challenge: string }>('/api/v1/public/feedback/email-code', { contact_email: email })
+    if (contact.value === email) {
+      emailChallenge.value = data.challenge
+      emailCode.value = ''
+      codeNotice.value = text.value.codeSent
+    }
+  } catch (failure) {
+    error.value = errorMessage(failure, text.value.codeFailed)
+  } finally {
+    sendingCode.value = false
+  }
+}
+
 async function submit() {
-  if (!form.value || busy.value) return
+  if (!form.value || busy.value || sendingCode.value || (needsEmailCode.value && !emailChallenge.value)) return
   busy.value = true
   error.value = ''
   const payload = {
     branch_id: branch.value, message: message.value, contact_email: contact.value || null,
     language: language.value, rating: rating.value, consent: consent.value,
     consent_version: form.value.consent_version,
+    ...(needsEmailCode.value ? { email_challenge: emailChallenge.value, email_code: emailCode.value } : {}),
     ...(form.value.questions_version ? { questions_version: form.value.questions_version, answers: answers.value } : {}),
   }
   const serialized = JSON.stringify(payload)
@@ -126,9 +165,16 @@ async function submit() {
               <option v-for="(label, choice) in question.options" :key="choice" :value="choice">{{ label[language] }}</option>
             </select>
           </label>
-          <label>{{ text.contact }} <input v-model="contact" type="email" autocomplete="email" maxlength="254"></label>
+          <label>{{ text.contact }} <input ref="contactField" v-model.trim="contact" type="email" autocomplete="email" maxlength="254"></label>
+          <template v-if="needsEmailCode">
+            <button class="secondary" type="button" :disabled="busy || sendingCode" @click="requestEmailCode">{{ text.requestCode }}</button>
+            <p v-if="codeNotice" role="status">{{ codeNotice }}</p>
+            <label v-if="emailChallenge">{{ text.emailCode }}
+              <input v-model="emailCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+            </label>
+          </template>
           <label class="check-label"><input v-model="consent" type="checkbox" required> {{ text.consent }}</label>
-          <button class="primary" :disabled="busy">{{ text.submit }}</button>
+          <button class="primary" :disabled="busy || sendingCode || (needsEmailCode && !emailChallenge)">{{ text.submit }}</button>
         </form>
       </template>
     </div>

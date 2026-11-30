@@ -22,11 +22,21 @@ class IntakeController
             'channel' => $channel === null ? null : ['name' => $channel->name, 'kind' => $channel->kind],
             'organisation' => $branding->display_name ?: $branding->name,
             'consent_version' => config('feedback.consent_version'),
+            'email_verification' => (bool) config('feedback.intake_otp_enabled'),
             ...$questions->form(),
         ]);
     }
 
-    public function submit(Request $request, FeedbackIntake $intake, FeedbackQuestions $questions, ?string $key = null): JsonResponse
+    public function requestEmailCode(Request $request, IntakeEmailVerification $verification): JsonResponse
+    {
+        abort_unless(config('feedback.intake_otp_enabled'), 404);
+        $values = $request->validate(['contact_email' => ['required', 'email:rfc', 'max:254']]);
+
+        return response()->json(['challenge' => $verification->issue($values['contact_email'])], 202)
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function submit(Request $request, FeedbackIntake $intake, FeedbackQuestions $questions, IntakeEmailVerification $verification, ?string $key = null): JsonResponse
     {
         $channel = $key === null ? null : $this->channel($key);
         $values = $this->validateFeedback($request, true);
@@ -37,12 +47,29 @@ class IntakeController
             ? new FirstPartyFeedbackSource('direct', (string) $branch)
             : new FirstPartyFeedbackSource($channel->kind, (string) $channel->id, $channel->retention_days);
 
-        return $this->persist($intake, $request, $source, [
+        $input = [
             ...$this->payload($values, $branch, $department),
             'channel_id' => $channel?->id,
             ...($answers === [] ? [] : ['question_answers' => $answers]),
             'consent_version' => config('feedback.consent_version'),
+        ];
+        if (! config('feedback.intake_otp_enabled') || $input['contact_email'] === null) {
+            return $this->persist($intake, $request, $source, $input);
+        }
+
+        $credentials = $request->validate([
+            'email_challenge' => ['required', 'string', 'regex:/^[a-f0-9]{48}$/D'],
+            'email_code' => ['required', 'string', 'regex:/^[0-9]{6}$/D'],
         ]);
+        $idempotencyKey = $this->submissionKey($request);
+        $input['contact_email'] = strtolower($input['contact_email']);
+        $input['contact_verified'] = true;
+        $result = $verification->submit(
+            $credentials['email_challenge'], $input['contact_email'], $credentials['email_code'], $source->scope(), $idempotencyKey,
+            fn () => $intake->store($source, $input, $idempotencyKey),
+        );
+
+        return $this->receipt($result);
     }
 
     public function staff(Request $request, FeedbackIntake $intake, StaffAccess $access): JsonResponse
@@ -119,11 +146,18 @@ class IntakeController
 
     private function persist(FeedbackIntake $intake, Request $request, FeedbackSource $source, array $values): JsonResponse
     {
-        $key = Validator::validate(['idempotency_key' => $request->header('Idempotency-Key')], [
+        return $this->receipt($intake->store($source, $values, $this->submissionKey($request)));
+    }
+
+    private function submissionKey(Request $request): string
+    {
+        return Validator::validate(['idempotency_key' => $request->header('Idempotency-Key')], [
             'idempotency_key' => ['required', 'string', 'uuid'],
         ])['idempotency_key'];
-        $result = $intake->store($source, $values, $key);
+    }
 
+    private function receipt(array $result): JsonResponse
+    {
         return response()->json(array_filter(['reference' => $result['reference'], 'tracking_code' => $result['tracking_code']]),
             $result['created'] ? 201 : 200)->header('Cache-Control', 'no-store');
     }

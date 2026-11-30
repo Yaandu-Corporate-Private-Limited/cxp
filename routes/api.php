@@ -46,6 +46,8 @@ Route::post('/v1/integrations/feedback/{connection}/events', [FeedbackWebhook::c
     ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->middleware('throttle:30,1');
 
 Route::prefix('v1/public/feedback')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
+    Route::post('/email-code', [IntakeController::class, 'requestEmailCode'])
+        ->middleware([CustomerSameOrigin::class, 'throttle:6,1,feedback-email-code']);
     Route::get('/{key?}', [IntakeController::class, 'form'])->where('key', '[0-9A-Z]{26}')->middleware('throttle:60,1');
     Route::post('/{key?}', [IntakeController::class, 'submit'])->where('key', '[0-9A-Z]{26}')->middleware('throttle:10,1');
 });

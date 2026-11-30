@@ -3,6 +3,7 @@
 return [
     // Installation-wide single-choice questions with stable IDs and English and Tamil labels.
     'questions' => [],
+    'intake_otp_enabled' => env('FEEDBACK_INTAKE_OTP_ENABLED', false),
     'consent_version' => 'feedback-v1',
     'retention_days' => [
         'direct' => 180,

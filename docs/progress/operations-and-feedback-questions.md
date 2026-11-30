@@ -69,4 +69,12 @@ This delivers a local drafting aid. General translation, free-form model draftin
 
 ## Open master-prompt scope
 
-Customer uploads and identity verification at submission, general-purpose translation and model drafting, dedicated role dashboards, the remaining KPI catalogue, and integration sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+Customer uploads, general-purpose translation and model drafting, dedicated role dashboards, the remaining KPI catalogue, and integration sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+
+## Email verification at feedback submission
+
+Public forms can require a verification code when the customer provides an email address. Anonymous submissions still receive their tracking code. Verification binds a ten-minute challenge to an email address and a single scoped submission key. Identical retries return the same receipt while the challenge is valid. Database storage uses keyed digests and expired challenges are pruned. The queue job is encrypted. The feature ships disabled and case-tracking OTP has its own setting.
+
+- SQLite passed 65 tests and 1,117 assertions, including email delivery through the in-memory transport. Isolated PostgreSQL passed the verification and replay tests with 1,114 assertions. Pint, TypeScript, Vite and OpenAPI parsing passed.
+- Playwright passed all 15 checks across desktop, tablet and mobile. Code inputs were masked in the screenshots reviewed.
+- The local Compose migration applied successfully. Readiness returned `{"status":"ok"}` with verification disabled.

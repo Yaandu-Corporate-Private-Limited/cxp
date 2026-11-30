@@ -80,6 +80,7 @@ class InboxController
                     'note' => $event->note === null ? null : Crypt::decryptString($event->note),
                 ]),
         ];
+        $data['contact_verified'] = $data['contact_email'] !== null && $row->contact_verified_at !== null;
         if ($data['contact_email'] !== null) {
             DB::table('audit_events')->insert([
                 'actor_id' => $request->user()->id, 'action' => 'feedback.contact.viewed', 'resource_id' => $row->reference,

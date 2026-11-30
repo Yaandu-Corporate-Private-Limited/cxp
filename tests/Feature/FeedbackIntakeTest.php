@@ -4,12 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Modules\Feedback\FeedbackIntake;
+use App\Modules\Feedback\SendIntakeCode;
 use App\Modules\Feedback\SyntheticGoogleSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
+use ReflectionProperty;
 use Tests\TestCase;
 
 class FeedbackIntakeTest extends TestCase
@@ -34,6 +38,73 @@ class FeedbackIntakeTest extends TestCase
         $this->assertSame($payload['contact_email'], Crypt::decryptString($row->contact_email));
         $this->assertDatabaseCount('feedback_events', 1);
         $this->getJson('/api/v1/feedback/'.$reference)->assertUnauthorized();
+    }
+
+    public function test_intake_email_verification_binds_email_and_submission_without_restricting_anonymous_feedback(): void
+    {
+        Bus::fake([SendIntakeCode::class]);
+        $branch = $this->branch('north');
+        $other = $this->branch('south');
+        $route = '/api/v1/public/feedback';
+        $headers = ['X-Requested-With' => 'XMLHttpRequest'];
+        $email = ['contact_email' => 'Synthetic@Example.test'];
+        $this->postJson($route.'/email-code', $email, $headers)->assertNotFound();
+        config(['feedback.intake_otp_enabled' => true, 'mail.default' => 'array']);
+        $this->getJson($route)->assertJsonPath('email_verification', true);
+        $this->postJson($route.'/email-code', $email, [...$headers, 'Sec-Fetch-Site' => 'cross-site'])->assertForbidden();
+        $challenge = $this->postJson($route.'/email-code', $email, $headers)->assertAccepted()->json('challenge');
+        $job = Bus::dispatched(SendIntakeCode::class)->sole();
+        $code = (new ReflectionProperty($job, 'code'))->getValue($job);
+        $job->handle();
+        $mail = app('mailer')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        $this->assertSame('synthetic@example.test', $mail->getTo()[0]->getAddress());
+        $this->assertStringContainsString($code, $mail->getTextBody());
+        $this->assertNotSame($code, DB::table('feedback_email_challenges')->where('reference', $challenge)->value('code_digest'));
+        $payload = [...$this->payload($branch), ...$email];
+        $this->postJson($route, $payload, $this->key())->assertUnprocessable()->assertJsonValidationErrors('email_code');
+        $verified = [...$payload, 'email_challenge' => $challenge, 'email_code' => $code];
+        $key = $this->key();
+        $this->postJson($route, [...$verified, 'contact_email' => 'other@example.test'], $key)
+            ->assertUnprocessable()->assertJsonValidationErrors('email_code');
+        $reference = $this->postJson($route, $verified, $key)->assertCreated()->json('reference');
+        $this->postJson($route, $verified, $key)->assertOk()->assertJsonPath('reference', $reference);
+        $this->postJson($route, [...$verified, 'branch_id' => $other], $key)->assertUnprocessable();
+        $this->postJson($route, $verified, $this->key())->assertUnprocessable();
+        $row = DB::table('feedback')->where('reference', $reference)->first();
+        $this->assertNotNull($row->contact_verified_at);
+        $job->handle();
+        $this->assertCount(1, app('mailer')->getSymfonyTransport()->messages());
+        $this->assertSame('synthetic@example.test', Crypt::decryptString($row->contact_email));
+        $anonymous = $this->postJson($route, $this->payload($branch), $this->key())->assertCreated();
+        $this->assertNotEmpty($anonymous->json('tracking_code'));
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->getJson('/api/v1/feedback/'.$reference)->assertJsonPath('data.contact_verified', true);
+    }
+
+    public function test_intake_codes_expire_and_stop_after_five_wrong_attempts(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class);
+        config(['feedback.intake_otp_enabled' => true]);
+        Bus::fake([SendIntakeCode::class]);
+        $branch = $this->branch('north');
+        $route = '/api/v1/public/feedback';
+        $email = ['contact_email' => 'limit@example.test'];
+        $headers = ['X-Requested-With' => 'XMLHttpRequest'];
+        $challenge = $this->postJson($route.'/email-code', $email, $headers)->assertAccepted()->json('challenge');
+        $code = (new ReflectionProperty(SendIntakeCode::class, 'code'))->getValue(Bus::dispatched(SendIntakeCode::class)->sole());
+        $payload = [...$this->payload($branch), ...$email, 'email_challenge' => $challenge, 'email_code' => $code];
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson($route, [...$payload, 'email_code' => '000000'], $this->key())->assertUnprocessable();
+        }
+        $this->postJson($route, $payload, $this->key())->assertUnprocessable();
+        $next = $this->postJson($route.'/email-code', $email, $headers)->assertAccepted()->json('challenge');
+        $nextCode = (new ReflectionProperty(SendIntakeCode::class, 'code'))->getValue(Bus::dispatched(SendIntakeCode::class)->last());
+        $this->postJson($route.'/email-code', $email, $headers)->assertAccepted();
+        $this->postJson($route.'/email-code', $email, $headers)->assertTooManyRequests();
+        $this->travel(11)->minutes();
+        $this->postJson($route, [...$payload, 'email_challenge' => $next, 'email_code' => $nextCode], $this->key())
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('feedback', 0);
     }
 
     public function test_configured_questions_are_localised_validated_and_retained_with_feedback(): void

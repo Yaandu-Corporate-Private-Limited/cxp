@@ -59,6 +59,9 @@ Artisan::command('feedback:purge-expired', function (FeedbackRetention $retentio
 
 Schedule::command('feedback:purge-expired')->daily()->withoutOverlapping();
 
+Schedule::call(fn () => DB::table('feedback_email_challenges')->where('expires_at', '<=', now())->delete())
+    ->name('feedback:expire-email-challenges')->everyTenMinutes()->withoutOverlapping();
+
 Artisan::command('feedback:retention-preview', function (FeedbackRetention $retention): void {
     $this->line(json_encode($retention->preview(), JSON_THROW_ON_ERROR));
 })->purpose('Show aggregate impact of the feedback purge without changing data');

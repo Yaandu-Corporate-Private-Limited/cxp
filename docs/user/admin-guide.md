@@ -139,3 +139,7 @@ With an edition that includes **Report builder**, open it from **Reports and act
 ## Response draft starters
 
 In a case, open **Resolution responses**, choose an audience and starter language, then click **Suggest draft starter**. Private starters can use an allowed topic from the linked staff-reviewed classification when the author also has access to the feedback. Public starters use general wording. **Use starter in draft** inserts text into the editor. Review and edit the text and follow the usual save, independent approval and release steps.
+
+## Email verification at feedback submission
+
+The installation operator can enable `FEEDBACK_INTAKE_OTP_ENABLED` after configuring an approved mail transport. When enabled, a public customer who provides an email address must request and enter a six-digit code before submitting. Codes expire after ten minutes and stop working after five wrong attempts. Customers can submit anonymously without a code. Staff who can view contact details see whether the address was verified at submission. Case-tracking OTP remains independently configurable.

@@ -12,7 +12,7 @@ type Feedback = {
   language: string; created_at: string; preview: string
 }
 type Detail = Feedback & {
-  message: string; contact_email: string | null; consent_version: string | null; can_triage: boolean; can_create_case: boolean
+  message: string; contact_email: string | null; contact_verified: boolean; consent_version: string | null; can_triage: boolean; can_create_case: boolean
   question_answers: { id: string; question: string; answer: string }[]
   duplicates: { reference: string; status: string }[]
   events: { action: string; occurred_at: string; note: string | null }[]
@@ -198,7 +198,7 @@ function submitEntry() {
         <dt>{{ item.question }}</dt><dd>{{ item.answer }}</dd>
       </div>
     </dl>
-    <p v-if="detail.contact_email">Contact email {{ detail.contact_email }}</p>
+    <p v-if="detail.contact_email">Contact email {{ detail.contact_email }}<template v-if="detail.contact_verified"> · Verified at submission</template></p>
     <p v-if="detail.consent_version">Consent version {{ detail.consent_version }}</p>
     <form v-if="detail.can_triage" class="feedback-filters" @submit.prevent="triage">
       <label>Status<select v-model="detail.status"><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>

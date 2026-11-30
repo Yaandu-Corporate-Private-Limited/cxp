@@ -5,12 +5,31 @@ info:
 security:
   - staffSession: []
 paths:
+  /api/v1/public/feedback/email-code:
+    post:
+      security: []
+      summary: Issue an email verification challenge for public feedback
+      description: Enabled by installation policy. Use a same-origin XHR request. The emailed code and challenge expire after ten minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contact_email]
+              properties:
+                contact_email: {type: string, format: email}
+      responses:
+        '202': {description: Opaque challenge reference in the challenge field}
+        '403': {description: Cross-origin or non-XHR request denied}
+        '404': {description: Submission verification disabled}
+        '429': {description: Request or email address limit exceeded}
   /api/v1/public/feedback:
     get:
       security: []
       summary: Get public branding, active branches, consent version and configured questions
       responses:
-        '200': {description: Public form metadata with questions and a nullable questions_version}
+        '200': {description: Public form metadata with questions, a nullable questions_version and email_verification}
     post:
       security: []
       summary: Submit direct feedback at the selected branch
@@ -28,7 +47,7 @@ paths:
       security: []
       summary: Get public form metadata for an active QR or website channel
       responses:
-        '200': {description: Public form metadata with questions and a nullable questions_version}
+        '200': {description: Public form metadata with questions, a nullable questions_version and email_verification}
         '404': {description: Channel unavailable}
     post:
       security: []
@@ -190,6 +209,13 @@ components:
                 properties:
                   consent: {type: boolean, const: true}
                   consent_version: {type: string}
+                email_challenge:
+                  type: string
+                  description: Required with an email address when email_verification is enabled
+                email_code:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+                  description: Code delivered to the email address
                 questions_version:
                   type: string
                   description: Required when the form supplies a questions version
