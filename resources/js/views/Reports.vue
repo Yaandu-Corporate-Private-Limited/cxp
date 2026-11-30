@@ -9,8 +9,13 @@ const session = useSession()
 
 type Filters = { from: string; to: string; branch_id?: number; department_id?: number }
 type Metric = { key: string; label: string; definition: string; count: number; kind: string }
+type Outcome = { label: string; metric: string; value: number | null } & (
+  { unit: 'percent'; base: string; numerator: number; denominator: number } |
+  { unit: 'rating' | 'minutes'; count: number }
+)
 type Summary = {
   filters: Filters; metrics: Metric[]; actions: string[]; can_export: boolean
+  outcomes: Outcome[]
   sentiment_distribution: { total: number; metrics: string[] }
   response_coverage: { decided: number; eligible: number; percentage: number | null }
   satisfaction: { rated: number; average: number | null; scale: number }
@@ -105,6 +110,17 @@ async function drill(metric: Metric, page = 1, focus = true) {
   }
 }
 
+function openOutcome(key: string) {
+  const metric = summary.value?.metrics.find(item => item.key === key)
+  if (metric) return drill(metric)
+}
+
+function outcomeValue(outcome: Outcome) {
+  if (outcome.value === null) return '—'
+  if (outcome.unit === 'percent') return outcome.value + '%'
+  return outcome.value + (outcome.unit === 'rating' ? ' / 5' : ' min')
+}
+
 async function compare() {
   if (!summary.value || !active.value) return
   comparing.value = true
@@ -193,6 +209,21 @@ async function exportRows() {
           <p>{{ summary.satisfaction.rated }} rated responses</p>
         </section>
       </div>
+      <section aria-labelledby="outcomes-heading">
+        <h2 id="outcomes-heading">Outcome measures</h2>
+        <div class="report-cards">
+          <section v-for="outcome in summary.outcomes" :key="outcome.label" class="panel">
+            <h3>{{ outcome.label }}</h3>
+            <p class="report-value">{{ outcomeValue(outcome) }}</p>
+            <p v-if="outcome.unit === 'percent'">{{ outcome.numerator }} of {{ outcome.denominator }} eligible records</p>
+            <p v-else>{{ outcome.count }} measured records</p>
+            <button class="text-button" :disabled="loading || loadingRows" @click="openOutcome(outcome.metric)">View records</button>
+            <template v-if="outcome.unit === 'percent'">
+              <span> · </span><button class="text-button" :disabled="loading || loadingRows" @click="openOutcome(outcome.base)">View eligible records</button>
+            </template>
+          </section>
+        </div>
+      </section>
       <section class="panel" aria-labelledby="quick-actions-heading">
         <h2 id="quick-actions-heading">Quick actions</h2>
         <ul class="record-list reports-metrics">

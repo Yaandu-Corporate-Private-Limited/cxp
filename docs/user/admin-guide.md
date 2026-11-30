@@ -159,3 +159,9 @@ For a transient failure, retry from the sending system with a fresh timestamp an
 When the approved scanner is running, an operator can enable `FEEDBACK_ATTACHMENTS_ENABLED` together with `CASEWORK_EVIDENCE_SCANNER`. A customer can then attach one PDF, PNG or JPEG up to 512 KiB to a direct, QR or embedded form. Sending feedback without a file remains available. The scanner must accept the file before the submission is saved.
 
 Files and names are encrypted in PostgreSQL with the feedback record. Only staff with sensitive feedback access can view or download the attachment from its detail. Downloads use short-lived signed URLs and are audited. The feedback expiry policy removes the attachment with its parent. Site backup retention remains governed by the deployment's approved backup policy.
+
+## Outcome measures
+
+**Reports and actions → Outcome measures** calculates rates and averages from the selected UTC cohort and reporting scope. Business response rate counts cases with a released private response out of cases created. Customer-confirmed resolution counts confirmed decisions out of the latest eligible validations. Feedback ratings and customer satisfaction remain separate averages.
+
+SLA compliance counts measured first-cycle resolutions that met the recorded effective deadline. The average acknowledgement and resolution times are elapsed calendar minutes from ticket creation to the first-cycle milestone. The resolution average uses the same measured resolutions as the SLA rate. Reopened cycles are outside these first-cycle measures. Each card links to its records and percentage cards also link to the denominator.

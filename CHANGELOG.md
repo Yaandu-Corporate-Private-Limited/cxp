@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added scoped response, resolution, SLA and feedback rating KPIs with drill-downs.
 - Added optional scanned customer attachments with encrypted storage and scoped staff downloads.
 - Added redacted delivery history and retry instructions for managed inbound webhooks.
 - Added six role-specific dashboards with live scoped metrics and report drill-downs.

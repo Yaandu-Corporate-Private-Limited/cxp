@@ -33,6 +33,20 @@ class ReportQueries
             ->groupBy('feedback.sentiment')->pluck('total', 'sentiment')->all();
     }
 
+    public function completionMinutes(Request $request, array $filters, string $metric, string $milestone): ?float
+    {
+        $records = $this->rows($request, $filters, $metric);
+        $minutes = DB::getDriverName() === 'sqlite'
+            ? '(julianday(completion.completed_at) - julianday(records.event_time)) * 1440.0'
+            : 'extract(epoch from (completion.completed_at - records.event_time)) / 60.0';
+        $average = DB::query()->fromSub($records, 'records')
+            ->join('ticket_sla_timers as completion', 'completion.ticket_id', '=', 'records.record_id')
+            ->where('completion.cycle', 1)->where('completion.milestone', $milestone)
+            ->selectRaw('avg('.$minutes.') as minutes')->first()->minutes;
+
+        return $average === null ? null : round((float) $average, 1);
+    }
+
     public function period(array $filters): array
     {
         $to = Carbon::parse($filters['to'] ?? now('UTC')->toDateString(), 'UTC');
@@ -97,6 +111,10 @@ class ReportQueries
                         ->whereColumn('analysis.feedback_id', 'feedback.id')->where('analysis.critical_hint', true)
                         ->where('analysis.state', '<>', 'reviewed'))),
             'feedback_positive', 'feedback_negative', 'feedback_mixed', 'feedback_neutral', 'feedback_unclassified' => $query->where('feedback.sentiment', config('reporting.sentiment_metrics')[$metric]),
+            'feedback_rated' => $query->whereNotNull('feedback.rating'),
+            'cases_responded' => $query->whereExists(fn (Builder $response) => $response->from('case_responses as sent')
+                ->whereColumn('sent.case_id', 'cases.id')->where('sent.audience', 'private')
+                ->where('sent.state', 'published')->whereNotNull('sent.published_at')),
             'cases_open' => $query->where('cases.status', 'open'),
             'tickets_open' => $query->where('ticket.status', '<>', 'resolved'),
             'tickets_unassigned' => $query->where('ticket.status', '<>', 'resolved')->whereNull('ticket.assignee_id'),
@@ -104,6 +122,11 @@ class ReportQueries
             'tickets_overdue' => $query->where('ticket.status', '<>', 'resolved')
                 ->whereExists(fn (Builder $timer) => $timer->from('ticket_sla_timers as timer')->whereColumn('timer.ticket_id', 'ticket.id')
                     ->where('timer.state', 'running')->where('timer.due_at', '<=', now())),
+            'tickets_acknowledged' => $query->whereExists(fn (Builder $timer) => $this->completion($timer, 'acknowledgement')),
+            'tickets_sla_completed' => $query->whereExists(fn (Builder $timer) => $this->completion($timer, 'internal_resolution')
+                ->whereNotNull('completed.due_at')),
+            'tickets_sla_met' => $query->whereExists(fn (Builder $timer) => $this->completion($timer, 'internal_resolution')
+                ->whereColumn('completed.completed_at', '<=', 'completed.due_at')),
             'response_review' => $query->whereExists(fn (Builder $response) => $response->from('case_responses as review')
                 ->whereColumn('review.case_id', 'cases.id')->where('review.state', 'in_review')->where('review.authored_by', '<>', $request->user()->id)),
             'validation_pending' => $query->where('validation.state', 'pending'),
@@ -125,6 +148,13 @@ class ReportQueries
             $department === null ? DB::raw('NULL as department') : 'report_department.name as department',
             $rating === null ? DB::raw('NULL as rating') : $rating.' as rating',
         ]);
+    }
+
+    private function completion(Builder $query, string $milestone): Builder
+    {
+        return $query->from('ticket_sla_timers as completed')->whereColumn('completed.ticket_id', 'ticket.id')
+            ->where('completed.cycle', 1)->where('completed.milestone', $milestone)->where('completed.state', 'completed')
+            ->whereColumn('completed.completed_at', '>=', 'ticket.created_at');
     }
 
     private function validations(?Request $request, bool $executive): Builder

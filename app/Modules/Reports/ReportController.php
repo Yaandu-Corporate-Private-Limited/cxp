@@ -39,11 +39,44 @@ class ReportController
                 'total' => array_sum($sentimentCounts), 'metrics' => array_keys($sentimentMetrics),
             ],
             'response_coverage' => ['decided' => $decided, 'eligible' => $eligible, 'percentage' => $eligible === 0 ? null : round(100 * $decided / $eligible, 1)],
+            'outcomes' => $this->outcomes($request, $filters, $metrics),
             'satisfaction' => ['rated' => $rated, 'average' => $average, 'scale' => 5],
             'can_export' => $this->reports->allowed($request, 'report.export'),
             'branches' => $this->access->scope($user, DB::table('branches'), 'id', permission: 'report.view')->orderBy('name')->get(['id', 'name']),
             'departments' => $this->access->scope($user, DB::table('departments'), 'branch_id', 'id', 'report.view')->orderBy('name')->get(['id', 'name', 'branch_id']),
         ]);
+    }
+
+    private function outcomes(Request $request, array $filters, array $metrics): array
+    {
+        $outcomes = [];
+        foreach ([
+            ['Business response rate', 'cases_responded', 'cases_received'],
+            ['First-resolution SLA compliance', 'tickets_sla_met', 'tickets_sla_completed'],
+            ['Customer-confirmed resolution rate', 'validation_confirmed', 'validation_eligible'],
+        ] as [$label, $metric, $base]) {
+            $numerator = $metrics[$metric]['count'];
+            $denominator = $metrics[$base]['count'];
+            $value = $denominator === 0 ? null : round(100 * $numerator / $denominator, 1);
+            $unit = 'percent';
+            $outcomes[] = compact('label', 'metric', 'base', 'value', 'unit', 'numerator', 'denominator');
+        }
+
+        foreach ([
+            ['Average time to first acknowledgement', 'tickets_acknowledged', 'acknowledgement'],
+            ['Average time to first resolution', 'tickets_sla_completed', 'internal_resolution'],
+        ] as [$label, $metric, $milestone]) {
+            $count = $metrics[$metric]['count'];
+            $value = $count === 0 ? null : $this->reports->completionMinutes($request, $filters, $metric, $milestone);
+            $unit = 'minutes';
+            $outcomes[] = compact('label', 'metric', 'value', 'unit', 'count');
+        }
+
+        $count = $metrics['feedback_rated']['count'];
+        $average = $count === 0 ? null : round((float) $this->reports->rows($request, $filters, 'feedback_rated')->avg('feedback.rating'), 2);
+        $outcomes[] = ['label' => 'Average feedback rating', 'metric' => 'feedback_rated', 'value' => $average, 'unit' => 'rating', 'count' => $count];
+
+        return $outcomes;
     }
 
     public function comparison(Request $request, string $metric): JsonResponse

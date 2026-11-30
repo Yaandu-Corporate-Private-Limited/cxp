@@ -102,3 +102,11 @@ The public form can accept one scanned PDF, PNG or JPEG when the operator enable
 - 67 backend tests and 1,168 assertions passed on SQLite and isolated PostgreSQL, including disabled uploads, rejected scans, replay, signed downloads, branch isolation and cascade expiry.
 - Playwright passed 18 checks across desktop, tablet and mobile. Multipart upload controls and the synthetic file submission were reviewed visually. Pint, TypeScript, Vite and OpenAPI YAML checks passed.
 - The local Compose migration and readiness check passed with public uploads disabled. The deployed app reached the local scanner with a harmless synthetic file.
+
+## Outcome measures
+
+Reports now include business response and customer-confirmed resolution rates, first-cycle SLA compliance, average elapsed acknowledgement and resolution times, and average feedback rating. The rates use explicit numerator and denominator cohorts. Each card links to scoped records. SLA calculations use the recorded effective deadline and exclude reopened cycles.
+
+- 68 backend tests and 1,201 assertions passed on SQLite and isolated PostgreSQL. Tests cover denominators, elapsed time, reopened cycles and branch scope. Pint, TypeScript, Vite and OpenAPI parsing passed.
+- Playwright passed 18 checks across desktop, tablet and mobile. Outcome cards and report drill-downs were exercised and screenshots reviewed.
+- The rebuilt local Compose stack returned a healthy readiness response.

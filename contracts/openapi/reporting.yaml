@@ -53,9 +53,9 @@ paths:
       - $ref: '#/components/parameters/Branch'
       - $ref: '#/components/parameters/Department'
     get:
-      summary: Read scoped counts, sentiment distribution, response coverage, satisfaction and action queues
+      summary: Read scoped counts, sentiment distribution, response coverage, satisfaction, outcome measures and action queues
       responses:
-        '200': {description: Applied filters, metric counts and definitions, scope choices, sentiment distribution metrics and total, and aggregate measures}
+        '200': {description: Applied filters, metric counts and definitions, scope choices, sentiment distribution metrics and total, and outcome percentages or averages with their measured records}
         '403': {description: Verified staff reporting permission required}
         '422': {description: Invalid filters or a period longer than 366 days}
   /api/v1/reports/{metric}:

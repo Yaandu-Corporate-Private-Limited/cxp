@@ -86,6 +86,48 @@ class ReportingTest extends TestCase
         $this->getJson('/api/v1/reports/validation_pending')->assertOk()->assertJsonPath('total', 1);
     }
 
+    public function test_outcome_metrics_use_first_cycle_timers_and_reconcile_with_scoped_records(): void
+    {
+        $this->travelTo(now('UTC')->startOfDay()->addHours(12));
+        [$north, , $northCase, $northTicket] = $this->records('North');
+        [$south, , , $southTicket] = $this->records('South');
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->validation($northCase, 'confirmed', 5, $admin->id, 1);
+        foreach ([
+            [$northTicket, 1, 'acknowledgement', 30, 60],
+            [$southTicket, 1, 'acknowledgement', 60, 60],
+            [$northTicket, 1, 'internal_resolution', 120, 180],
+            [$southTicket, 1, 'internal_resolution', 240, 180],
+            [$southTicket, 2, 'internal_resolution', 300, 360],
+        ] as [$ticket, $cycle, $milestone, $completed, $due]) {
+            DB::table('ticket_sla_timers')->insert([
+                'ticket_id' => $ticket, 'cycle' => $cycle, 'milestone' => $milestone, 'state' => 'completed',
+                'completed_at' => now()->addMinutes($completed), 'due_at' => now()->addMinutes($due),
+            ]);
+        }
+        app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'rating'), [
+            'branch_id' => $north, 'message' => 'Synthetic rated feedback', 'language' => 'en', 'rating' => 4,
+        ], (string) Str::uuid());
+        $this->signIn($admin);
+        $outcomes = collect($this->getJson('/api/v1/reports')->assertOk()->json('outcomes'))->keyBy('metric');
+        $this->assertEquals(50, $outcomes['cases_responded']['value']);
+        $this->assertEquals(50, $outcomes['tickets_sla_met']['value']);
+        $this->assertEquals(100, $outcomes['validation_confirmed']['value']);
+        $this->assertEquals(45, $outcomes['tickets_acknowledged']['value']);
+        $this->assertEquals(180, $outcomes['tickets_sla_completed']['value']);
+        $this->assertEquals(4, $outcomes['feedback_rated']['value']);
+        $this->getJson('/api/v1/reports/tickets_sla_met')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/reports/tickets_sla_completed')->assertOk()->assertJsonPath('total', 2);
+
+        $manager = User::factory()->create();
+        $this->grant($manager->id, 'branch_manager', $south);
+        $this->signIn($manager);
+        $scoped = collect($this->getJson('/api/v1/reports')->assertOk()->json('outcomes'))->keyBy('metric');
+        $this->assertEquals(0, $scoped['tickets_sla_met']['value']);
+        $this->assertEquals(240, $scoped['tickets_sla_completed']['value']);
+        $this->assertNull($scoped['feedback_rated']['value']);
+    }
+
     public function test_role_dashboard_presets_respect_branch_and_assigned_ticket_scope(): void
     {
         [$north, $department, , $ticket] = $this->records('North');
