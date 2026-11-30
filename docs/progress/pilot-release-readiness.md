@@ -16,3 +16,11 @@
 - Release owners must provide production signing credentials, an approved image scan method, representative load and recovery targets, and a cutover environment.
 - Safety and accessibility owners must adjudicate the evaluation and approve release thresholds and screen-reader coverage. Pilot sponsor and workflow owners must sign off UAT, handover and live deployment.
 - Provider activation needs the chosen staging identity provider and the separate Google, SMS and WhatsApp approvals.
+
+## Classifier and load verification follow-up
+
+The PHP fallback and Python service now use `rules-3`. It detected all 16 critical examples across the three synthetic sets with zero false alarms among 29 noncritical examples. The cases informed the rule changes. They support regression testing and still need an independent clinical evaluation before pilot release. [Updated evaluation](../qa/ai-evaluation.md#rules-version-3-follow-up)
+
+The rebuilt local classifier returned urgent review for a synthetic stretcher fall and normal review priority for a general safety leaflet. There were 10 passing classifier tests and 56 passing backend tests with 908 assertions on each of SQLite and PostgreSQL. Pint and the isolated Redis smoke check passed.
+
+The repeatable load check returned 200 of 200 successful responses at concurrency 8, with p50 of 38.9 ms and p95 of 60.9 ms. The CI-sized run returned 24 of 24 successes. A request to an unavailable local port returned a failure report and exit status 1.

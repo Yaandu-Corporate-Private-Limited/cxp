@@ -50,6 +50,20 @@ class ClassifierTests(unittest.TestCase):
                     self.assertEqual("urgent", result.priority)
                     self.assertEqual([("safety", 3)], [(item.topic, item.department_id) for item in result.aspects])
 
+    def test_readiness_and_original_sets_match_critical_labels(self):
+        for dataset in ("evaluation.json", "readiness_evaluation.json"):
+            fixtures = json.loads(Path(__file__).with_name(dataset).read_text(encoding="utf-8"))
+            for fixture in fixtures:
+                with self.subTest(fixture=fixture["id"]):
+                    result = classify(body(fixture["text"]))
+                    self.assertEqual(fixture["critical"], "critical_safety" in result.flags)
+                    self.assertEqual("urgent" if fixture["critical"] else "normal", result.priority)
+                    self.assertTrue(result.requires_review)
+
+    def test_training_material_does_not_hide_an_incident_in_another_sentence(self):
+        result = classify(body("The leaflet mentions patient safety. I fell out of the wheelchair."))
+        self.assertIn("critical_safety", result.flags)
+
     def test_medication_cues_require_ownership_context_in_the_same_sentence(self):
         cases = [
             ("The tablets were meant for another patient.", True),

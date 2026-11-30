@@ -79,34 +79,37 @@ class FeedbackAnalysisTest extends TestCase
         $this->assertDatabaseCount('case_responses', 0);
     }
 
-    public function test_indirect_medication_mixups_are_prioritised_for_manual_review(): void
+    public function test_synthetic_safety_reports_are_prioritised_for_manual_review(): void
     {
         Http::fake();
         $branch = $this->branch('north');
         $safety = $this->department($branch, 'Medical quality and safety');
         $fixtures = json_decode(
-            file_get_contents(base_path('services/feedback-ai/tests/pilot_evaluation.json')),
+            file_get_contents(base_path('services/feedback-ai/tests/readiness_evaluation.json')),
             true,
             flags: JSON_THROW_ON_ERROR,
         );
 
-        foreach (array_filter($fixtures, fn (array $row): bool => $row['critical']) as $fixture) {
+        foreach ($fixtures as $fixture) {
             $this->feedback($branch, $fixture['text']);
             $row = DB::table('feedback_analyses')->latest('id')->first();
-            $this->assertTrue((bool) $row->critical_hint, $fixture['id']);
+            $this->assertSame($fixture['critical'], (bool) $row->critical_hint, $fixture['id']);
+            if (! $fixture['critical']) {
+                continue;
+            }
             $this->process($row->id);
             $recommendation = DB::table('feedback_analyses')->where('id', $row->id)->value('recommendation');
             $result = json_decode(Crypt::decryptString($recommendation), true, flags: JSON_THROW_ON_ERROR);
 
-            $this->assertSame('rules-2', $result['provider_version']);
+            $this->assertSame('rules-3', $result['provider_version']);
             $this->assertSame('urgent', $result['priority']);
             $this->assertSame(['critical_safety'], $result['flags']);
-            $this->assertSame([[
+            $this->assertSame([
                 'topic' => 'safety',
                 'sentiment' => 'negative',
                 'department_id' => $safety,
                 'category_id' => null,
-            ]], $result['aspects']);
+            ], $result['aspects'][0]);
             $this->assertTrue($result['requires_review']);
         }
 

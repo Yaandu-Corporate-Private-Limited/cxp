@@ -56,3 +56,15 @@ Run `python evaluate.py --dataset tests/readiness_evaluation.json` in the locked
 | Total | 5/9 | 1/9 | 3/3 |
 
 The misses include two fall reports and two medication mix-up paraphrases. The false alarm came from a leaflet reference. The rules version for this run was `rules-2`.
+
+## Rules version 3 follow-up
+
+The shared rules now look for incident context around falls and medication ownership cues that can occur before the medication name or across English and Tamil. Generic English mentions of patient safety are still classified under the safety topic. Urgent review depends on an incident cue.
+
+| Synthetic set | Critical detections | False alarms on noncritical examples |
+| --- | ---: | ---: |
+| Original baseline | 4/4 | 0/14 |
+| Supplemental pilot set | 3/3 | 0/6 |
+| Expanded readiness set | 9/9 | 0/9 |
+
+These examples informed the rule changes. The results measure regression coverage on those examples. Independent evaluation and clinical approval of release thresholds remain open. Recommendations continue to require human review.

@@ -11,3 +11,7 @@ Take and verify a recovery snapshot before an upgrade. Apply forward migrations 
 ## Gateway recovery during app replacement
 
 The Compose edge refreshes the PHP application address through Docker DNS every five seconds. With the updated edge image running, an app-only replacement can pick up a different address without an edge restart. Requests can fail while a single app replica is being replaced or while the edge refreshes the address. Wait for `/health/ready` before starting the synthetic workflow checks. Install the updated edge image when upgrading from a release that resolves the app address only at startup.
+
+## Local readiness load check
+
+With the local Compose edge running, use `python3 scripts/readiness-load.py --requests 200 --concurrency 8`. The script only connects to the local readiness endpoint and prints successes, failures and latency percentiles for successful requests. It exits with status 1 if a request fails. The Compose CI smoke test uses 24 requests and four workers. Representative pilot testing still requires approved traffic, a staging environment and agreed acceptance targets.
