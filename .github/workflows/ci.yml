@@ -69,6 +69,15 @@ jobs:
       - run: docker compose run --rm app php artisan migrate --force
       - run: docker compose up -d --no-build
       - run: curl --fail --retry 10 --retry-all-errors http://localhost:8080/health/ready
+      - name: Verify edge recovery after app address changes
+        run: |
+          original_app=$(docker compose ps -q app)
+          original_edge=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q edge)")
+          docker compose up -d --no-build --no-deps --scale app=2 app
+          test "$(docker compose ps -q app | wc -l)" -eq 2
+          docker stop "$original_app"
+          curl --fail --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 http://localhost:8080/health/ready
+          test "$original_edge" = "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q edge)")"
       - name: Wait for Horizon
         run: |
           for attempt in $(seq 1 15); do

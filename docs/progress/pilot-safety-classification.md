@@ -16,3 +16,9 @@ The supplemental set contains nine records, including the examples that informed
 - `python -m unittest discover -s tests` passed eight classifier tests. Both synthetic evaluations ran successfully. The original baseline metrics were identical to the prior rules version.
 - Pint passed on the touched PHP files.
 - The rebuilt app and classifier started in the local Compose stack. After the app container replacement, the edge returned a 502 connecting to its FastCGI upstream. Restarting the local edge restored HTTP readiness. A direct request to the classifier returned an urgent review recommendation with `rules-2`.
+
+## Gateway recovery follow-up
+
+The Compose edge now refreshes the PHP upstream through Docker DNS. The CI smoke test starts a second app replica and stops the original after checking readiness through the edge. It checks that readiness returns with the same edge container ID and start time.
+
+The local edge image built successfully and `nginx -t` passed. The two app replicas had distinct addresses. After the original stopped, one readiness attempt timed out and the next returned `{"status":"ok"}` without restarting the edge. The local stack was returned to one app replica.

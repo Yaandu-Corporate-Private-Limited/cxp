@@ -7,3 +7,7 @@ Status is design only. Sprint 10 will deliver tested scripts. Record current ver
 Create a signed archive using `scripts/release-bundle.sh create RELEASE.tar.gz PRIVATE_KEY_PEM APP_IMAGE EDGE_IMAGE AI_IMAGE`. Use platform-appropriate images identified by release tags. Verify the archive with `scripts/release-bundle.sh verify RELEASE.tar.gz TRUSTED_PUBLIC_KEY_PEM` before loading it. Distribute the public key through a trusted channel independently of the archive and signature. Import verified images with `gzip -dc RELEASE.tar.gz | docker image load`.
 
 Take and verify a recovery snapshot before an upgrade. Apply forward migrations with `docker compose run --rm -T app php artisan migrate --force` and start the release. Check `/health/ready`, `php artisan yaandu:health` and the worker. For a backwards-compatible schema, restart the previous signed images if needed. For an incompatible schema, keep writes quiesced and follow the coordinated recovery runbook.
+
+## Gateway recovery during app replacement
+
+The Compose edge refreshes the PHP application address through Docker DNS every five seconds. With the updated edge image running, an app-only replacement can pick up a different address without an edge restart. Requests can fail while a single app replica is being replaced or while the edge refreshes the address. Wait for `/health/ready` before starting the synthetic workflow checks. Install the updated edge image when upgrading from a release that resolves the app address only at startup.
