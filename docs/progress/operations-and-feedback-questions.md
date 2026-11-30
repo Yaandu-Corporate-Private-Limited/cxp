@@ -69,7 +69,7 @@ This delivers a local drafting aid. General translation, free-form model draftin
 
 ## Open master-prompt scope
 
-Customer uploads, general-purpose translation and model drafting, dedicated role dashboards, the remaining KPI catalogue, and integration sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+Customer uploads, general-purpose translation and model drafting, the remaining KPI catalogue, and integration sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
 
 ## Email verification at feedback submission
 
@@ -78,3 +78,11 @@ Public forms can require a verification code when the customer provides an email
 - SQLite passed 65 tests and 1,117 assertions, including email delivery through the in-memory transport. Isolated PostgreSQL passed the verification and replay tests with 1,114 assertions. Pint, TypeScript, Vite and OpenAPI parsing passed.
 - Playwright passed all 15 checks across desktop, tablet and mobile. Code inputs were masked in the screenshots reviewed.
 - The local Compose migration applied successfully. Readiness returned `{"status":"ok"}` with verification disabled.
+
+## Role dashboards
+
+Added layouts for executive management, branch management, customer experience, department management, department executives and quality assurance. The choices come from active reporting grants. Administrators can inspect all six. Counts and record links reuse live reporting scope and the last 30 UTC calendar days.
+
+- 66 backend tests with 1,133 assertions passed on SQLite and isolated PostgreSQL, including branch and assigned-ticket isolation. Pint, the frontend build and OpenAPI parsing passed.
+- Playwright passed 15 checks across desktop, tablet and mobile. The staff flow switched roles and opened a linked metric. The layouts were reviewed at each size.
+- Rebuilt the local Compose stack and verified readiness.

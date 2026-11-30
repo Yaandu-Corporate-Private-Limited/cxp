@@ -26,6 +26,7 @@ use App\Modules\Reports\ReportBuilderController;
 use App\Modules\Reports\ReportController;
 use App\Modules\Reports\ReportQueries;
 use App\Modules\Reports\ReportScheduleController;
+use App\Modules\Reports\RoleDashboardController;
 use App\Modules\Resolution\CaseResponseController;
 use App\Modules\Workflow\NoticeController;
 use App\Modules\Workflow\NotificationTemplateController;
@@ -135,6 +136,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         Route::put('/{reference}', [ReportBuilderController::class, 'save'])->whereUlid('reference');
         Route::delete('/{reference}', [ReportBuilderController::class, 'delete'])->whereUlid('reference');
     });
+    Route::get('/role-dashboards', RoleDashboardController::class)->middleware('throttle:30,1');
     Route::get('/reports', [ReportController::class, 'index'])->middleware('throttle:60,1');
     Route::get('/reports/comparison/{metric}', [ReportController::class, 'comparison'])->where('metric', '[a-z_]+')->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':report_comparisons');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');

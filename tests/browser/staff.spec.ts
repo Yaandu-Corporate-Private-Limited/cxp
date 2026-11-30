@@ -380,6 +380,15 @@ test('verified administrator can navigate and persist organisation settings', as
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('report-overview.png') })
 
+  await page.getByRole('link', { name: 'Role dashboards', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Executive management dashboard' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Dashboard role' }).selectOption('branch_manager')
+  await expect(page.getByRole('heading', { name: 'Branch management dashboard' })).toBeVisible()
+  const roleMetrics = page.getByRole('list', { name: 'Dashboard metrics' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await roleMetrics.screenshot({ path: testInfo.outputPath('role-dashboard.png') })
+  await roleMetrics.getByRole('link', { name: 'Open cases' }).click()
+  await expect(page.getByRole('region', { name: 'Open cases', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Report builder', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Report builder' })).toBeVisible()
   const reportName = 'Synthetic weekly report ' + testInfo.project.name

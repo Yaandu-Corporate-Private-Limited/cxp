@@ -143,3 +143,7 @@ In a case, open **Resolution responses**, choose an audience and starter languag
 ## Email verification at feedback submission
 
 The installation operator can enable `FEEDBACK_INTAKE_OTP_ENABLED` after configuring an approved mail transport. When enabled, a public customer who provides an email address must request and enter a six-digit code before submitting. Codes expire after ten minutes and stop working after five wrong attempts. Customers can submit anonymously without a code. Staff who can view contact details see whether the address was verified at submission. Case-tracking OTP remains independently configurable.
+
+## Role dashboards
+
+Open **Role dashboards** from **Reports and actions**. The role layouts cover executive management, branch management, customer experience, department management, department executives and quality assurance. Staff see layouts for their active grants. Installation administrators can inspect all six. Each layout uses the caller's current reporting permissions and the last 30 UTC calendar days. Select a metric to open the normal report, where date, branch and department filters and permitted exports are available.

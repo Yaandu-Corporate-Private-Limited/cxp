@@ -4,6 +4,15 @@ info:
   version: 0.9.0
 security: [{staffSession: []}]
 paths:
+  /api/v1/role-dashboards:
+    get:
+      summary: Read a role-specific dashboard using live reporting scope
+      parameters:
+        - {name: role, in: query, schema: {type: string}, description: Role preset key returned in roles}
+      responses:
+        '200': {description: Available role presets, selected role, effective UTC dates and scoped metric counts}
+        '403': {description: Verified reporting permission required}
+        '404': {description: The requested role dashboard is unavailable to the caller}
   /api/v1/report-builder:
     get:
       summary: List personal report definitions and permitted metric and scope choices

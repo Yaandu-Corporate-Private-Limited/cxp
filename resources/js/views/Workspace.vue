@@ -8,6 +8,7 @@ import FeedbackInbox from './FeedbackInbox.vue'
 import FeedbackChannels from './FeedbackChannels.vue'
 import FeedbackAnalysis from './FeedbackAnalysis.vue'
 import Reports from './Reports.vue'
+import RoleDashboards from './RoleDashboards.vue'
 import ReportBuilder from './ReportBuilder.vue'
 import IntegrationConnections from './IntegrationConnections.vue'
 import OperationsConsole from './OperationsConsole.vue'
@@ -181,6 +182,7 @@ function revoke() {
           <NotificationTemplates v-else-if="page === '/notification-templates' && session.staff.canManageOrganisation" />
           <OperationsConsole v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
+          <RoleDashboards v-else-if="page === '/dashboards' && session.staff.canViewReports" />
           <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
           <Reports v-else-if="page === '/reports' && session.staff.canViewReports" />
           <Casework v-else-if="page === '/casework' && session.staff.verified" />
@@ -188,7 +190,7 @@ function revoke() {
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
+          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">

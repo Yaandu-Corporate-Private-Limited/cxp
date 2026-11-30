@@ -158,7 +158,7 @@ async function exportRows() {
 
 <template>
   <div class="reports-page" :aria-busy="loading">
-    <div class="section-heading"><h1>Reports and actions</h1><RouterLink v-if="session.staff?.features.report_builder" to="/report-builder">Report builder</RouterLink><RouterLink v-if="session.staff?.features.scheduled_reports" to="/scheduled-reports">Scheduled reports</RouterLink></div>
+    <div class="section-heading"><h1>Reports and actions</h1><RouterLink to="/dashboards">Role dashboards</RouterLink><RouterLink v-if="session.staff?.features.report_builder" to="/report-builder">Report builder</RouterLink><RouterLink v-if="session.staff?.features.scheduled_reports" to="/scheduled-reports">Scheduled reports</RouterLink></div>
     <form class="panel report-filters" aria-label="Report filters" @submit.prevent="load">
       <label>From (UTC) <input v-model="filters.from" type="date" :max="filters.to || undefined"></label>
       <label>To (UTC) <input v-model="filters.to" type="date" :min="filters.from || undefined"></label>

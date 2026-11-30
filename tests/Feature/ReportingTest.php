@@ -86,6 +86,33 @@ class ReportingTest extends TestCase
         $this->getJson('/api/v1/reports/validation_pending')->assertOk()->assertJsonPath('total', 1);
     }
 
+    public function test_role_dashboard_presets_respect_branch_and_assigned_ticket_scope(): void
+    {
+        [$north, $department, , $ticket] = $this->records('North');
+        $this->records('South');
+        $manager = User::factory()->create();
+        $this->grant($manager->id, 'branch_manager', $north);
+        $this->signIn($manager);
+        $route = '/api/v1/role-dashboards';
+        $northDashboard = $this->getJson($route)->assertOk()->assertJsonPath('selected', 'branch_manager')
+            ->assertJsonCount(1, 'roles')->json('metrics');
+        $this->assertSame(1, collect($northDashboard)->firstWhere('key', 'cases_open')['count']);
+        $this->getJson($route.'?role=executive_management')->assertNotFound();
+
+        $worker = User::factory()->create();
+        $this->grant($worker->id, 'department_executive', $north, $department);
+        $this->signIn($worker);
+        $this->getJson($route)->assertOk()->assertJsonPath('selected', 'department_executive')
+            ->assertJsonPath('metrics.0.key', 'tickets_open')->assertJsonPath('metrics.0.count', 0);
+        DB::table('tickets')->where('id', $ticket)->update(['assignee_id' => $worker->id]);
+        $this->getJson($route)->assertOk()->assertJsonPath('metrics.0.count', 1);
+
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->getJson($route)->assertOk()->assertJsonCount(6, 'roles')
+            ->assertJsonPath('selected', 'executive_management');
+        $this->getJson($route.'?role=quality_assurance_manager')->assertOk()->assertJsonPath('metrics.0.key', 'tickets_verification');
+    }
+
     public function test_saved_report_definitions_are_personal_and_preview_uses_live_scope(): void
     {
         [$north, $northDepartment] = $this->records('North');

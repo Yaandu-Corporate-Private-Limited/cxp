@@ -69,6 +69,15 @@ class StaffAccess
         })->orderBy('name')->orderBy('id')->get(['id', 'name']);
     }
 
+    public function rolesFor(User $user, string $permission): array
+    {
+        if (! $this->verified($user)) {
+            return [];
+        }
+
+        return $this->grantQuery($permission)->where('grant.user_id', $user->id)->distinct()->pluck('grant.role')->all();
+    }
+
     private function grants(User $user, string $permission): Collection
     {
         return $this->grantQuery($permission)->where('grant.user_id', $user->id)->get(['grant.branch_id', 'grant.department_id']);
