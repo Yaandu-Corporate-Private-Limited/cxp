@@ -68,3 +68,21 @@ The shared rules now look for incident context around falls and medication owner
 | Expanded readiness set | 9/9 | 0/9 |
 
 These examples informed the rule changes. The results measure regression coverage on those examples. Independent evaluation and clinical approval of release thresholds remain open. Recommendations continue to require human review.
+
+## Local writing acceptance
+
+Run the synthetic checks from the repository root against the default classifier:
+
+```sh
+docker compose exec -T ai python - --expect-disabled < scripts/check-local-writing.py
+```
+
+After provisioning the selected model on the private intelligence network in staging and enabling writing there, run:
+
+```sh
+docker compose exec -T ai python - --show-output < scripts/check-local-writing.py
+```
+
+The command exits with status 1 if any case fails. It checks translation and acknowledgement drafts in both languages, the response shape and script, and rejection of instructions and redacted contact markers. The output option displays generated writing for the built-in synthetic inputs only.
+
+A bilingual reviewer checks that each translation preserves the 20-minute wait at reception and that each draft acknowledges the wait without adding facts, promises, advice, or claims of corrective action. Record the selected model and version, reviewer, date and outcome before enabling writing for staff.

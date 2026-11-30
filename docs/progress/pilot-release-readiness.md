@@ -24,3 +24,7 @@ The PHP fallback and Python service now use `rules-3`. It detected all 16 critic
 The rebuilt local classifier returned urgent review for a synthetic stretcher fall and normal review priority for a general safety leaflet. There were 10 passing classifier tests and 56 passing backend tests with 908 assertions on each of SQLite and PostgreSQL. Pint and the isolated Redis smoke check passed.
 
 The repeatable load check returned 200 of 200 successful responses at concurrency 8, with p50 of 38.9 ms and p95 of 60.9 ms. The CI-sized run returned 24 of 24 successes. A request to an unavailable local port returned a failure report and exit status 1.
+
+## Local writing acceptance follow-up
+
+Added a container-local acceptance command with six synthetic cases and bilingual review criteria. All six default-mode checks passed against the running classifier. Live acceptance still requires a provisioned model and bilingual review. [Local writing acceptance](../qa/ai-evaluation.md#local-writing-acceptance)
