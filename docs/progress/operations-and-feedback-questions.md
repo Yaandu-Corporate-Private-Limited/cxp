@@ -22,3 +22,11 @@ The application supports three local edition profiles and individual feature ove
 - 59 backend tests and 982 assertions passed on SQLite and disposable PostgreSQL. Pint, TypeScript and Vite passed.
 - Playwright passed three Standard edition checks across desktop, tablet and mobile. They exercised core reports and checked that restricted links and direct workspace access were unavailable.
 - Rebuilt the local Compose app and edge with the default edition. The readiness endpoint returned `{"status":"ok"}`.
+
+## Guided setup
+
+Installation administrators can step through account security, organisation settings, structure, feedback channels, deployment services, workflow and SLA, and a final review. Each step uses existing permission-checked pages and offers a return link that refreshes its state. The guide starts after administrator bootstrap and MFA.
+
+- 59 tests and 993 assertions passed on SQLite and disposable PostgreSQL. Pint, TypeScript, Vite and OpenAPI parsing passed.
+- Playwright passed 12 browser tests at desktop, tablet and mobile widths. The setup journey checked keyboard focus, the configuration round trip, active step state and no horizontal overflow. Setup screenshots were reviewed at all three sizes.
+- The local Docker app and edge were rebuilt and the readiness endpoint returned `{"status":"ok"}`.

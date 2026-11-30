@@ -10,6 +10,7 @@ import FeedbackAnalysis from './FeedbackAnalysis.vue'
 import Reports from './Reports.vue'
 import IntegrationConnections from './IntegrationConnections.vue'
 import OperationsConsole from './OperationsConsole.vue'
+import SetupWizard from './SetupWizard.vue'
 import ManagementAssistant from './ManagementAssistant.vue'
 import ScheduledReports from './ScheduledReports.vue'
 import Recognition from './Recognition.vue'
@@ -143,6 +144,7 @@ function revoke() {
         <RouterLink v-if="session.staff.canViewReports && session.staff.features.management_assistant" to="/management-assistant" exact-active-class="selected">Management assistant</RouterLink>
         <RouterLink v-if="session.staff.canViewReports" to="/reports" exact-active-class="selected">Reports and actions</RouterLink>
         <RouterLink v-if="session.staff.verified" to="/workflow-notices" exact-active-class="selected">Workflow notices</RouterLink>
+        <RouterLink v-if="session.staff.canManageOrganisation" to="/setup" exact-active-class="selected">Guided setup</RouterLink>
         <RouterLink v-if="session.staff.canManageOrganisation" to="/operations" exact-active-class="selected">Operations</RouterLink>
         <RouterLink v-if="session.staff.canManageOrganisation && session.staff.features.managed_connections" to="/integration-connections" exact-active-class="selected">Integration connections</RouterLink>
         <RouterLink v-if="session.staff.canManageOrganisation" to="/workflow-policies" exact-active-class="selected">Workflow policies</RouterLink>
@@ -163,6 +165,9 @@ function revoke() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
+          <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
+            <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
+          </p>
           <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" />
           <WorkflowNotices v-else-if="page === '/workflow-notices' && session.staff.verified" />
           <WorkflowPolicies v-else-if="page === '/workflow-policies' && session.staff.canManageOrganisation" />
@@ -170,6 +175,7 @@ function revoke() {
           <ImprovementPlans v-else-if="page === '/improvement' && session.staff.canViewCapa" />
           <ScheduledReports v-else-if="page === '/scheduled-reports' && session.staff.verified && session.staff.features.scheduled_reports" />
           <ManagementAssistant v-else-if="page === '/management-assistant' && session.staff.canViewReports && session.staff.features.management_assistant" />
+          <SetupWizard v-else-if="page === '/setup' && session.staff.canManageOrganisation" />
           <OperationsConsole v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
           <Reports v-else-if="page === '/reports' && session.staff.canViewReports" />
@@ -178,7 +184,7 @@ function revoke() {
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations'].includes(page)">This workspace requires the appropriate role and installation features.</p>
+          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup'].includes(page)">This workspace requires the appropriate role and installation features.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">

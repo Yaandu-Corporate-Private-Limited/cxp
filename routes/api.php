@@ -130,6 +130,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');
     Route::prefix('operations')->middleware(['can:manage-organisation', 'throttle:30,1'])->group(function (): void {
         Route::get('/status', [OperationsConsoleController::class, 'status']);
+        Route::get('/setup', [OperationsConsoleController::class, 'setup']);
         Route::get('/audit', [OperationsConsoleController::class, 'audit']);
         Route::get('/retention', [OperationsConsoleController::class, 'retention']);
     });

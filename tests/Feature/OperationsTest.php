@@ -87,7 +87,7 @@ class OperationsTest extends TestCase
     public function test_operations_require_verified_administration_and_redact_audit_payloads(): void
     {
         $base = '/api/v1/operations/';
-        foreach (['status', 'retention', 'audit'] as $section) {
+        foreach (['status', 'retention', 'audit', 'setup'] as $section) {
             $this->getJson($base.$section)->assertUnauthorized();
         }
 
@@ -95,7 +95,7 @@ class OperationsTest extends TestCase
         $staff = User::factory()->create();
         DB::table('staff_grants')->insert(['user_id' => $staff->id, 'role' => 'branch_manager', 'branch_id' => $branch]);
         $this->signIn($staff);
-        foreach (['status', 'retention', 'audit'] as $section) {
+        foreach (['status', 'retention', 'audit', 'setup'] as $section) {
             $this->getJson($base.$section)->assertForbidden();
         }
 
@@ -109,6 +109,11 @@ class OperationsTest extends TestCase
             ->assertJsonPath('database', true)->assertJsonPath('worker', 'not_configured')
             ->assertJsonPath('release', 'synthetic-release')->assertJsonPath('classification.enabled', true);
         $this->getJson($base.'retention')->assertOk()->assertJsonPath('preview.eligible', 0)->assertJsonCount(0, 'runs');
+        DB::table('departments')->insert(['branch_id' => $branch, 'name' => 'Synthetic department', 'code' => 'synthetic']);
+        $this->getJson($base.'setup')->assertOk()->assertJsonPath('administrator_verified', true)
+            ->assertJsonPath('active_branches', 1)->assertJsonPath('active_departments', 1)->assertJsonPath('active_channels', 0)
+            ->assertJsonStructure(['default_workflow' => ['name', 'version']])
+            ->assertJsonMissingPath('mail_credentials');
         $this->assertDatabaseCount('retention_runs', 0);
 
         foreach (range(1, 26) as $number) {

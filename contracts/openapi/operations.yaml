@@ -11,6 +11,14 @@ paths:
         '200': {description: Database and queue connectivity, Horizon state, configured release, edition and classifier settings}
         '401': {description: Staff authentication required}
         '403': {description: Organisation administration or MFA verification required}
+  /api/v1/operations/setup:
+    get:
+      summary: Inspect available configuration for guided installation setup
+      description: Requires installation-wide organisation administration and MFA. The response does not contain provider credentials.
+      responses:
+        '200': {description: Verified account status, organisation configuration, active structure and channel counts, service settings and default workflow}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
   /api/v1/operations/audit:
     get:
       summary: View a page of redacted audit events

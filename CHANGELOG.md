@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added guided administrator setup with links to configuration screens and live foundation checks.
 - Added local product edition profiles and per-feature overrides with server-enforced availability.
 
 - Added administrator Operations for health, worker state, redacted audit history and feedback retention.

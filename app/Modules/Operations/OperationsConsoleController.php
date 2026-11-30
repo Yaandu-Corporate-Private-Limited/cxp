@@ -29,6 +29,31 @@ class OperationsConsoleController
         ]);
     }
 
+    public function setup(Request $request): JsonResponse
+    {
+        $organisation = DB::table('organisation_settings')->where('id', 1)
+            ->firstOrFail(['name', 'industry', 'timezone', 'display_name', 'accent_colour']);
+        $workflow = DB::table('workflow_versions')->where('scope_key', '*:*')->orderByDesc('version')->first(['name', 'version']);
+        $branches = DB::table('branches')->where('active', true);
+        $departments = DB::table('departments')->where('active', true)
+            ->whereIn('branch_id', (clone $branches)->select('id'));
+        $channels = DB::table('feedback_channels')->where('active', true)
+            ->whereIn('branch_id', (clone $branches)->select('id'))
+            ->where(fn ($query) => $query->whereNull('department_id')->orWhereIn('department_id', (clone $departments)->select('id')));
+
+        return response()->json([
+            'administrator_verified' => $request->user()->hasEnabledTwoFactorAuthentication(),
+            'organisation' => $organisation,
+            'active_branches' => $branches->count(),
+            'active_departments' => $departments->count(),
+            'active_channels' => $channels->count(),
+            'mail_transport' => config('mail.mailers.'.config('mail.default').'.transport'),
+            'classification_enabled' => (bool) config('feedback_ai.enabled'),
+            'classifier_service' => (bool) config('feedback_ai.use_service'),
+            'default_workflow' => $workflow,
+        ]);
+    }
+
     public function audit(Request $request): JsonResponse
     {
         $filters = $request->validate([

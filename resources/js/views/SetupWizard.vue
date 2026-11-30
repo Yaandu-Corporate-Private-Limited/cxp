@@ -1,0 +1,122 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { api, errorMessage } from '../session'
+
+type Setup = {
+  administrator_verified: boolean
+  organisation: { name: string; industry: string; timezone: string; display_name: string | null; accent_colour: string | null }
+  active_branches: number
+  active_departments: number
+  active_channels: number
+  mail_transport: string | null
+  classification_enabled: boolean
+  classifier_service: boolean
+  default_workflow: { name: string; version: number } | null
+}
+
+const route = useRoute()
+const setup = ref<Setup>()
+const error = ref('')
+const busy = ref(false)
+const heading = ref<HTMLHeadingElement>()
+const steps = [
+  { id: 'administrator', title: 'Administrator', destination: '/account', action: 'Open my account' },
+  { id: 'organisation', title: 'Organisation and branding', destination: '/settings', action: 'Edit organisation settings' },
+  { id: 'structure', title: 'Branches and departments', destination: '/organisation', action: 'Configure organisation structure' },
+  { id: 'channels', title: 'Feedback channels', destination: '/feedback-channels', action: 'Configure feedback channels' },
+  { id: 'services', title: 'Email and classification', destination: '/operations', action: 'View service settings' },
+  { id: 'workflow', title: 'Workflow and SLA', destination: '/workflow-policies', action: 'Review workflow policies' },
+  { id: 'review', title: 'Review setup', destination: '/operations', action: 'Open operations' },
+]
+const index = computed(() => Math.max(0, steps.findIndex(step => step.id === route.query.step)))
+const step = computed(() => steps[index.value])
+const missing = computed(() => {
+  if (!setup.value) return []
+  return ([
+    [setup.value.administrator_verified, 'Verify the administrator account.'],
+    [setup.value.active_branches > 0, 'Create an active branch.'],
+    [setup.value.active_departments > 0, 'Create an active department or apply a template to an active branch.'],
+    [setup.value.default_workflow !== null, 'Publish a default workflow and SLA policy.'],
+  ] as const).filter(([complete]) => !complete).map(([, instruction]) => instruction)
+})
+
+async function load() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    setup.value = (await api.get<Setup>('/api/v1/operations/setup')).data
+  } catch (failure) {
+    error.value = errorMessage(failure, 'Could not check setup. Try again.')
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(load)
+watch(index, async () => {
+  await nextTick()
+  heading.value?.focus()
+})
+</script>
+
+<template>
+  <h1>Guided setup</h1>
+  <p v-if="busy" role="status">Checking setup…</p>
+  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <button v-if="error" class="secondary" type="button" :disabled="busy" @click="load">Retry setup check</button>
+  <template v-if="setup">
+    <nav aria-label="Setup steps">
+      <ol class="setup-steps">
+        <li v-for="item in steps" :key="item.id">
+          <RouterLink :to="{ path: '/setup', query: { step: item.id } }" :aria-current="item.id === step.id ? 'step' : undefined">{{ item.title }}</RouterLink>
+        </li>
+      </ol>
+    </nav>
+    <section class="panel" aria-labelledby="setup-step">
+      <h2 id="setup-step" ref="heading" tabindex="-1">{{ step.title }}</h2>
+      <template v-if="step.id === 'administrator'">
+        <p>Your administrator session has a verified authenticator. Review recovery codes and account security before sharing access with staff.</p>
+      </template>
+      <template v-else-if="step.id === 'organisation'">
+        <p>{{ setup.organisation.name }} · {{ setup.organisation.industry }} · {{ setup.organisation.timezone }}</p>
+        <p>Display name {{ setup.organisation.display_name || setup.organisation.name }}</p>
+        <p>{{ setup.organisation.accent_colour ? 'Custom accent colour' : 'Default accent colour' }}</p>
+      </template>
+      <template v-else-if="step.id === 'structure'">
+        <p>{{ setup.active_branches }} active branches · {{ setup.active_departments }} active departments</p>
+        <p>Create a branch, add departments, or select a branch and apply an industry template.</p>
+      </template>
+      <template v-else-if="step.id === 'channels'">
+        <p>{{ setup.active_channels }} active QR or website channels</p>
+        <p>Direct feedback is available when a branch is active. Configure separate channels for QR codes or embedded website forms.</p>
+      </template>
+      <template v-else-if="step.id === 'services'">
+        <p>Email transport {{ setup.mail_transport || 'Unspecified' }}</p>
+        <p>Feedback classification {{ setup.classification_enabled ? (setup.classifier_service ? 'uses the configured service' : 'uses local rules') : 'is disabled' }}.</p>
+        <p>The deployment operator configures email and classifier settings in the application environment.</p>
+      </template>
+      <template v-else-if="step.id === 'workflow'">
+        <p v-if="setup.default_workflow">{{ setup.default_workflow.name }} · Version {{ setup.default_workflow.version }}</p>
+        <p v-else>No default workflow is published.</p>
+        <p>Review transitions, approvers, deadlines and escalation levels before publishing.</p>
+      </template>
+      <template v-else>
+        <p v-if="missing.length === 0">The core setup checks passed. Review pilot acceptance separately before going live.</p>
+        <ul v-else><li v-for="instruction in missing" :key="instruction">{{ instruction }}</li></ul>
+      </template>
+      <p><RouterLink :to="{ path: step.destination, query: { setup: step.id } }">{{ step.action }}</RouterLink></p>
+    </section>
+    <div class="setup-links">
+      <RouterLink v-if="index > 0" :to="{ path: '/setup', query: { step: steps[index - 1].id } }">Previous step</RouterLink>
+      <RouterLink v-if="index < steps.length - 1" :to="{ path: '/setup', query: { step: steps[index + 1].id } }">Next step</RouterLink>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+.setup-steps { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; padding-inline-start: 1.5rem; }
+.setup-steps [aria-current=step] { font-weight: 700; }
+.setup-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
+</style>
