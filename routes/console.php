@@ -5,6 +5,7 @@ use App\Modules\Customer\CustomerValidation;
 use App\Modules\Intelligence\AnalyzeFeedback;
 use App\Modules\Intelligence\FeedbackAnalysis;
 use App\Modules\Operations\FeedbackRetention;
+use App\Modules\Operations\OfflineLicence;
 use App\Modules\Operations\OperationalHealth;
 use App\Modules\Reports\ScheduledReports;
 use App\Modules\Workflow\TicketWorkflow;
@@ -178,3 +179,22 @@ Artisan::command('yaandu:sso-link {--unlink : Remove the current issuer binding}
 
     return 0;
 })->purpose('Bind a verified enterprise identity to an existing staff account');
+
+Artisan::command('yaandu:licence-check {manifest} {signature} {public-key} {installation-id}', function (OfflineLicence $licence): int {
+    try {
+        $edition = $licence->evaluate(
+            $this->argument('manifest'),
+            $this->argument('signature'),
+            $this->argument('public-key'),
+            $this->argument('installation-id'),
+        );
+    } catch (RuntimeException $exception) {
+        $this->line(json_encode(['status' => 'rejected', 'reason' => $exception->getMessage()], JSON_THROW_ON_ERROR));
+
+        return 1;
+    }
+
+    $this->line(json_encode(['status' => 'valid', 'edition' => $edition], JSON_THROW_ON_ERROR));
+
+    return 0;
+})->purpose('Verify a signed licence locally for evaluation');

@@ -91,7 +91,18 @@ paths:
     get:
       summary: List configured industry templates
       responses:
-        '200': {description: Template names}
+        '200':
+          description: Configured template names
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items: {type: string}
+                    example: [Healthcare, Hospitality, Retail, Education, Financial services]
   /api/v1/branches/{branch}/template:
     parameters:
       - {$ref: '#/components/parameters/Branch'}
@@ -108,6 +119,7 @@ paths:
                 template: {type: string}
       responses:
         '200': {description: Template applied}
+        '422': {description: Template name is missing or unavailable}
   /api/v1/staff:
     get:
       summary: List staff, role definitions and grants for organisation administrators

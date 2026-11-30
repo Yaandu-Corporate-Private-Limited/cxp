@@ -10,7 +10,7 @@ Industry and time zone use dropdowns. The installation operator can customise th
 
 ## Sprint 2 organisation and staff administration
 
-Sign in with your authenticator. In **Organisation structure**, create branches and choose their parent, time zone, business hours and holiday dates. Select a branch to add departments, choose department parents, or map service categories. Switch to **Hierarchy** to see the tree within your scope. Apply the Healthcare or Hospitality template to add missing departments and categories. The template keeps existing records. An authorised staff member can download a scoped branch and department CSV.
+Sign in with your authenticator. In **Organisation structure**, create branches and choose their parent, time zone, business hours and holiday dates. Select a branch to add departments, choose department parents, or map service categories. Switch to **Hierarchy** to see the tree within your scope. Click **Apply industry template** and choose Healthcare, Hospitality, Retail, Education or Financial services to add missing departments and categories. Operators can edit the starter definitions in `config/industry_templates.php` and rebuild the application image. The template keeps existing records. An authorised staff member can download a scoped branch and department CSV.
 
 In **Staff**, invite an employee using their work email. Invitations expire after 24 hours and can be reissued while pending. Local development sends them to Mailpit. Assign a role and its required branch or department scope. To arrange temporary coverage, select **Delegate** on an eligible scoped grant and choose an active colleague and expiry. Deactivating an account signs it out. Revoking the source grant also removes access from its delegates.
 
@@ -83,3 +83,15 @@ In **Reports and actions**, apply your date and scope filters and open a metric.
 ## Managed integration connections
 
 In **Integration connections**, choose a connection name and active branch. Save the displayed signing secret in your approved secret store and use the listed webhook path in the sender. Rotation immediately replaces the key. Revocation permanently stops the connection. The list shows when the last event was accepted.
+
+## Offline licence evaluation
+
+Run the checker with local files and the expected installation ID from your deployment records. Obtain the issuer public key through a trusted channel and store it separately from the licence. For Compose, use paths readable inside the app container.
+
+```sh
+php artisan yaandu:licence-check /path/to/licence.json /path/to/licence.sig /path/to/issuer.pem site-id
+```
+
+The command accepts a version 1 JSON manifest with five fields. Use an integer `version` of 1, a case-sensitive `installation_id`, a lowercase `edition` identifier, and `issued_at` and `expires_at` as UTC timestamps in YYYY-MM-DDTHH:MM:SSZ format. The issuer signs the exact JSON bytes using RSA PKCS#1 v1.5 with SHA-256. Supply the detached signature as standard Base64 and the issuer's RSA public key as a PEM public key of at least 2048 bits. Keep the installation clock accurate. The expiry time is exclusive.
+
+A valid result prints JSON containing the edition and exits with status 0. A rejection prints a machine-readable reason and exits with status 1. The command reads local files and evaluates the licence against the installation ID and clock. Edition access continues to use the installation's local feature flags.

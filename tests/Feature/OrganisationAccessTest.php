@@ -37,6 +37,33 @@ class OrganisationAccessTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('parent_id');
     }
 
+    public function test_additional_templates_preserve_custom_departments_and_stay_in_the_selected_branch(): void
+    {
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $retail = DB::table('branches')->insertGetId($this->bareBranch('Retail'));
+        $education = DB::table('branches')->insertGetId($this->bareBranch('Education'));
+        $finance = DB::table('branches')->insertGetId($this->bareBranch('Finance'));
+        $custom = DB::table('departments')->insertGetId(['branch_id' => $retail, 'code' => 'returns', 'name' => 'Custom returns']);
+
+        $this->getJson('/api/v1/organisation/templates')->assertOk()
+            ->assertJsonPath('templates', ['Healthcare', 'Hospitality', 'Retail', 'Education', 'Financial services']);
+
+        foreach ([[$retail, 'Retail'], [$education, 'Education'], [$finance, 'Financial services']] as [$branch, $template]) {
+            $this->postJson("/api/v1/branches/$branch/template", ['template' => $template])->assertOk();
+            $this->postJson("/api/v1/branches/$branch/template", ['template' => $template])->assertOk();
+            $this->assertSame(4, DB::table('departments')->where('branch_id', $branch)->count());
+            $this->assertSame(8, DB::table('service_categories')->where('branch_id', $branch)->count());
+        }
+
+        $this->assertDatabaseHas('departments', ['id' => $custom, 'name' => 'Custom returns']);
+        $this->assertDatabaseHas('service_categories', ['branch_id' => $retail, 'department_id' => $custom, 'category' => 'Refund status']);
+        $this->assertDatabaseHas('service_categories', ['branch_id' => $education, 'category' => 'Course scheduling']);
+        $this->assertDatabaseHas('service_categories', ['branch_id' => $finance, 'category' => 'Payment disputes']);
+        $this->assertDatabaseMissing('service_categories', ['branch_id' => $retail, 'category' => 'Course scheduling']);
+        $this->postJson("/api/v1/branches/$retail/template", ['template' => 'Unknown'])
+            ->assertUnprocessable()->assertJsonValidationErrors('template');
+    }
+
     public function test_scoped_staff_cannot_view_edit_or_export_other_records(): void
     {
         $staff = User::factory()->create();

@@ -75,6 +75,10 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByLabel('Industry template').selectOption('Healthcare')
   await page.getByRole('button', { name: 'Apply template', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Edit department Billing', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Apply industry template' }).click()
+  await page.getByLabel('Industry template').selectOption('Retail')
+  await page.getByRole('button', { name: 'Apply template', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit department Returns and exchanges', exact: true })).toBeVisible()
   await page.getByLabel('Display').selectOption('hierarchy')
   await page.screenshot({ path: testInfo.outputPath('organisation-structure.png') })
 
