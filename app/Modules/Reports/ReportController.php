@@ -39,6 +39,40 @@ class ReportController
         ]);
     }
 
+    public function comparison(Request $request, string $metric): JsonResponse
+    {
+        $filters = $this->filters($request);
+        $start = Carbon::parse($filters['from'], 'UTC');
+        $end = Carbon::parse($filters['to'], 'UTC');
+        $days = (int) $start->diffInDays($end) + 1;
+        $prior = [
+            ...$filters,
+            'from' => $start->copy()->subDays($days)->toDateString(),
+            'to' => $start->copy()->subDay()->toDateString(),
+        ];
+        $period = function (array $range) use ($request, $metric): array {
+            $rows = $this->reports->rows($request, $range, $metric);
+            $counts = DB::query()->fromSub($rows, 'records')
+                ->selectRaw('date(event_time) as cohort_day, count(*) as total')
+                ->groupByRaw('date(event_time)')->pluck('total', 'cohort_day');
+            $daily = [];
+            for ($date = Carbon::parse($range['from'], 'UTC'); $date->toDateString() <= $range['to']; $date->addDay()) {
+                $day = $date->toDateString();
+                $daily[] = ['date' => $day, 'count' => (int) ($counts[$day] ?? 0)];
+            }
+
+            return ['filters' => $range, 'count' => (int) $counts->sum(), 'daily' => $daily];
+        };
+        $current = $period($filters);
+        $previous = $period($prior);
+        $difference = $current['count'] - $previous['count'];
+
+        return $this->json([
+            'current' => $current, 'previous' => $previous, 'difference' => $difference,
+            'change_percent' => $previous['count'] === 0 ? null : round(100 * $difference / $previous['count'], 1),
+        ]);
+    }
+
     public function detail(Request $request, string $metric): JsonResponse
     {
         $filters = $this->filters($request);

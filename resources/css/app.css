@@ -117,3 +117,9 @@ button[aria-pressed="true"].secondary { border-color: #09665f; background: #e6f3
 .workflow-route[aria-pressed="true"] { background: #e6f3f0; border-color: #09665f; }
 .workflow-inspector { display: grid; gap: .625rem; padding: .75rem; border: 1px solid #d8e0e5; border-radius: .5rem; }
 .workflow-inspector p { margin: 0; }
+
+.period-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; padding: 0; list-style: none; }
+.period-bars > li { min-width: 0; }
+.period-track { height: .75rem; margin: .375rem 0; background: #e6edef; border-radius: .25rem; overflow: hidden; }
+.period-track span { display: block; height: 100%; background: #09665f; }
+.period-bars details { margin-top: .5rem; }

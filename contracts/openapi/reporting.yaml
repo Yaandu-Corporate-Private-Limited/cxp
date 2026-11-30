@@ -48,6 +48,20 @@ paths:
               schema: {type: string}
         '403': {description: Export permission required in the requested scope}
         '422': {description: The selected scope or period exceeds the CSV row limit}
+  /api/v1/reports/comparison/{metric}:
+    parameters:
+      - $ref: '#/components/parameters/Metric'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+    get:
+      summary: Compare the selected UTC date range with the immediately preceding range of equal length
+      responses:
+        '200': {description: Scoped totals and daily counts for both periods, absolute difference and percentage change when the baseline is nonzero}
+        '403': {description: Verified staff reporting permission required}
+        '404': {description: Unknown metric}
+        '422': {description: Invalid filters or period}
 components:
   parameters:
     From: {name: from, in: query, schema: {type: string, format: date}, description: Inclusive UTC cohort start}

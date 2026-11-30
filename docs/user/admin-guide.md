@@ -75,3 +75,7 @@ Open **Management assistant**, choose a suggested question and set the reporting
 ## Visual workflow designer
 
 In **Workflow policies**, open **Preview workflow** to inspect a published version. Choose **Copy as draft** to edit a copy. Select a path on the map to change its enabled state, role or reason requirement. Use **Validate draft** to check it before publication. Publishing creates a new version for future tickets that match the selected scope.
+
+## Comparing reporting periods
+
+In **Reports and actions**, apply your date and scope filters and open a metric. Select **Compare with previous period** to see both totals and expand either daily breakdown. **View previous records** opens the same metric for the earlier period.

@@ -19,6 +19,10 @@ type Row = {
   destination: { path: string; query: Record<string, string> } | null
 }
 type Detail = { data: Row[]; total: number; page: number; has_more: boolean; exportable_count: number }
+type Period = { filters: Filters; count: number; daily: { date: string; count: number }[] }
+type Comparison = { current: Period; previous: Period; difference: number; change_percent: number | null }
+const comparison = ref<Comparison>()
+const comparing = ref(false)
 const route = useRoute()
 const filters = ref<Filters>({ from: '', to: '' })
 const summary = ref<Summary>()
@@ -47,8 +51,11 @@ async function load() {
     filters.value = { ...result.data.filters }
     active.value = undefined
     details.value = undefined
+    comparison.value = undefined
+    return true
   } catch (failure) {
     error.value = caseError(failure, 'Reports could not be loaded.')
+    return false
   } finally {
     loading.value = false
   }
@@ -70,6 +77,7 @@ onMounted(async () => {
 async function drill(metric: Metric, page = 1, focus = true) {
   if (!summary.value) return
   loadingRows.value = true
+  if (active.value?.key !== metric.key) comparison.value = undefined
   active.value = metric
   details.value = undefined
   error.value = ''
@@ -87,6 +95,31 @@ async function drill(metric: Metric, page = 1, focus = true) {
   }
 }
 
+async function compare() {
+  if (!summary.value || !active.value) return
+  comparing.value = true
+  error.value = ''
+  try {
+    comparison.value = (await api.get<Comparison>('/api/v1/reports/comparison/' + active.value.key, {
+      params: summary.value.filters,
+    })).data
+  } catch (failure) {
+    error.value = caseError(failure, 'The period comparison could not be loaded.')
+  } finally {
+    comparing.value = false
+  }
+}
+
+async function openPeriod(period: Period) {
+  const metric = active.value
+  if (!metric) return
+  filters.value = { ...period.filters }
+  if (await load()) await drill(metric)
+}
+
+function periodWidth(value: number, comparison: Comparison) {
+  return 100 * value / Math.max(comparison.current.count, comparison.previous.count, 1) + '%'
+}
 async function exportRows() {
   if (!summary.value || !active.value) return
   exporting.value = true
@@ -133,7 +166,7 @@ async function exportRows() {
           </option>
         </select>
       </label>
-      <button class="primary" :disabled="loading || loadingRows || exporting">Apply report filters</button>
+      <button class="primary" :disabled="loading || loadingRows || exporting || comparing">Apply report filters</button>
     </form>
     <p v-if="loading" role="status">Loading reports…</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -154,7 +187,7 @@ async function exportRows() {
         <h2 id="quick-actions-heading">Quick actions</h2>
         <ul class="record-list reports-metrics">
           <li v-for="metric in actions" :key="metric.key">
-            <button class="text-button" :disabled="loading || loadingRows || exporting" @click="drill(metric)">{{ metric.label }}</button>
+            <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
             <strong>{{ metric.count }}</strong>
           </li>
         </ul>
@@ -163,7 +196,7 @@ async function exportRows() {
         <h2 id="report-metrics-heading">Report metrics</h2>
         <ul class="record-list reports-metrics">
           <li v-for="metric in metrics" :key="metric.key">
-            <button class="text-button" :disabled="loading || loadingRows || exporting" @click="drill(metric)">{{ metric.label }}</button>
+            <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
             <strong>{{ metric.count }}</strong>
           </li>
         </ul>
@@ -174,6 +207,27 @@ async function exportRows() {
           <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
         </div>
         <p>{{ active.definition }}</p>
+        <button type="button" class="secondary" :disabled="comparing || loading || loadingRows" @click="compare">Compare with previous period</button>
+        <p v-if="comparing" role="status">Loading period comparison…</p>
+        <section v-if="comparison" class="structure-editor" aria-label="Period comparison">
+          <h3>Period comparison</h3>
+          <p>{{ comparison.difference > 0 ? '+' : '' }}{{ comparison.difference }} records
+            <template v-if="comparison.change_percent !== null"> · {{ comparison.change_percent }}%</template>
+          </p>
+          <p v-if="comparison.change_percent === null">Percentage change is unavailable with a zero baseline.</p>
+          <ul class="period-bars">
+            <li v-for="(period, name) in { Current: comparison.current, Previous: comparison.previous }" :key="name">
+              <strong>{{ name }} · {{ period.count }}</strong>
+              <div class="period-track" aria-hidden="true"><span :style="{ width: periodWidth(period.count, comparison) }"></span></div>
+              <p>{{ period.filters.from }} through {{ period.filters.to }} UTC</p>
+              <button type="button" class="text-button" :disabled="loading || loadingRows || comparing" @click="openPeriod(period)">View {{ name.toLowerCase() }} records</button>
+              <details>
+                <summary>{{ name }} daily counts</summary>
+                <ul class="record-list"><li v-for="day in period.daily" :key="day.date"><time :datetime="day.date">{{ day.date }}</time><span>{{ day.count }}</span></li></ul>
+              </details>
+            </li>
+          </ul>
+        </section>
         <p v-if="loadingRows" role="status">Loading matching records…</p>
         <template v-if="details">
           <p>{{ details.total }} matching {{ details.total === 1 ? 'record' : 'records' }}<template v-if="details.exportable_count > 0 && details.exportable_count < details.total"> · {{ details.exportable_count }} available to export</template></p>

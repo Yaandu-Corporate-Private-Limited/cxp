@@ -82,6 +82,30 @@ class ReportingTest extends TestCase
         $this->getJson('/api/v1/reports')->assertForbidden();
     }
 
+    public function test_period_comparison_zero_fills_days_and_respects_report_scope(): void
+    {
+        [$north, $department, , $current] = $this->records('North');
+        [, , , $hidden] = $this->records('South');
+        $other = DB::table('tickets')->find($current);
+        $row = (array) $other;
+        unset($row['id']);
+        $row['reference'] = (string) Str::ulid();
+        $row['created_at'] = '2026-01-02 23:59:59';
+        DB::table('tickets')->insert($row);
+        DB::table('tickets')->whereIn('id', [$current, $hidden])->update(['created_at' => '2026-01-03 00:00:00']);
+        $worker = User::factory()->create();
+        $this->grant($worker->id, 'quality_assurance_manager', $north, $department);
+        $this->signIn($worker);
+        $route = '/api/v1/reports/comparison/tickets_open';
+        $this->getJson($route.'?from=2026-01-03&to=2026-01-04')->assertOk()
+            ->assertJsonPath('current.count', 1)->assertJsonPath('previous.count', 1)
+            ->assertJsonPath('previous.filters.from', '2026-01-01')->assertJsonPath('previous.filters.to', '2026-01-02')
+            ->assertJsonPath('current.daily', [['date' => '2026-01-03', 'count' => 1], ['date' => '2026-01-04', 'count' => 0]])
+            ->assertJsonPath('difference', 0)->assertJsonPath('change_percent', 0);
+        $this->getJson($route.'?from=2026-01-01&to=2026-01-02')->assertOk()->assertJsonPath('change_percent', null);
+        $this->getJson($route.'?from=2024-01-01&to=2026-01-01')->assertUnprocessable();
+    }
+
     private function records(string $name): array
     {
         $branch = DB::table('branches')->insertGetId(['name' => $name, 'code' => Str::random(12), 'timezone' => 'UTC']);
