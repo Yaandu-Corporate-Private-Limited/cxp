@@ -3,17 +3,22 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 
+type Locale = 'en' | 'ta'
+
 type Form = {
   organisation: string
   branches: { id: number; name: string }[]
   channel: { name: string; kind: string } | null
   consent_version: string
+  questions_version: string | null
+  questions: { id: string; required: boolean; label: Record<Locale, string>; options: Record<string, Record<Locale, string>> }[]
 }
 const route = useRoute()
 const endpoint = '/api/v1/public/feedback' + (route.params.key ? '/' + encodeURIComponent(String(route.params.key)) : '')
 const form = ref<Form | null>(null)
 const branch = ref<number | null>(null)
-const language = ref('en')
+const language = ref<Locale>('en')
+const answers = ref<Record<string, string>>({})
 const message = ref('')
 const contact = ref('')
 const rating = ref<number | null>(null)
@@ -29,18 +34,21 @@ const text = computed(() => language.value === 'ta' ? {
   contact: 'மின்னஞ்சல் (விருப்பம்)', rating: 'மதிப்பீடு (விருப்பம்)', noRating: 'மதிப்பீடு இல்லை',
   consent: 'எனது கருத்தை மதிப்பாய்வு செய்யவும், மின்னஞ்சல் கொடுத்திருந்தால் என்னைத் தொடர்புகொள்ளவும் சம்மதிக்கிறேன்.',
   submit: 'கருத்தை அனுப்பவும்', submitted: 'உங்கள் கருத்து பெறப்பட்டது.', reference: 'குறிப்பு எண்',
+  option: 'ஒரு பதிலைத் தேர்ந்தெடுக்கவும்',
   instruction: 'உங்கள் அனுபவத்தைப் பகிரவும். மருத்துவ விவரங்கள் அல்லது அடையாள எண்களைச் சேர்க்க வேண்டாம்.',
 } : {
   title: 'Share feedback', branch: 'Branch', select: 'Select a branch', message: 'Your feedback',
   contact: 'Email (optional)', rating: 'Rating (optional)', noRating: 'No rating',
   consent: 'I agree that this organisation may review my feedback and contact me if I provide an email address.',
   submit: 'Send feedback', submitted: 'Your feedback has been received.', reference: 'Reference',
+  option: 'Select an answer',
   instruction: 'Tell us about your experience. Leave out medical details and identity numbers.',
 })
 
 onMounted(async () => {
   try {
     form.value = (await api.get<Form>(endpoint)).data
+    answers.value = Object.fromEntries(form.value.questions.map(question => [question.id, '']))
     if (form.value.branches.length === 1) branch.value = form.value.branches[0].id
   } catch (failure) {
     error.value = errorMessage(failure, 'This feedback form is unavailable.')
@@ -55,6 +63,7 @@ async function submit() {
     branch_id: branch.value, message: message.value, contact_email: contact.value || null,
     language: language.value, rating: rating.value, consent: consent.value,
     consent_version: form.value.consent_version,
+    ...(form.value.questions_version ? { questions_version: form.value.questions_version, answers: answers.value } : {}),
   }
   const serialized = JSON.stringify(payload)
   if (serialized !== previousPayload) {
@@ -66,6 +75,7 @@ async function submit() {
     reference.value = data.reference
     tracking.value = data.tracking_code ?? ''
     message.value = ''
+    answers.value = {}
     contact.value = ''
     previousPayload = ''
     submissionKey = ''
@@ -110,6 +120,12 @@ async function submit() {
             <select v-model="rating"><option :value="null">{{ text.noRating }}</option><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select>
           </label>
           <label>{{ text.message }} <textarea v-model="message" rows="5" minlength="5" maxlength="4000" required></textarea></label>
+          <label v-for="question in form.questions" :key="question.id">{{ question.label[language] }}
+            <select v-model="answers[question.id]" :required="question.required">
+              <option value="">{{ text.option }}</option>
+              <option v-for="(label, choice) in question.options" :key="choice" :value="choice">{{ label[language] }}</option>
+            </select>
+          </label>
           <label>{{ text.contact }} <input v-model="contact" type="email" autocomplete="email" maxlength="254"></label>
           <label class="check-label"><input v-model="consent" type="checkbox" required> {{ text.consent }}</label>
           <button class="primary" :disabled="busy">{{ text.submit }}</button>

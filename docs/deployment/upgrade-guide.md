@@ -15,3 +15,7 @@ The Compose edge refreshes the PHP application address through Docker DNS every 
 ## Local readiness load check
 
 With the local Compose edge running, use `python3 scripts/readiness-load.py --requests 200 --concurrency 8`. The script only connects to the local readiness endpoint and prints successes, failures and latency percentiles for successful requests. It exits with status 1 if a request fails. The Compose CI smoke test uses 24 requests and four workers. Representative pilot testing still requires approved traffic, a staging environment and agreed acceptance targets.
+
+## Dependency inventory
+
+Run `python3 scripts/dependency-inventory.py > dependency-inventory.json` with Python 3.11 or newer to generate an offline inventory from the Composer, npm and classifier lockfiles. It reports package names and locked versions. Capture OS packages and perform vulnerability scanning separately when preparing a production image. Set `APP_VERSION` to the release label to display it in Operations, and record changes in the [changelog](../../CHANGELOG.md).

@@ -95,3 +95,25 @@ php artisan yaandu:licence-check /path/to/licence.json /path/to/licence.sig /pat
 The command accepts a version 1 JSON manifest with five fields. Use an integer `version` of 1, a case-sensitive `installation_id`, a lowercase `edition` identifier, and `issued_at` and `expires_at` as UTC timestamps in YYYY-MM-DDTHH:MM:SSZ format. The issuer signs the exact JSON bytes using RSA PKCS#1 v1.5 with SHA-256. Supply the detached signature as standard Base64 and the issuer's RSA public key as a PEM public key of at least 2048 bits. Keep the installation clock accurate. The expiry time is exclusive.
 
 A valid result prints JSON containing the edition and exits with status 0. A rejection prints a machine-readable reason and exits with status 1. The command reads local files and evaluates the licence against the installation ID and clock. Edition access continues to use the installation's local feature flags.
+
+## Operations console
+
+After MFA, open **Operations** with an installation-wide organisation administrator account. System health shows database and queue connectivity, Horizon's status, classifier settings and the release label if the operator set `APP_VERSION`. Feedback retention shows aggregate estimates and the last ten purge runs. Audit history supports contact access and report export filters and lists staff IDs, resource identifiers and timestamps. The console omits audit payloads and provides read-only access.
+
+## Configurable feedback questions
+
+The installation operator can set `questions` in `config/feedback.php` and rebuild the application. The same single-choice questions appear on direct, QR and embedded public feedback. Use unique, stable lowercase IDs with letters, numbers and underscores, starting with a letter. Supply both English and Tamil for every question and option. For example, one question entry can be configured as follows.
+
+```php
+[
+    'id' => 'arrival',
+    'required' => false,
+    'label' => ['en' => 'Was arrival straightforward?', 'ta' => 'வருகை எளிதாக இருந்ததா?'],
+    'options' => [
+        'yes' => ['en' => 'Yes', 'ta' => 'ஆம்'],
+        'no' => ['en' => 'No', 'ta' => 'இல்லை'],
+    ],
+],
+```
+
+A customer must refresh a form if its questions change before submission. Staff with access to a feedback item can view the submitted question and answer labels in its detail. The labels remain as submitted even after configuration changes.

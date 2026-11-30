@@ -8,9 +8,9 @@ paths:
   /api/v1/public/feedback:
     get:
       security: []
-      summary: Get public branding, active branches and the consent version
+      summary: Get public branding, active branches, consent version and configured questions
       responses:
-        '200': {description: Public form metadata}
+        '200': {description: Public form metadata with questions and a nullable questions_version}
     post:
       security: []
       summary: Submit direct feedback at the selected branch
@@ -28,7 +28,7 @@ paths:
       security: []
       summary: Get public form metadata for an active QR or website channel
       responses:
-        '200': {description: Public form metadata}
+        '200': {description: Public form metadata with questions and a nullable questions_version}
         '404': {description: Channel unavailable}
     post:
       security: []
@@ -74,7 +74,7 @@ paths:
     get:
       summary: View feedback detail and scoped duplicate candidates and activity
       responses:
-        '200': {description: Scoped feedback detail}
+        '200': {description: Scoped feedback detail including submitted question and answer labels}
         '404': {description: Record missing, expired or outside scope}
   /api/v1/feedback/{reference}/triage:
     parameters: [{$ref: '#/components/parameters/Reference'}]
@@ -190,6 +190,13 @@ components:
                 properties:
                   consent: {type: boolean, const: true}
                   consent_version: {type: string}
+                questions_version:
+                  type: string
+                  description: Required when the form supplies a questions version
+                answers:
+                  type: object
+                  additionalProperties: {type: string}
+                  description: Configured question IDs mapped to configured option IDs. Required questions must be answered.
                   contact_email: {type: [string, 'null'], format: email, maxLength: 254}
     StaffFeedback:
       required: true

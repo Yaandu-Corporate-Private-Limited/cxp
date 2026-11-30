@@ -1,6 +1,8 @@
 <?php
 
 return [
+    // Installation-wide single-choice questions with stable IDs and English and Tamil labels.
+    'questions' => [],
     'consent_version' => 'feedback-v1',
     'retention_days' => [
         'direct' => 180,

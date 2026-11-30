@@ -3,6 +3,34 @@ info:
   title: Yaandu CX Operations
   version: 0.10.0
 paths:
+  /api/v1/operations/status:
+    get:
+      summary: Inspect installation health and nonsecret runtime settings
+      description: Requires an MFA-verified installation-wide organisation administrator.
+      responses:
+        '200': {description: Database and queue connectivity, Horizon state, configured release and classifier settings}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
+  /api/v1/operations/audit:
+    get:
+      summary: View a page of redacted audit events
+      description: Installation-wide administrator access. Event metadata excludes changed values and payloads.
+      parameters:
+        - {name: before, in: query, schema: {type: integer, minimum: 1}, description: Exclusive event ID for older records}
+        - {name: action, in: query, schema: {type: string, maxLength: 80}, description: Exact event action}
+      responses:
+        '200': {description: Up to 25 events and a nullable next_before cursor}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
+        '422': {description: Invalid filter or cursor}
+  /api/v1/operations/retention:
+    get:
+      summary: Inspect aggregate purge eligibility and recent feedback runs
+      description: Requires an MFA-verified installation-wide organisation administrator.
+      responses:
+        '200': {description: Read-only purge preview and up to 10 recent feedback purge runs}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
   /api/v1/integrations/feedback/events:
     post:
       summary: Accept one signed first-party feedback event

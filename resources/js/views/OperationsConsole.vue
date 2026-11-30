@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { api, errorMessage } from '../session'
+
+type Status = {
+  database: boolean
+  queue: boolean
+  worker: 'not_configured' | 'unavailable' | 'inactive' | 'paused' | 'running'
+  release: string | null
+  classification: { enabled: boolean; service_enabled: boolean; confidence_threshold: number }
+}
+type AuditRow = { id: number; actor_id: number; action: string; resource_id: string; occurred_at: string }
+type AuditPage = { data: AuditRow[]; next_before: number | null }
+type Retention = {
+  preview: { cutoff: string; eligible: number; deferred_evidence: number; case_links_detached: number }
+  runs: { id: number; cutoff: string; deleted: number; deferred: number; completed_at: string | null }[]
+}
+
+const status = ref<Status>()
+const retention = ref<Retention>()
+const audit = ref<AuditPage>()
+const action = ref('')
+const activeAction = ref('')
+const errors = ref<Record<string, string>>({})
+const busy = ref<Record<string, boolean>>({})
+const workerLabels = {
+  not_configured: 'Not configured', unavailable: 'Unavailable', inactive: 'Inactive', paused: 'Paused', running: 'Running',
+}
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+
+async function load<T>(key: string, target: { value: T | undefined }, params?: object) {
+  if (busy.value[key]) return
+  busy.value[key] = true
+  errors.value[key] = ''
+  try {
+    target.value = (await api.get<T>('/api/v1/operations/' + key, { params })).data
+  } catch (failure) {
+    errors.value[key] = errorMessage(failure, 'Could not load this section.')
+  } finally {
+    busy.value[key] = false
+  }
+}
+
+function loadAudit(before?: number) {
+  return load('audit', audit, { action: activeAction.value || undefined, before })
+}
+
+function filterAudit() {
+  activeAction.value = action.value
+  return loadAudit()
+}
+
+function refresh() {
+  return Promise.all([load('status', status), load('retention', retention), loadAudit()])
+}
+
+onMounted(refresh)
+</script>
+
+<template>
+  <h1>Operations</h1>
+  <p><button type="button" class="secondary" :disabled="Object.values(busy).some(Boolean)" @click="refresh">Refresh operations</button></p>
+
+  <section class="panel" aria-labelledby="operations-health">
+    <h2 id="operations-health">System health</h2>
+    <p v-if="errors.status" class="error" role="alert">{{ errors.status }}</p>
+    <p v-if="busy.status" role="status">Checking system health…</p>
+    <dl v-if="status" class="operations-metrics">
+      <div><dt>Database</dt><dd>{{ status.database ? 'Ready' : 'Unavailable' }}</dd></div>
+      <div><dt>Queue connectivity</dt><dd>{{ status.queue ? 'Ready' : 'Unavailable' }}</dd></div>
+      <div><dt>Horizon worker</dt><dd>{{ workerLabels[status.worker] }}</dd></div>
+      <div><dt>Release</dt><dd>{{ status.release || 'Unspecified' }}</dd></div>
+      <div><dt>Feedback classification</dt><dd>{{ status.classification.enabled ? 'Enabled' : 'Disabled' }}</dd></div>
+      <div><dt>Classifier service</dt><dd>{{ status.classification.service_enabled ? 'Enabled' : 'Disabled' }}</dd></div>
+      <div><dt>Review confidence threshold</dt><dd>{{ Math.round(status.classification.confidence_threshold * 100) }}%</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel" aria-labelledby="operations-retention">
+    <h2 id="operations-retention">Feedback retention</h2>
+    <p v-if="errors.retention" class="error" role="alert">{{ errors.retention }}</p>
+    <p v-if="busy.retention" role="status">Checking retention…</p>
+    <template v-if="retention">
+      <p>Preview as of {{ date.format(new Date(retention.preview.cutoff)) }} UTC</p>
+      <dl class="operations-metrics">
+        <div><dt>Eligible for purge</dt><dd>{{ retention.preview.eligible }}</dd></div>
+        <div><dt>Deferred with evidence</dt><dd>{{ retention.preview.deferred_evidence }}</dd></div>
+        <div><dt>Case links that would detach</dt><dd>{{ retention.preview.case_links_detached }}</dd></div>
+      </dl>
+      <h3>Recent purge runs</h3>
+      <p v-if="retention.runs.length === 0">No purge runs recorded.</p>
+      <ul v-else class="operations-history">
+        <li v-for="run in retention.runs" :key="run.id">
+          <strong>{{ date.format(new Date(run.cutoff)) }} UTC cutoff</strong>
+          <span>{{ run.deleted }} deleted · {{ run.deferred }} deferred · {{ run.completed_at ? 'Completed' : 'Completion unrecorded' }}</span>
+        </li>
+      </ul>
+    </template>
+  </section>
+
+  <section class="panel" aria-labelledby="operations-audit">
+    <h2 id="operations-audit">Audit history</h2>
+    <form class="operations-filter" @submit.prevent="filterAudit">
+      <label>Audit action
+        <select v-model="action">
+          <option value="">All actions</option>
+          <option value="feedback.contact.viewed">Feedback contact access</option>
+          <option value="report.exported">Report exports</option>
+        </select>
+      </label>
+      <button type="submit" class="secondary" :disabled="busy.audit">Apply audit filter</button>
+    </form>
+    <p v-if="errors.audit" class="error" role="alert">{{ errors.audit }}</p>
+    <p v-if="busy.audit" role="status">Loading audit history…</p>
+    <template v-if="audit">
+      <p v-if="audit.data.length === 0">No audit events match this view.</p>
+      <ul v-else class="operations-history">
+        <li v-for="event in audit.data" :key="event.id">
+          <strong>{{ event.action }}</strong>
+          <span>{{ date.format(new Date(event.occurred_at)) }} UTC · Staff {{ event.actor_id }} · Resource {{ event.resource_id }}</span>
+        </li>
+      </ul>
+      <button v-if="audit.next_before !== null" type="button" class="secondary" :disabled="busy.audit" @click="loadAudit(audit.next_before)">
+        Older events
+      </button>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+section { margin-bottom: 1rem; }
+.operations-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; }
+.operations-metrics dt { font-size: .875rem; }
+.operations-metrics dd { font-weight: 650; margin: .25rem 0 0; }
+.operations-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.operations-history { list-style: none; padding: 0; }
+.operations-history li { border-bottom: 1px solid var(--line, #d7dfe3); padding: .75rem 0; overflow-wrap: anywhere; }
+.operations-history span { display: block; margin-top: .25rem; }
+</style>

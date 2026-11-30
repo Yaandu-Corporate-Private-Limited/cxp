@@ -84,6 +84,48 @@ class OperationsTest extends TestCase
         $this->artisan('yaandu:health')->expectsOutput('database unavailable')->assertFailed();
     }
 
+    public function test_operations_require_verified_administration_and_redact_audit_payloads(): void
+    {
+        $base = '/api/v1/operations/';
+        foreach (['status', 'retention', 'audit'] as $section) {
+            $this->getJson($base.$section)->assertUnauthorized();
+        }
+
+        $branch = DB::table('branches')->insertGetId(['name' => 'Synthetic', 'code' => 'synthetic', 'timezone' => 'UTC']);
+        $staff = User::factory()->create();
+        DB::table('staff_grants')->insert(['user_id' => $staff->id, 'role' => 'branch_manager', 'branch_id' => $branch]);
+        $this->signIn($staff);
+        foreach (['status', 'retention', 'audit'] as $section) {
+            $this->getJson($base.$section)->assertForbidden();
+        }
+
+        $administrator = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($administrator);
+        $this->withSession(['staff.mfa_fingerprint' => 'stale']);
+        $this->getJson($base.'audit')->assertForbidden();
+        $this->withSession(['staff.mfa_fingerprint' => $administrator->mfaFingerprint()]);
+        config(['app.version' => 'synthetic-release', 'queue.default' => 'sync']);
+        $this->getJson($base.'status')->assertOk()
+            ->assertJsonPath('database', true)->assertJsonPath('worker', 'not_configured')
+            ->assertJsonPath('release', 'synthetic-release')->assertJsonPath('classification.enabled', true);
+        $this->getJson($base.'retention')->assertOk()->assertJsonPath('preview.eligible', 0)->assertJsonCount(0, 'runs');
+        $this->assertDatabaseCount('retention_runs', 0);
+
+        foreach (range(1, 26) as $number) {
+            DB::table('audit_events')->insert([
+                'actor_id' => $administrator->id, 'action' => $number === 1 ? 'feedback.contact.viewed' : 'report.exported',
+                'resource_id' => 'synthetic-'.$number, 'changed_fields' => '["payload-canary"]', 'occurred_at' => now(),
+            ]);
+        }
+        $before = $this->getJson($base.'audit')->assertOk()->assertJsonCount(25, 'data')
+            ->assertJsonPath('data.0.resource_id', 'synthetic-26')->assertDontSee('payload-canary')->json('next_before');
+        $this->getJson($base.'audit?before='.$before)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.resource_id', 'synthetic-1')->assertJsonPath('next_before', null);
+        $this->getJson($base.'audit?action=feedback.contact.viewed')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.actor_id', $administrator->id)->assertJsonMissingPath('data.0.changed_fields');
+        $this->getJson($base.'audit?before=0')->assertUnprocessable()->assertJsonValidationErrors('before');
+    }
+
     public function test_connections_keep_branch_scope_and_isolate_replay_across_rotation(): void
     {
         $north = DB::table('branches')->insertGetId(['name' => 'North', 'code' => 'north', 'timezone' => 'UTC']);

@@ -29,6 +29,8 @@ class FeedbackIntake
                 'submitted_by' => $input['submitted_by'] ?? null,
                 'source' => $source->kind(),
                 'message' => Crypt::encryptString($input['message']),
+                'question_answers' => isset($input['question_answers'])
+                    ? Crypt::encryptString(json_encode($input['question_answers'], JSON_THROW_ON_ERROR)) : null,
                 'contact_email' => isset($input['contact_email']) ? Crypt::encryptString($input['contact_email']) : null,
                 'tracking_digest' => $tracking === null ? null : CustomerAccess::digest('customer-tracking-check', $tracking),
                 'consent_version' => $input['consent_version'] ?? null,

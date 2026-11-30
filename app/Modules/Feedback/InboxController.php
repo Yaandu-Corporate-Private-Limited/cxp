@@ -63,6 +63,8 @@ class InboxController
         $row = $this->records($request)->where('reference', $reference)->firstOrFail();
         $data = $this->summary($row) + [
             'message' => Crypt::decryptString($row->message),
+            'question_answers' => $row->question_answers === null ? []
+                : json_decode(Crypt::decryptString($row->question_answers), true, flags: JSON_THROW_ON_ERROR),
             'contact_email' => $row->contact_email !== null
                 && $this->access->allows($request->user(), 'feedback.contact', (int) $row->branch_id, $this->department($row))
                 ? Crypt::decryptString($row->contact_email) : null,

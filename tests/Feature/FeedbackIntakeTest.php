@@ -36,6 +36,47 @@ class FeedbackIntakeTest extends TestCase
         $this->getJson('/api/v1/feedback/'.$reference)->assertUnauthorized();
     }
 
+    public function test_configured_questions_are_localised_validated_and_retained_with_feedback(): void
+    {
+        $branch = $this->branch('north');
+        $question = [
+            'id' => 'arrival',
+            'required' => true,
+            'label' => ['en' => 'Was arrival straightforward?', 'ta' => 'வருகை எளிதாக இருந்ததா?'],
+            'options' => ['yes' => ['en' => 'Yes', 'ta' => 'ஆம்'], 'no' => ['en' => 'No', 'ta' => 'இல்லை']],
+        ];
+        config(['feedback.questions' => [$question]]);
+        $route = '/api/v1/public/feedback';
+        $version = $this->getJson($route)->assertOk()->assertJsonPath('questions.0.label.ta', $question['label']['ta'])
+            ->json('questions_version');
+        $payload = [...$this->payload($branch), 'language' => 'ta', 'questions_version' => $version];
+        $this->postJson($route, $payload, $this->key())->assertUnprocessable()->assertJsonValidationErrors('answers.arrival');
+        $this->postJson($route, [...$payload, 'answers' => ['arrival' => 'unknown']], $this->key())
+            ->assertUnprocessable()->assertJsonValidationErrors('answers.arrival');
+        $this->postJson($route, [...$payload, 'answers' => ['arrival' => 'yes', 'unknown' => 'x']], $this->key())
+            ->assertUnprocessable()->assertJsonValidationErrors('answers');
+
+        $key = $this->key();
+        $payload['answers'] = ['arrival' => 'yes'];
+        $reference = $this->postJson($route, $payload, $key)->assertCreated()->json('reference');
+        $this->postJson($route, $payload, $key)->assertOk()->assertJsonPath('reference', $reference);
+        $this->postJson($route, [...$payload, 'answers' => ['arrival' => 'no']], $key)->assertConflict();
+        $stored = DB::table('feedback')->where('reference', $reference)->value('question_answers');
+        $this->assertStringNotContainsString($question['label']['ta'], $stored);
+
+        config(['feedback.questions' => [[...$question, 'label' => ['en' => 'New label', 'ta' => 'புதிய கேள்வி']]]]);
+        $this->postJson($route, $payload, $this->key())->assertUnprocessable()->assertJsonValidationErrors('questions_version');
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->getJson('/api/v1/feedback/'.$reference)->assertOk()->assertJsonPath('data.question_answers.0', [
+            'id' => 'arrival', 'question' => $question['label']['ta'], 'answer' => 'ஆம்', 'choice' => 'yes',
+        ]);
+        $this->getJson('/api/v1/feedback')->assertOk()->assertJsonMissingPath('data.0.question_answers');
+
+        DB::table('feedback')->where('reference', $reference)->update(['expires_at' => now()->subHour()]);
+        $this->artisan('feedback:purge-expired')->assertSuccessful();
+        $this->assertDatabaseMissing('feedback', ['reference' => $reference]);
+    }
+
     public function test_qr_and_widget_use_configured_scope_and_widget_frames_are_restricted(): void
     {
         $this->signIn(User::factory()->create(['is_administrator' => true]));

@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 class IntakeController
 {
-    public function form(?string $key = null): JsonResponse
+    public function form(FeedbackQuestions $questions, ?string $key = null): JsonResponse
     {
         $channel = $key === null ? null : $this->channel($key);
         $branding = DB::table('organisation_settings')->where('id', 1)->first(['name', 'display_name']);
@@ -22,14 +22,16 @@ class IntakeController
             'channel' => $channel === null ? null : ['name' => $channel->name, 'kind' => $channel->kind],
             'organisation' => $branding->display_name ?: $branding->name,
             'consent_version' => config('feedback.consent_version'),
+            ...$questions->form(),
         ]);
     }
 
-    public function submit(Request $request, FeedbackIntake $intake, ?string $key = null): JsonResponse
+    public function submit(Request $request, FeedbackIntake $intake, FeedbackQuestions $questions, ?string $key = null): JsonResponse
     {
         $channel = $key === null ? null : $this->channel($key);
         $values = $this->validateFeedback($request, true);
         $branch = $channel === null ? (int) $values['branch_id'] : (int) $channel->branch_id;
+        $answers = $questions->answers($request->only(['questions_version', 'answers']), $values['language']);
         $department = $channel?->department_id;
         $source = $channel === null
             ? new FirstPartyFeedbackSource('direct', (string) $branch)
@@ -38,6 +40,7 @@ class IntakeController
         return $this->persist($intake, $request, $source, [
             ...$this->payload($values, $branch, $department),
             'channel_id' => $channel?->id,
+            ...($answers === [] ? [] : ['question_answers' => $answers]),
             'consent_version' => config('feedback.consent_version'),
         ]);
     }

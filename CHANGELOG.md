@@ -1,0 +1,11 @@
+# Changelog
+
+## Unreleased
+
+- Added administrator Operations for health, worker state, redacted audit history and feedback retention.
+- Added optional configurable English and Tamil questions for direct, QR and embedded feedback.
+- Added offline dependency inventory generation from the PHP, JavaScript and classifier lockfiles.
+- Added encrypted restore and readiness load smoke checks and improved local gateway recovery after app replacement.
+- Expanded the shared classifier's synthetic safety regression coverage.
+
+See the [implementation and verification notes](docs/progress/current-status.md).
