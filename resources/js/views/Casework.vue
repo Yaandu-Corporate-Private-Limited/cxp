@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAxiosError } from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../session'
@@ -201,7 +202,14 @@ function updateCase() {
   const reference = detail.value?.reference
   if (!reference) return
   return perform(async () => {
-    await api.put('/api/v1/cases/' + reference, { status: caseStatus.value, owner_id: caseOwnerId.value, reason: caseReason.value })
+    try {
+      await api.put('/api/v1/cases/' + reference, { status: caseStatus.value, owner_id: caseOwnerId.value, reason: caseReason.value })
+    } catch (failure) {
+      if (isAxiosError(failure) && failure.response?.status === 409 && detail.value?.reference === reference) {
+        caseStatus.value = detail.value.status
+      }
+      throw failure
+    }
     await load(page.value)
     await openCase(reference)
   }, 'Case updated.')

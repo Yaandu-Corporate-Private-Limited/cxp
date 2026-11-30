@@ -275,6 +275,9 @@ test('verified administrator can navigate and persist organisation settings', as
   await caseDetail.getByLabel('Change reason').fill('Synthetic closure check')
   await caseDetail.getByRole('button', { name: 'Save case changes' }).click()
   await expect(page.getByRole('alert')).toHaveText('Resolve all mandatory tickets before closing this case.')
+  await expect(caseDetail.getByRole('combobox', { name: 'Case status' })).toHaveValue('open')
+  await page.getByRole('alert').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('mandatory-ticket-closure-blocked.png') })
   await caseDetail.getByRole('button', { name: 'Investigate billing' }).click()
 
   const ticket = page.getByRole('region', { name: 'Investigate billing' })

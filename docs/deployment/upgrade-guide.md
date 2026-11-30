@@ -19,3 +19,7 @@ With the local Compose edge running, use `python3 scripts/readiness-load.py --re
 ## Dependency inventory
 
 Run `python3 scripts/dependency-inventory.py > dependency-inventory.json` with Python 3.11 or newer to generate an offline inventory from the Composer, npm and classifier lockfiles. It reports package names and locked versions. Capture OS packages and perform vulnerability scanning separately when preparing a production image. Set `APP_VERSION` to the release label to display it in Operations, and record changes in the [changelog](../../CHANGELOG.md).
+
+## Mandatory ticket closure constraint
+
+The PostgreSQL migration inspects existing cases before installing the write guards. Schedule it in the migration window because it takes write locks on cases and tickets. If it rejects existing data, review the affected cases with the accountable owners. Reopen the parent or complete and verify the required work through the authorized workflow before retrying. The migration makes no data correction automatically.
