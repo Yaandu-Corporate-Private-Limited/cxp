@@ -65,3 +65,28 @@ Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff f
 ## Sprint 13.2 workflow designer
 
 Chromium passed nine cases at 1440×900, 768×1024 and 390×844. The workflow journey previewed a published version, removed a required path, checked the validation message, restored the path and published a valid draft. Designer captures in `test-results/sprint-13-workflow-designer` were visually reviewed at all three widths.
+
+## Application-wide UI audit
+
+### Method and coverage
+
+Used the disposable Playwright SQLite fixture server with synthetic data and Chromium at 1440×900, 768×1024, and 390×844. Captures include route entry and populated workflows. The inventory verifies a visible page title, settled staff loading states, and no document-level horizontal overflow. The underlying application migration, API, permissions and business rules were outside this visual change.
+
+| Screen family | Reviewed routes and states | Finding and refinement |
+|---|---|---|
+| Staff access | Sign-in, authenticator, password recovery and reset, invitation, SSO unavailable fallback | Entry cards had excessive vertical dead space on compact screens and weak button hierarchy. Shared entry primitives now bring forms into view and give primary actions consistent targets. |
+| Workspace and administration | Workspace, account, organisation settings, guided setup, structure, staff, operations, integration connections, notification templates and workflow policies | The long rail made daily work difficult to find and displaced mobile content. Grouped links and collapsed narrow navigation reveal the page sooner. White panels, consistent controls and the removal of the perimeter focus outline improve scanning. |
+| Service operations | Inbox, AI classification review, feedback channels, case list, ticket list and Kanban, parent case, ticket detail, deadlines, response review, notices | View buttons competed with the case-creation action. The casework toolbar separates them. List state and urgency use compact labels with readable text. Row metadata remains readable and wraps at narrow widths. |
+| Performance | Reports and actions, executive and branch role dashboards, report builder, scheduled reports, improvement plans, recognition and management assistant | Action queues were below diagnostic cards. The new layout promotes drill-downs, aligns comparable values, adds a compact dashboard period and role header, prioritizes nonzero exception metrics, and keeps chart values and denominators readable alongside bars. |
+| Public intake and resolution | Direct feedback, QR feedback, widget, Tamil questions, email verification, attachment, receipt, tracking sign-in, case messages, reply, decision and reopening | Tracking gave the resolution decision the same visual weight as replying. The decision now follows the response and precedes the reply form. On mobile, headings and fields start near the top, primary buttons span the panel, and case identifiers wrap. |
+
+The audit covers implemented screens and the representative states above. Live enterprise SSO, cross-device hardware and assistive-technology verification require their respective environments. Chromium screenshots are viewport evidence and do not substitute for those checks.
+
+Spot-checked contrast on the shared palette. Body text, muted text, primary action, selection, error and urgency ranged from 6.50:1 to 15.80:1. Control borders measured 3.64:1 and the focus ring 5.99:1 against white.
+
+### Verification results
+
+- The default Chromium suite passed 21 checks. The three edition-specific checks were skipped there and passed in a separate Standard run.
+- The matched inventory covers 32 screen states per viewport. Existing populated workflow captures add case creation and closure, ticket deadlines, response review, dashboards, comparison and customer reopening.
+- SQLite passed 70 backend tests with one PostgreSQL-only test skipped. The two frontend unit tests, TypeScript, Vite, and PHP formatting checks passed.
+- The screenshot gallery is under `test-results/visual-audit/index.html` in the local checkout. Re-run the inventory with `npm run test:e2e -- tests/browser/visual-inventory.spec.ts`.

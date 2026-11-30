@@ -118,15 +118,17 @@ function signOut() {
 </script>
 
 <template>
-  <main class="entry">
-    <div class="entry-panel structure-editor feedback-public">
+  <main class="entry customer-entry">
+    <div class="entry-panel feedback-public">
+      <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
       <h1>Track feedback</h1>
       <p v-if="loading" role="status">Checking case access…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
       <template v-if="!loading && !record">
-        <form class="structure-editor" @submit.prevent="signIn">
-          <label>Feedback reference <input v-model="reference" maxlength="26" autocapitalize="characters" required></label>
+        <p class="entry-help">Use the reference from your feedback receipt to view updates and reply privately.</p>
+        <form @submit.prevent="signIn">
+          <label>Feedback reference <input v-model="reference" maxlength="26" autocapitalize="characters" spellcheck="false" required></label>
           <label>Access method
             <select v-model="method" @change="code = ''">
               <option value="tracking">Anonymous tracking code</option>
@@ -139,26 +141,19 @@ function signOut() {
           </label>
           <button class="primary" :disabled="busy">View my case</button>
         </form>
+        <RouterLink class="entry-footer" to="/feedback">Send new feedback</RouterLink>
       </template>
       <template v-else-if="record">
-        <div class="section-heading">
-          <div><strong>{{ record.reference }}</strong><p>{{ label(record.status) }}</p></div>
+        <div class="section-heading customer-case-summary">
+          <div><span class="case-state">{{ label(record.status) }}</span><strong class="case-reference">{{ record.reference }}</strong></div>
           <button class="secondary" :disabled="busy" @click="signOut">Sign out</button>
         </div>
         <h2>Messages from the organisation</h2>
         <p v-if="!record.messages.length">There are no released messages yet.</p>
-        <ul v-else class="record-list">
+        <ul v-else class="record-list customer-messages">
           <li v-for="item in record.messages" :key="item.version"><p class="feedback-message">{{ item.message }}</p></li>
         </ul>
-        <h2>Your replies</h2>
-        <ul v-if="record.replies.length" class="record-list">
-          <li v-for="item in record.replies" :key="item.id"><p class="feedback-message">{{ item.message }}</p></li>
-        </ul>
-        <form class="structure-editor" @submit.prevent="reply">
-          <label>Private reply <textarea v-model="message" rows="3" maxlength="4000" required></textarea></label>
-          <button class="secondary" :disabled="busy">Send reply</button>
-        </form>
-        <section v-if="validation" class="structure-editor" aria-labelledby="validation-title">
+        <section v-if="validation" class="customer-decision" aria-labelledby="validation-title">
           <h2 id="validation-title">Resolution decision</h2>
           <p v-if="validation.state === 'unverified_closed'">Closed without your confirmation. You can still request reopening.</p>
           <p v-else-if="validation.state === 'confirmed'">You confirmed the resolution.</p>
@@ -181,6 +176,16 @@ function signOut() {
               </select>
             </label>
             <button class="primary" :disabled="busy">{{ validation.state === 'unverified_closed' ? 'Request reopening' : 'Submit decision' }}</button>
+          </form>
+        </section>
+        <section class="customer-replies" aria-labelledby="reply-title">
+          <h2 id="reply-title">Your replies</h2>
+          <ul v-if="record.replies.length" class="record-list customer-messages">
+            <li v-for="item in record.replies" :key="item.id"><p class="feedback-message">{{ item.message }}</p></li>
+          </ul>
+          <form class="structure-editor" @submit.prevent="reply">
+            <label>Private reply <textarea v-model="message" rows="3" maxlength="4000" required></textarea></label>
+            <button class="secondary" :disabled="busy">Send reply</button>
           </form>
         </section>
       </template>

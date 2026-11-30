@@ -157,14 +157,14 @@ async function submit() {
 </script>
 
 <template>
-  <main class="entry" :lang="language">
+  <main class="entry customer-entry" :class="{ 'embedded-feedback': route.path.startsWith('/feedback/widget/') }" :lang="language">
     <div class="entry-panel feedback-public">
       <p v-if="form" class="brand">{{ form.organisation }}</p>
       <h1>{{ text.title }}</h1>
       <p v-if="form?.channel">{{ form.channel.name }}</p>
       <p v-if="!form && !error" role="status">Loading feedback form…</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <section v-if="reference" role="status">
+      <section v-if="reference" class="feedback-receipt" role="status">
         <h2>{{ text.submitted }}</h2>
         <p>{{ text.reference }} <code>{{ reference }}</code></p>
         <template v-if="tracking">
@@ -179,15 +179,17 @@ async function submit() {
             <select v-model="language"><option value="en">English</option><option value="ta">தமிழ்</option></select>
           </label>
           <p class="form-help">{{ text.instruction }}</p>
-          <label>{{ text.branch }}
-            <select v-model="branch" required :disabled="!!form.channel">
-              <option :value="null" disabled>{{ text.select }}</option>
-              <option v-for="item in form.branches" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select>
-          </label>
-          <label>{{ text.rating }}
-            <select v-model="rating"><option :value="null">{{ text.noRating }}</option><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select>
-          </label>
+          <div class="public-fields">
+            <label>{{ text.branch }}
+              <select v-model="branch" required :disabled="!!form.channel">
+                <option :value="null" disabled>{{ text.select }}</option>
+                <option v-for="item in form.branches" :key="item.id" :value="item.id">{{ item.name }}</option>
+              </select>
+            </label>
+            <label>{{ text.rating }}
+              <select v-model="rating"><option :value="null">{{ text.noRating }}</option><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select>
+            </label>
+          </div>
           <label>{{ text.message }} <textarea v-model="message" rows="5" minlength="5" maxlength="4000" required></textarea></label>
           <label v-for="question in form.questions" :key="question.id">{{ question.label[language] }}
             <select v-model="answers[question.id]" :required="question.required">
@@ -213,6 +215,7 @@ async function submit() {
           <button class="primary" :disabled="busy || sendingCode || (needsEmailCode && !emailChallenge)">{{ text.submit }}</button>
         </form>
       </template>
+      <a v-if="!reference && !route.path.startsWith('/feedback/widget/')" class="entry-footer" href="/track">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track existing feedback' }}</a>
     </div>
   </main>
 </template>

@@ -237,12 +237,14 @@ function closeTicket() {
 </script>
 
 <template>
-  <h1>Cases and tickets</h1>
-  <div class="button-row">
-    <button class="secondary" :aria-pressed="view === 'cases'" @click="setView('cases')">Cases</button>
-    <button class="secondary" :aria-pressed="view === 'tickets'" @click="setView('tickets')">Ticket list</button>
-    <button class="secondary" :aria-pressed="view === 'kanban'" @click="setView('kanban')">Ticket Kanban</button>
+  <div class="queue-heading">
+    <h1>Cases and tickets</h1>
     <button v-if="visibleBranches.length" class="primary" @click="startCase">Create case</button>
+  </div>
+  <div class="view-switch" role="group" aria-label="Casework view">
+    <button :aria-pressed="view === 'cases'" @click="setView('cases')">Cases</button>
+    <button :aria-pressed="view === 'tickets'" @click="setView('tickets')">Ticket list</button>
+    <button :aria-pressed="view === 'kanban'" @click="setView('kanban')">Ticket Kanban</button>
   </div>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
@@ -314,11 +316,11 @@ function closeTicket() {
   <p v-if="loading" role="status">Loading cases and tickets…</p>
   <template v-else-if="view === 'cases'">
     <p v-if="!caseRows.length">No cases match the current filters.</p>
-    <ul v-else class="record-list feedback-records"><li v-for="item in caseRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openCase(item.reference)">{{ item.title }}</button><p>{{ item.owner }}</p></div><span>{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
+    <ul v-else class="record-list feedback-records"><li v-for="item in caseRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openCase(item.reference)">{{ item.title }}</button><p>{{ item.owner }}</p></div><span class="queue-status" :class="{ 'queue-urgent': item.priority === 'urgent' || item.priority === 'high' }">{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
   </template>
   <template v-else>
     <p v-if="!ticketRows.length">No tickets match the current filters.</p>
-    <ul v-else-if="view === 'tickets'" class="record-list feedback-records"><li v-for="item in ticketRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openTicket(item.reference)">{{ item.title }}</button><p>{{ item.department }} · {{ item.assignee ?? 'Unassigned' }}</p></div><span>{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
+    <ul v-else-if="view === 'tickets'" class="record-list feedback-records"><li v-for="item in ticketRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openTicket(item.reference)">{{ item.title }}</button><p>{{ item.department }} · {{ item.assignee ?? 'Unassigned' }}</p></div><span class="queue-status" :class="{ 'queue-urgent': item.priority === 'urgent' || item.priority === 'high' }">{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
     <div v-else class="casework-board structure-editor">
       <section v-for="status in ticketStates" :key="status" class="panel"><h2>{{ label(status) }}</h2><ul class="record-list"><li v-for="ticket in ticketRows.filter(item => item.status === status)" :key="ticket.reference"><button class="text-button feedback-message" @click="openTicket(ticket.reference)">{{ ticket.title }}</button><span>{{ ticket.department }}</span></li></ul></section>
     </div>

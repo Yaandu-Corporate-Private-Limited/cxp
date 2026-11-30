@@ -35,7 +35,7 @@ const error = ref('')
 const notice = ref('')
 const loaded = ref(false)
 const busy = ref(false)
-const navigationOpen = ref(true)
+const navigationOpen = ref(window.matchMedia('(min-width: 801px)').matches)
 const mainContent = ref<HTMLElement>()
 const password = ref('')
 const secret = ref('')
@@ -128,38 +128,52 @@ function revoke() {
   <div class="workspace" :class="{ 'navigation-collapsed': !navigationOpen }">
     <aside class="rail">
       <div class="rail-heading">
-        <div v-if="navigationOpen" class="brand">
-          <span class="mark" aria-hidden="true" :style="{ boxShadow: session.staff?.branding?.accent_colour ? 'inset 0 -4px ' + session.staff.branding.accent_colour : undefined }">Y</span>
-          {{ session.staff?.branding?.display_name ?? 'Yaandu CX' }}
+        <div class="brand">
+          <span class="mark" aria-hidden="true" :style="{ boxShadow: session.staff?.branding?.accent_colour ? 'inset 0 -3px ' + session.staff.branding.accent_colour : undefined }">Y</span>
+          <span class="brand-name">{{ session.staff?.branding?.display_name ?? 'Yaandu CX' }}</span>
         </div>
         <button v-if="session.staff" class="nav-toggle secondary" type="button"
           :aria-expanded="navigationOpen" aria-controls="staff-navigation"
-          :aria-label="navigationOpen ? 'Hide navigation' : 'Show navigation'"
+          :aria-label="navigationOpen ? 'Hide navigation menu' : 'Show navigation menu'"
           @click="navigationOpen = !navigationOpen">
-          <span aria-hidden="true">☰</span>
+          <span class="menu-icon" aria-hidden="true"></span>
+          <span class="mobile-menu-label" aria-hidden="true">Menu</span>
         </button>
       </div>
       <nav v-if="session.staff" v-show="navigationOpen" id="staff-navigation" aria-label="Staff navigation">
-        <RouterLink to="/" exact-active-class="selected">Workspace</RouterLink>
-        <RouterLink to="/account" exact-active-class="selected">My account</RouterLink>
-        <RouterLink v-if="session.staff.verified" to="/recognition" exact-active-class="selected">Recognition</RouterLink>
-        <RouterLink v-if="session.staff.canViewCapa" to="/improvement" exact-active-class="selected">Improvement plans</RouterLink>
-        <RouterLink v-if="session.staff.canViewReports && session.staff.features.management_assistant" to="/management-assistant" exact-active-class="selected">Management assistant</RouterLink>
-        <RouterLink v-if="session.staff.canViewReports" to="/reports" exact-active-class="selected">Reports and actions</RouterLink>
-        <RouterLink v-if="session.staff.verified" to="/workflow-notices" exact-active-class="selected">Workflow notices</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation" to="/setup" exact-active-class="selected">Guided setup</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation" to="/operations" exact-active-class="selected">Operations</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation && session.staff.features.managed_connections" to="/integration-connections" exact-active-class="selected">Integration connections</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation" to="/workflow-policies" exact-active-class="selected">Workflow policies</RouterLink>
-        <RouterLink v-if="session.staff.verified" to="/casework" exact-active-class="selected">Cases and tickets</RouterLink>
-        <RouterLink v-if="session.staff.verified" to="/feedback-inbox" exact-active-class="selected">Feedback inbox</RouterLink>
-        <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation" to="/staff" exact-active-class="selected">Staff</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation" to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
+        <div class="nav-group">
+          <RouterLink to="/" exact-active-class="selected">Workspace</RouterLink>
+          <RouterLink to="/account" exact-active-class="selected">My account</RouterLink>
+        </div>
+        <div v-if="session.staff.verified" class="nav-group">
+          <p class="nav-heading">Service operations</p>
+          <RouterLink to="/feedback-inbox" exact-active-class="selected">Feedback inbox</RouterLink>
+          <RouterLink to="/casework" exact-active-class="selected">Cases and tickets</RouterLink>
+          <RouterLink to="/workflow-notices" exact-active-class="selected">Workflow notices</RouterLink>
+        </div>
+        <div v-if="session.staff.verified || session.staff.canViewReports || session.staff.canViewCapa" class="nav-group">
+          <p class="nav-heading">Performance</p>
+          <RouterLink v-if="session.staff.canViewReports" to="/reports" exact-active-class="selected">Reports and actions</RouterLink>
+          <RouterLink v-if="session.staff.canViewCapa" to="/improvement" exact-active-class="selected">Improvement plans</RouterLink>
+          <RouterLink v-if="session.staff.verified" to="/recognition" exact-active-class="selected">Recognition</RouterLink>
+          <RouterLink v-if="session.staff.canViewReports && session.staff.features.management_assistant" to="/management-assistant" exact-active-class="selected">Management assistant</RouterLink>
+        </div>
+        <div v-if="session.staff.verified || session.staff.canManageOrganisation" class="nav-group">
+          <p class="nav-heading">Administration</p>
+          <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
+          <template v-if="session.staff.canManageOrganisation">
+            <RouterLink to="/staff" exact-active-class="selected">Staff</RouterLink>
+            <RouterLink to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
+            <RouterLink to="/workflow-policies" exact-active-class="selected">Workflow policies</RouterLink>
+            <RouterLink to="/operations" exact-active-class="selected">Operations</RouterLink>
+            <RouterLink v-if="session.staff.features.managed_connections" to="/integration-connections" exact-active-class="selected">Integration connections</RouterLink>
+            <RouterLink to="/setup" exact-active-class="selected">Guided setup</RouterLink>
+          </template>
+        </div>
       </nav>
     </aside>
     <div class="main-column">
-      <header v-if="session.staff">
+      <header v-if="session.staff" class="workspace-header">
         <span>{{ session.staff.name }}</span>
         <button class="secondary" :disabled="busy" @click="perform(async () => { await session.signOut(); await router.push('/login') })">Sign out</button>
       </header>
@@ -259,7 +273,15 @@ function revoke() {
               <h2>Verify your staff session</h2>
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
-            <section v-else-if="session.staff.canManageOrganisation" class="panel">
+            <template v-else>
+              <section class="workspace-shortcuts" aria-label="Daily work">
+                <RouterLink class="panel shortcut-card" to="/feedback-inbox"><strong>Feedback inbox</strong><span>Review and triage incoming feedback.</span></RouterLink>
+                <RouterLink class="panel shortcut-card" to="/casework"><strong>Cases and tickets</strong><span>Update assignments, investigations and resolutions.</span></RouterLink>
+                <RouterLink class="panel shortcut-card" to="/workflow-notices"><strong>Workflow notices</strong><span>Check escalations and decisions awaiting attention.</span></RouterLink>
+                <RouterLink v-if="session.staff.canViewReports" class="panel shortcut-card" to="/dashboards"><strong>Role dashboards</strong><span>Open the measures and work queues for your role.</span></RouterLink>
+              </section>
+            </template>
+            <section v-if="session.staff.verified && session.staff.canManageOrganisation" class="panel structure-editor">
               <h2>Configure this installation</h2>
               <p>Set the organisation name, industry, time zone and default locale.</p>
               <RouterLink to="/settings">Open organisation settings</RouterLink>

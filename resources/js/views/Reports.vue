@@ -189,19 +189,26 @@ async function exportRows() {
 
 <template>
   <div class="reports-page" :aria-busy="loading">
-    <div class="section-heading"><h1>Reports and actions</h1><RouterLink to="/dashboards">Role dashboards</RouterLink><RouterLink v-if="session.staff?.features.report_builder" to="/report-builder">Report builder</RouterLink><RouterLink v-if="session.staff?.features.scheduled_reports" to="/scheduled-reports">Scheduled reports</RouterLink></div>
+    <div class="report-heading">
+      <h1>Reports and actions</h1>
+      <div class="button-row">
+        <RouterLink class="secondary" to="/dashboards">Role dashboards</RouterLink>
+        <RouterLink v-if="session.staff?.features.report_builder" class="secondary" to="/report-builder">Report builder</RouterLink>
+        <RouterLink v-if="session.staff?.features.scheduled_reports" class="secondary" to="/scheduled-reports">Scheduled reports</RouterLink>
+      </div>
+    </div>
     <form class="panel report-filters" aria-label="Report filters" @submit.prevent="load">
       <label>From (UTC) <input v-model="filters.from" type="date" :max="filters.to || undefined"></label>
       <label>To (UTC) <input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
       <label>Branch
         <select v-model="filters.branch_id" @change="filters.department_id = undefined">
-          <option :value="undefined">All permitted branches</option>
+          <option :value="undefined">All branches</option>
           <option v-for="branch in summary?.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
         </select>
       </label>
       <label>Department
         <select v-model="filters.department_id">
-          <option :value="undefined">All permitted departments</option>
+          <option :value="undefined">All departments</option>
           <option v-for="department in departments" :key="department.id" :value="department.id">
             {{ filters.branch_id ? department.name : (summary?.branches.find(branch => branch.id === department.branch_id)?.name ?? 'Branch') + ' · ' + department.name }}
           </option>
@@ -212,6 +219,17 @@ async function exportRows() {
     <p v-if="loading" role="status">Loading reports…</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="summary">
+      <section class="panel" aria-labelledby="quick-actions-heading">
+        <h2 id="quick-actions-heading">Quick actions</h2>
+        <ul class="action-metrics">
+          <li v-for="metric in actions" :key="metric.key">
+            <button class="metric-action" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
+              <span :id="'action-label-' + metric.key">{{ metric.label }}</span>
+              <strong :id="'action-count-' + metric.key">{{ metric.count }}</strong>
+            </button>
+          </li>
+        </ul>
+      </section>
       <div class="report-cards">
         <section class="panel">
           <h2>Response coverage</h2>
@@ -238,15 +256,6 @@ async function exportRows() {
             </template>
           </section>
         </div>
-      </section>
-      <section class="panel" aria-labelledby="quick-actions-heading">
-        <h2 id="quick-actions-heading">Quick actions</h2>
-        <ul class="record-list reports-metrics">
-          <li v-for="metric in actions" :key="metric.key">
-            <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
-            <strong>{{ metric.count }}</strong>
-          </li>
-        </ul>
       </section>
       <section class="panel" aria-labelledby="sentiment-heading">
         <h2 id="sentiment-heading">Sentiment distribution</h2>

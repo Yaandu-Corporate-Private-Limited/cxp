@@ -10,6 +10,8 @@ test('Standard keeps core reporting and hides edition features', async ({ page }
   await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
   await page.getByRole('button', { name: 'Verify' }).click()
   await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
+  const showNavigation = page.getByRole('button', { name: 'Show navigation' })
+  if (await showNavigation.isVisible()) await showNavigation.click()
   await expect(page.getByRole('link', { name: 'Management assistant' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Integration connections' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Reports and actions' }).click()

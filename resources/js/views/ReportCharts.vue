@@ -51,17 +51,19 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
 
 <template>
   <section class="panel" aria-labelledby="report-charts-heading">
-    <h2 id="report-charts-heading">Trends and breakdowns</h2>
-    <label>Chart
-      <select v-model="selected" :disabled="props.busy">
-        <option v-for="(title, key) in selections" :key="key" :value="key">{{ title }}</option>
-      </select>
-    </label>
+    <div class="section-heading chart-heading">
+      <h2 id="report-charts-heading">Trends and breakdowns</h2>
+      <label>Chart
+        <select v-model="selected" :disabled="props.busy">
+          <option v-for="(title, key) in selections" :key="key" :value="key">{{ title }}</option>
+        </select>
+      </label>
+    </div>
     <p v-if="busy" role="status">Loading chart…</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="chart">
       <p v-if="!chart.entries.length">No records in this scope and period.</p>
-      <ul v-else class="record-list chart-list" :aria-label="selections[selected]">
+      <ul v-else class="record-list chart-list" tabindex="0" :aria-label="selections[selected]">
         <li v-for="entry in chart.entries" :key="JSON.stringify(entry.filters)">
           <div class="chart-value">
             <button type="button" class="text-button" :disabled="props.busy" @click="emit('drill', chart.metric, entry.filters, entry.label)">{{ entry.label }}</button>
@@ -79,8 +81,10 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
 </template>
 
 <style scoped>
-.chart-list { max-block-size: 21rem; overflow-y: auto; }
+.chart-heading label { width: min(100%, 17rem); }
+.chart-list { max-block-size: 24rem; overflow-y: auto; padding: .125rem .5rem .125rem .125rem; }
 .chart-list li { display: block; }
 .chart-value { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .chart-value button { text-align: start; }
+.chart-value strong { font-variant-numeric: tabular-nums; }
 </style>
