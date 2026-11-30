@@ -56,3 +56,17 @@ The Professional and Enterprise editions can save personal report definitions wi
 - 62 backend tests and 1,069 assertions passed on SQLite and isolated PostgreSQL. Access, ownership, revoked scope, and stale updates were tested. Pint, TypeScript, Vite and OpenAPI syntax checks passed.
 - Nine browser tests passed across desktop, tablet and mobile, including saving, reloading, running and removing a report. Result screenshots were reviewed at each size.
 - The saved-report migration applied successfully and the local Compose stack passed readiness.
+
+## Bilingual response draft starters
+
+Staff with case drafting access can request an English or Tamil starter. The application selects approved local wording. Public suggestions are generic. Private suggestions can use one permitted topic from an accepted or corrected feedback analysis. The service excludes the original feedback text and reviewer notes. Requesting a suggestion creates no response record. Draft saving and approval use the existing workflow.
+
+This delivers a local drafting aid. General translation, free-form model drafting and the clinical safety evaluation of future model-assisted text remain outside this increment.
+
+- 63 backend tests and 1,081 assertions passed on SQLite and isolated PostgreSQL. Pint, TypeScript, Vite and OpenAPI checks passed.
+- Playwright passed 12 tests across desktop, tablet and mobile. The staff journey selected Tamil, inserted a starter and proceeded through the existing response workflow. Screenshots were reviewed at all three sizes.
+- The local Compose stack was rebuilt and returned a healthy readiness response.
+
+## Open master-prompt scope
+
+Customer uploads and identity verification at submission, general-purpose translation and model drafting, dedicated role dashboards, the remaining KPI catalogue, and integration sync and retry tooling are still open. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.

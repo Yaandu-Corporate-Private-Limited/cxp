@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Feedback\FeedbackIntake;
+use App\Modules\Feedback\FirstPartyFeedbackSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +46,40 @@ class ResolutionTest extends TestCase
         $body = DB::table('case_responses')->find($last)->body;
         $this->assertSame('We reviewed the service process and updated our handover.', Crypt::decryptString($body));
         $this->assertStringNotContainsString('handover', $body);
+    }
+
+    public function test_bilingual_draft_starters_use_only_authorised_reviewed_topics_and_never_persist(): void
+    {
+        [, , $path] = $this->setupCase();
+        $case = DB::table('cases')->where('reference', basename($path))->first();
+        $result = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'draft-test'), [
+            'branch_id' => $case->branch_id, 'message' => 'Synthetic private canary detail', 'language' => 'ta',
+        ], (string) Str::uuid());
+        $feedback = DB::table('feedback')->where('reference', $result['reference'])->value('id');
+        DB::table('cases')->where('id', $case->id)->update(['feedback_id' => $feedback]);
+        $review = [
+            'decision' => 'accepted',
+            'aspects' => [['topic' => 'billing', 'sentiment' => 'negative'], ['topic' => 'safety', 'sentiment' => 'negative']],
+            'reason' => 'Synthetic reviewer-only canary',
+        ];
+        DB::table('feedback_analyses')->where('feedback_id', $feedback)
+            ->update(['state' => 'reviewed', 'review' => Crypt::encryptString(json_encode($review, JSON_THROW_ON_ERROR))]);
+        $suggest = $path.'/response-suggestion';
+        $this->getJson($suggest.'?audience=private&locale=ta')->assertOk()->assertExactJson([
+            'body' => config('response_drafting.acknowledgements.billing.ta'), 'basis' => 'reviewed_feedback',
+        ])->assertDontSee('canary');
+        $this->getJson($suggest.'?audience=public&locale=en')->assertOk()->assertExactJson([
+            'body' => config('response_drafting.greeting.en'), 'basis' => 'generic',
+        ]);
+        $this->getJson($suggest.'?audience=private&locale=invalid')->assertUnprocessable();
+        DB::table('feedback_analyses')->where('feedback_id', $feedback)
+            ->update(['review' => Crypt::encryptString(json_encode([...$review, 'decision' => 'dismissed'], JSON_THROW_ON_ERROR))]);
+        $this->getJson($suggest.'?audience=private&locale=en')->assertOk()->assertJsonPath('basis', 'generic');
+        $this->assertDatabaseCount('case_responses', 0);
+        $this->assertDatabaseCount('case_response_events', 0);
+
+        $this->signIn(User::factory()->create());
+        $this->getJson($suggest.'?audience=private&locale=en')->assertNotFound();
     }
 
     public function test_private_projection_requires_release_and_excludes_internal_data(): void

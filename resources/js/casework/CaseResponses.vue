@@ -16,6 +16,8 @@ const root = '/api/v1/cases/' + props.reference
 const responses = ref<Responses>()
 const audience = ref<Audience>('private')
 const text = ref('')
+const suggestion = ref<{ body: string; basis: 'generic' | 'reviewed_feedback' }>()
+const draftLocale = ref<'en' | 'ta'>('en')
 const reason = ref('')
 const privacyConfirmed = ref(false)
 const preview = ref<CustomerMessage[]>()
@@ -24,6 +26,8 @@ const error = ref('')
 const notice = ref('')
 const versions = computed(() => responses.value?.versions.filter(version => version.audience === audience.value) ?? [])
 const current = computed(() => versions.value[0])
+const draftWithStarter = computed(() => suggestion.value
+  ? [text.value, suggestion.value.body].filter(Boolean).join('\n\n') : text.value)
 const canDraft = computed(() => responses.value?.can_draft && !['in_review', 'approved'].includes(current.value?.state ?? ''))
 const canReview = computed(() => responses.value?.can_review && current.value && !current.value.own_draft)
 const stateLabel: Record<string, string> = { in_review: 'In review', rework: 'Returned for rework', published: 'Released', release_ready: 'Ready for publication' }
@@ -39,6 +43,7 @@ onMounted(async () => {
 
 function changeAudience() {
   text.value = ''
+  suggestion.value = undefined
   reason.value = ''
   privacyConfirmed.value = false
   notice.value = ''
@@ -62,10 +67,33 @@ async function perform(task: () => Promise<unknown>, success: string) {
   }
 }
 
+async function suggest() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  suggestion.value = undefined
+  try {
+    suggestion.value = (await api.get(root + '/response-suggestion', {
+      params: { audience: audience.value, locale: draftLocale.value },
+    })).data
+  } catch (failure) {
+    error.value = caseError(failure, 'Could not generate a draft starter.')
+  } finally {
+    busy.value = false
+  }
+}
+
+function useSuggestion() {
+  if (!suggestion.value || draftWithStarter.value.length > 4000) return
+  text.value = draftWithStarter.value
+  suggestion.value = undefined
+}
 function draft() {
   return perform(async () => {
     await api.post(root + '/responses', { audience: audience.value, body: text.value, base_version: current.value?.version ?? 0 })
     text.value = ''
+    suggestion.value = undefined
   }, 'Response draft saved.')
 }
 
@@ -124,6 +152,18 @@ async function togglePreview() {
         </form>
       </template>
       <form v-if="canDraft" class="structure-editor" @submit.prevent="draft">
+        <label>Draft starter language
+          <select v-model="draftLocale" :disabled="busy" @change="suggestion = undefined">
+            <option value="en">English</option>
+            <option value="ta">தமிழ்</option>
+          </select>
+        </label>
+        <button type="button" class="secondary" :disabled="busy" @click="suggest">Suggest draft starter</button>
+        <div v-if="suggestion">
+          <p role="status">{{ suggestion.basis === 'reviewed_feedback' ? 'Starter based on reviewed feedback.' : 'General acknowledgement starter.' }}</p>
+          <p :lang="draftLocale">{{ suggestion.body }}</p>
+          <button type="button" class="secondary" :disabled="busy || draftWithStarter.length > 4000" @click="useSuggestion">{{ text.trim() ? 'Append starter to draft' : 'Use starter in draft' }}</button>
+        </div>
         <label>Response draft <textarea v-model="text" maxlength="4000" rows="4" required></textarea></label>
         <div class="button-row">
           <button class="secondary" :disabled="busy">Save new draft</button>

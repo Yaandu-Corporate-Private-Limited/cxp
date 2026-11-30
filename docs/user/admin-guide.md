@@ -135,3 +135,7 @@ Open **Operations → Notification templates** as an MFA-verified installation a
 ## Report builder
 
 With an edition that includes **Report builder**, open it from **Reports and actions**. Pick up to 12 metrics, the number of UTC calendar days including today, and an optional branch or department. **Run report** calculates the current results. Select a metric in the results to open the normal report drill-down and its permission-checked export. **Save report** stores the named definition on your account. Each run checks your current permissions, including after branch or department access changes.
+
+## Response draft starters
+
+In a case, open **Resolution responses**, choose an audience and starter language, then click **Suggest draft starter**. Private starters can use an allowed topic from the linked staff-reviewed classification when the author also has access to the feedback. Public starters use general wording. **Use starter in draft** inserts text into the editor. Review and edit the text and follow the usual save, independent approval and release steps.

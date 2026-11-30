@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added local English and Tamil response starters for staff to review and edit.
 - Added private saved report definitions with a rolling date window, scoped metric results and drill-down links.
 - Added editable and audited staff notification messages with revision checks and default restoration.
 - Added scoped sentiment distribution drill-downs and quick-action queues for critical feedback and pending customer validation.

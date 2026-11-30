@@ -168,6 +168,8 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/cases/{reference}', [CaseController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/cases/{reference}', [CaseController::class, 'update'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/cases/{reference}/customer', [CustomerCaseController::class, 'staff'])->whereUlid('reference');
+    Route::get('/cases/{reference}/response-suggestion', [CaseResponseController::class, 'suggest'])
+        ->whereUlid('reference')->middleware('throttle:20,1');
     Route::get('/cases/{reference}/responses', [CaseResponseController::class, 'show'])->whereUlid('reference');
     Route::post('/cases/{reference}/responses', [CaseResponseController::class, 'draft'])->whereUlid('reference');
     Route::put('/cases/{reference}/responses/{response}', [CaseResponseController::class, 'transition'])->whereUlid('reference')->whereNumber('response');

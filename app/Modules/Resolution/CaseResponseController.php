@@ -39,6 +39,19 @@ class CaseResponseController
         ]);
     }
 
+    public function suggest(Request $request, ResponseDraftSuggestion $suggestions, string $reference): JsonResponse
+    {
+        $case = $this->scope($request, $reference)->firstOrFail();
+        abort_unless($this->permissions($request, $case)['can_draft'], 403);
+        $values = $request->validate([
+            'audience' => ['required', Rule::in(['public', 'private'])],
+            'locale' => ['required', Rule::in(['en', 'ta'])],
+        ]);
+
+        return response()->json($suggestions->text($request, $case, $values['audience'], $values['locale']))
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function draft(Request $request, string $reference): JsonResponse
     {
         $values = $request->validate([
