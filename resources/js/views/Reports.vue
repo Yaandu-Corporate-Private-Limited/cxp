@@ -2,8 +2,10 @@
 import axios from 'axios'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { api } from '../session'
+import { api, useSession } from '../session'
 import { caseError, label } from '../casework/types'
+
+const session = useSession()
 
 type Filters = { from: string; to: string; branch_id?: number; department_id?: number }
 type Metric = { key: string; label: string; definition: string; count: number; kind: string }
@@ -148,7 +150,7 @@ async function exportRows() {
 
 <template>
   <div class="reports-page" :aria-busy="loading">
-    <div class="section-heading"><h1>Reports and actions</h1><RouterLink to="/scheduled-reports">Scheduled reports</RouterLink></div>
+    <div class="section-heading"><h1>Reports and actions</h1><RouterLink v-if="session.staff?.features.scheduled_reports" to="/scheduled-reports">Scheduled reports</RouterLink></div>
     <form class="panel report-filters" aria-label="Report filters" @submit.prevent="load">
       <label>From (UTC) <input v-model="filters.from" type="date" :max="filters.to || undefined"></label>
       <label>To (UTC) <input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
@@ -207,7 +209,7 @@ async function exportRows() {
           <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
         </div>
         <p>{{ active.definition }}</p>
-        <button type="button" class="secondary" :disabled="comparing || loading || loadingRows" @click="compare">Compare with previous period</button>
+        <button v-if="session.staff?.features.report_comparisons" type="button" class="secondary" :disabled="comparing || loading || loadingRows" @click="compare">Compare with previous period</button>
         <p v-if="comparing" role="status">Loading period comparison…</p>
         <section v-if="comparison" class="structure-editor" aria-label="Period comparison">
           <h3>Period comparison</h3>

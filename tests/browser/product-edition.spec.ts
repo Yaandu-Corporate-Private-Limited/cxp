@@ -1,0 +1,20 @@
+import { expect, test } from '@playwright/test'
+
+test('Standard keeps core reporting and hides edition features', async ({ page }, testInfo) => {
+  test.skip(process.env.PRODUCT_EDITION !== 'standard' || Boolean(process.env.YAANDU_TEST_URL), 'Uses the isolated Standard edition fixture.')
+  await page.goto('/login')
+  await page.getByLabel('Work email').fill('browser-' + testInfo.project.name + '@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Use a recovery code' }).click()
+  await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
+  await page.getByRole('button', { name: 'Verify' }).click()
+  await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Management assistant' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Integration connections' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Reports and actions' }).click()
+  await expect(page.getByRole('heading', { name: 'Reports and actions' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Scheduled reports' })).toHaveCount(0)
+  await page.goto('/management-assistant')
+  await expect(page.getByText('This workspace requires the appropriate role and installation features.')).toBeVisible()
+})

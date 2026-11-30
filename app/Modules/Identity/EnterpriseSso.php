@@ -2,6 +2,7 @@
 
 namespace App\Modules\Identity;
 
+use App\Modules\Operations\ProductEdition;
 use Illuminate\Support\Facades\Http;
 
 class EnterpriseSso
@@ -9,7 +10,7 @@ class EnterpriseSso
     public function configuration(): ?array
     {
         $config = config('enterprise_sso');
-        if (! $config['enabled']) {
+        if (! $config['enabled'] || ! app(ProductEdition::class)->includes('enterprise_sso')) {
             return null;
         }
         foreach (['issuer', 'authorization_url', 'token_url', 'redirect_uri'] as $field) {

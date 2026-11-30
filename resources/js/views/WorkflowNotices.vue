@@ -85,7 +85,7 @@ onUnmounted(() => {
         <time :datetime="notice.created_at">{{ new Date(notice.created_at).toLocaleString() }}</time>
         <RouterLink v-if="notice.ticket_reference" :to="{ path: '/casework', query: { ticket: notice.ticket_reference } }">Open ticket</RouterLink>
         <RouterLink v-else-if="notice.template === 'recognition_approved'" to="/recognition">Open recognition</RouterLink>
-        <RouterLink v-else-if="notice.template === 'scheduled_report'" to="/scheduled-reports">Open scheduled reports</RouterLink>
+        <RouterLink v-else-if="notice.template === 'scheduled_report' && session.staff?.features.scheduled_reports" to="/scheduled-reports">Open scheduled reports</RouterLink>
         <span v-if="notice.read_at">Read</span>
         <button v-else class="secondary" :disabled="reading !== undefined" @click="markRead(notice.id)">Mark as read</button>
       </li>

@@ -11,7 +11,7 @@ use Throwable;
 
 class OperationsConsoleController
 {
-    public function status(OperationalHealth $health, MasterSupervisorRepository $supervisors): JsonResponse
+    public function status(OperationalHealth $health, MasterSupervisorRepository $supervisors, ProductEdition $edition): JsonResponse
     {
         $checks = $health->checks();
 
@@ -19,6 +19,7 @@ class OperationsConsoleController
             'database' => $checks['database'],
             'queue' => $checks['queue'],
             'worker' => $this->workerStatus($supervisors, $checks['queue']),
+            'edition' => $edition->name(),
             'release' => config('app.version'),
             'classification' => [
                 'enabled' => (bool) config('feedback_ai.enabled'),

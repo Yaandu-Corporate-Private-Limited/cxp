@@ -2,7 +2,9 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { caseError, label } from '../casework/types'
-import { api } from '../session'
+import { api, useSession } from '../session'
+
+const session = useSession()
 
 type Plan = { reference: string; title: string; state: string; effective_date: string | null; window_days: number }
 type Category = { id: number; category: string; service: string; department: string; branch: string }
@@ -150,7 +152,7 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
       <p>{{ label(selected.state) }} · {{ selected.window_days }} days per comparison window</p>
       <p>{{ selected.cohort.branch }} · {{ selected.cohort.department }} · {{ selected.cohort.category }}</p>
       <p><code>{{ selected.reference }}</code></p>
-      <RouterLink :to="{ path: '/management-assistant', query: { plan: selected.reference } }">Ask about this plan</RouterLink>
+      <RouterLink v-if="session.staff?.features.management_assistant" :to="{ path: '/management-assistant', query: { plan: selected.reference } }">Ask about this plan</RouterLink>
       <h3>Root cause</h3>
       <p class="feedback-message">{{ selected.root_cause }}</p>
       <button v-if="canEdit && !revision" class="secondary" @click="revision = { title: selected.title, root_cause: selected.root_cause, window_days: selected.window_days }">Edit root cause and plan</button>

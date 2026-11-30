@@ -41,6 +41,10 @@ class ScheduledReportsTest extends TestCase
         $this->putJson($path, ['action' => 'approve'])->assertOk();
         $this->putJson($path, ['action' => 'approve'])->assertConflict();
         $this->travel(1)->days();
+        config(['product.edition' => 'standard']);
+        $this->artisan('reports:scheduled')->assertSuccessful();
+        $this->assertDatabaseCount('scheduled_report_runs', 0);
+        config(['product.edition' => 'professional']);
         $this->artisan('reports:scheduled')->assertSuccessful();
         $this->artisan('reports:scheduled')->assertSuccessful();
         $this->assertDatabaseCount('scheduled_report_runs', 1);

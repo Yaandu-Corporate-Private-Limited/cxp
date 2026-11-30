@@ -4,6 +4,7 @@ namespace App\Modules\Reports;
 
 use App\Models\User;
 use App\Modules\Access\StaffAccess;
+use App\Modules\Operations\ProductEdition;
 use App\Modules\Workflow\WorkflowNotices;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,10 @@ class ScheduledReports
 
     public function generate(): void
     {
+        if (! app(ProductEdition::class)->includes('scheduled_reports')) {
+            return;
+        }
+
         $due = DB::table('report_schedules')->where('state', 'approved')->where('next_at', '<=', now())
             ->orderBy('next_at')->limit(100)->pluck('id');
         foreach ($due as $id) {
@@ -75,6 +80,10 @@ class ScheduledReports
 
     public function deliver(): void
     {
+        if (! app(ProductEdition::class)->includes('scheduled_reports')) {
+            return;
+        }
+
         $pending = DB::table('scheduled_report_runs as run')->join('report_schedules as schedule', 'schedule.id', '=', 'run.report_schedule_id')
             ->where('run.email_state', 'pending')->orderBy('run.id')->limit(100)
             ->get(['schedule.*', 'run.id as run_id']);

@@ -6,6 +6,7 @@ type Status = {
   database: boolean
   queue: boolean
   worker: 'not_configured' | 'unavailable' | 'inactive' | 'paused' | 'running'
+  edition: string
   release: string | null
   classification: { enabled: boolean; service_enabled: boolean; confidence_threshold: number }
 }
@@ -69,6 +70,7 @@ onMounted(refresh)
       <div><dt>Database</dt><dd>{{ status.database ? 'Ready' : 'Unavailable' }}</dd></div>
       <div><dt>Queue connectivity</dt><dd>{{ status.queue ? 'Ready' : 'Unavailable' }}</dd></div>
       <div><dt>Horizon worker</dt><dd>{{ workerLabels[status.worker] }}</dd></div>
+      <div><dt>Product edition</dt><dd>{{ status.edition }}</dd></div>
       <div><dt>Release</dt><dd>{{ status.release || 'Unspecified' }}</dd></div>
       <div><dt>Feedback classification</dt><dd>{{ status.classification.enabled ? 'Enabled' : 'Disabled' }}</dd></div>
       <div><dt>Classifier service</dt><dd>{{ status.classification.service_enabled ? 'Enabled' : 'Disabled' }}</dd></div>

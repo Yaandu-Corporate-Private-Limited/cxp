@@ -7,6 +7,7 @@ use App\Modules\Intelligence\FeedbackAnalysis;
 use App\Modules\Operations\FeedbackRetention;
 use App\Modules\Operations\OfflineLicence;
 use App\Modules\Operations\OperationalHealth;
+use App\Modules\Operations\ProductEdition;
 use App\Modules\Reports\ScheduledReports;
 use App\Modules\Workflow\TicketWorkflow;
 use App\Modules\Workflow\WorkflowNotices;
@@ -143,6 +144,11 @@ Artisan::command('reports:scheduled', function (ScheduledReports $reports): void
 Schedule::command('reports:scheduled')->everyMinute()->withoutOverlapping();
 
 Artisan::command('yaandu:sso-link {--unlink : Remove the current issuer binding}', function (): int {
+    if (! $this->option('unlink') && ! app(ProductEdition::class)->includes('enterprise_sso')) {
+        $this->error('Enterprise sign-in is unavailable in this edition.');
+
+        return 1;
+    }
     $issuer = config('enterprise_sso.issuer');
     if (! is_string($issuer) || strlen($issuer) > 255 || ! str_starts_with($issuer, 'https://')) {
         $this->error('Configure a valid enterprise issuer first.');

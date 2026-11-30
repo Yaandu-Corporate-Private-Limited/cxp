@@ -8,7 +8,7 @@ paths:
       summary: Inspect installation health and nonsecret runtime settings
       description: Requires an MFA-verified installation-wide organisation administrator.
       responses:
-        '200': {description: Database and queue connectivity, Horizon state, configured release and classifier settings}
+        '200': {description: Database and queue connectivity, Horizon state, configured release, edition and classifier settings}
         '401': {description: Staff authentication required}
         '403': {description: Organisation administration or MFA verification required}
   /api/v1/operations/audit:

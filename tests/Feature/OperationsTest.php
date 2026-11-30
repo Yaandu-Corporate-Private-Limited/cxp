@@ -126,6 +126,32 @@ class OperationsTest extends TestCase
         $this->getJson($base.'audit?before=0')->assertUnprocessable()->assertJsonValidationErrors('before');
     }
 
+    public function test_edition_profiles_enforce_server_features_and_allow_known_overrides(): void
+    {
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $paths = ['/management-assistant', '/report-schedules', '/reports/comparison/cases_open', '/integration-connections'];
+        config(['product.edition' => 'standard']);
+        foreach ($paths as $path) {
+            $this->getJson('/api/v1'.$path)->assertNotFound();
+        }
+        $this->postJson('/api/v1/integrations/feedback/'.Str::ulid().'/events')->assertNotFound();
+        $this->getJson('/api/v1/reports')->assertOk();
+        $this->getJson('/api/v1/operations/status')->assertOk()->assertJsonPath('edition', 'standard');
+        $this->getJson('/api/v1/staff/me')->assertJsonPath('data.features.management_assistant', false);
+        $this->artisan('yaandu:sso-link')->assertFailed();
+
+        config(['product.edition' => 'professional']);
+        $this->getJson('/api/v1/report-schedules')->assertOk();
+        $this->getJson('/api/v1/management-assistant')->assertNotFound();
+        config(['product.overrides' => ['management_assistant' => true, 'scheduled_reports' => false, 'unknown' => true]]);
+        $this->getJson('/api/v1/management-assistant')->assertOk();
+        $this->getJson('/api/v1/report-schedules')->assertNotFound();
+        $this->getJson('/api/v1/staff/me')->assertJsonMissingPath('data.features.unknown');
+
+        config(['product.edition' => 'incorrect', 'product.overrides' => []]);
+        $this->getJson('/api/v1/staff/me')->assertJsonPath('data.features.report_comparisons', false);
+    }
+
     public function test_connections_keep_branch_scope_and_isolate_replay_across_rotation(): void
     {
         $north = DB::table('branches')->insertGetId(['name' => 'North', 'code' => 'north', 'timezone' => 'UTC']);

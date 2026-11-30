@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\CustomerSameOrigin;
+use App\Http\Middleware\RequireEditionFeature;
 use App\Modules\Access\StaffAccess;
 use App\Modules\Access\StaffController;
 use App\Modules\Cases\CaseController;
@@ -17,6 +18,7 @@ use App\Modules\Management\ManagementAssistantController;
 use App\Modules\Operations\FeedbackWebhook;
 use App\Modules\Operations\IntegrationConnectionController;
 use App\Modules\Operations\OperationsConsoleController;
+use App\Modules\Operations\ProductEdition;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
 use App\Modules\Recognition\RecognitionController;
@@ -38,7 +40,7 @@ Route::post('/v1/staff/invitations/accept', [StaffController::class, 'accept'])-
 Route::post('/v1/integrations/feedback/events', FeedbackWebhook::class)
     ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->middleware('throttle:30,1');
 
-Route::post('/v1/integrations/feedback/{connection}/events', [FeedbackWebhook::class, 'connection'])->whereUlid('connection')
+Route::post('/v1/integrations/feedback/{connection}/events', [FeedbackWebhook::class, 'connection'])->whereUlid('connection')->middleware(RequireEditionFeature::class.':managed_connections')
     ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->middleware('throttle:30,1');
 
 Route::prefix('v1/public/feedback')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
@@ -70,6 +72,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
             'name' => $user->name, 'email' => $user->email,
             'administrator' => (bool) $user->is_administrator,
             'branding' => $branding,
+            'features' => app(ProductEdition::class)->features(),
             'canViewCapa' => app(StaffAccess::class)->allows($user, 'capa.view')
                 || app(StaffAccess::class)->scope($user, DB::table('departments'), 'branch_id', 'id', 'capa.view')->exists(),
             'canViewReports' => app(ReportQueries::class)->allowed($request),
@@ -116,13 +119,13 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         Route::post('/review', [ImprovementController::class, 'review']);
     });
 
-    Route::get('/management-assistant', [ManagementAssistantController::class, 'index']);
-    Route::post('/management-assistant/answer', [ManagementAssistantController::class, 'answer'])->middleware('throttle:30,1');
-    Route::get('/report-schedules', [ReportScheduleController::class, 'index']);
-    Route::post('/report-schedules', [ReportScheduleController::class, 'create'])->middleware('throttle:15,1');
-    Route::put('/report-schedules/{schedule}', [ReportScheduleController::class, 'decide'])->whereNumber('schedule')->middleware('throttle:30,1');
+    Route::get('/management-assistant', [ManagementAssistantController::class, 'index'])->middleware(RequireEditionFeature::class.':management_assistant');
+    Route::post('/management-assistant/answer', [ManagementAssistantController::class, 'answer'])->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':management_assistant');
+    Route::get('/report-schedules', [ReportScheduleController::class, 'index'])->middleware(RequireEditionFeature::class.':scheduled_reports');
+    Route::post('/report-schedules', [ReportScheduleController::class, 'create'])->middleware('throttle:15,1')->middleware(RequireEditionFeature::class.':scheduled_reports');
+    Route::put('/report-schedules/{schedule}', [ReportScheduleController::class, 'decide'])->whereNumber('schedule')->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':scheduled_reports');
     Route::get('/reports', [ReportController::class, 'index'])->middleware('throttle:60,1');
-    Route::get('/reports/comparison/{metric}', [ReportController::class, 'comparison'])->where('metric', '[a-z_]+')->middleware('throttle:30,1');
+    Route::get('/reports/comparison/{metric}', [ReportController::class, 'comparison'])->where('metric', '[a-z_]+')->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':report_comparisons');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');
     Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');
     Route::prefix('operations')->middleware(['can:manage-organisation', 'throttle:30,1'])->group(function (): void {
@@ -130,9 +133,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         Route::get('/audit', [OperationsConsoleController::class, 'audit']);
         Route::get('/retention', [OperationsConsoleController::class, 'retention']);
     });
-    Route::get('/integration-connections', [IntegrationConnectionController::class, 'index'])->can('manage-organisation');
-    Route::post('/integration-connections', [IntegrationConnectionController::class, 'create'])->can('manage-organisation');
-    Route::put('/integration-connections/{reference}', [IntegrationConnectionController::class, 'update'])->whereUlid('reference')->can('manage-organisation');
+    Route::get('/integration-connections', [IntegrationConnectionController::class, 'index'])->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
+    Route::post('/integration-connections', [IntegrationConnectionController::class, 'create'])->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
+    Route::put('/integration-connections/{reference}', [IntegrationConnectionController::class, 'update'])->whereUlid('reference')->can('manage-organisation')->middleware(RequireEditionFeature::class.':managed_connections');
     Route::get('/workflow-policies', [WorkflowPolicyController::class, 'index'])->can('manage-organisation');
     Route::post('/workflow-policies/validate', [WorkflowPolicyController::class, 'validateDraft'])->can('manage-organisation');
     Route::post('/workflow-policies', [WorkflowPolicyController::class, 'publish'])->can('manage-organisation');

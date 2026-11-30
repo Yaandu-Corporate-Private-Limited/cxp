@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added local product edition profiles and per-feature overrides with server-enforced availability.
+
 - Added administrator Operations for health, worker state, redacted audit history and feedback retention.
 - Added optional configurable English and Tamil questions for direct, QR and embedded feedback.
 - Added offline dependency inventory generation from the PHP, JavaScript and classifier lockfiles.

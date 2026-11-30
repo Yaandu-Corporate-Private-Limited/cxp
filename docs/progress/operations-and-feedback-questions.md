@@ -14,3 +14,11 @@ This increment covers the read-only operations console, public single-choice que
 - SQLite and isolated PostgreSQL passed 58 tests and 964 assertions each. PostgreSQL verification included the isolated Redis round trip.
 - Playwright passed 12 tests at desktop, tablet and mobile widths. Operations and the Tamil feedback form had no horizontal overflow, and their screenshots were reviewed.
 - The local app and edge were rebuilt. The question-answer migration applied successfully and the readiness endpoint returned `{"status":"ok"}`.
+
+## Product editions
+
+The application supports three local edition profiles and individual feature overrides. Enterprise remains the default for existing installations. The API and UI enforce the same availability rules. The scheduler pauses report generation and delivery when scheduled reports are disabled. Enterprise SSO still requires explicit provider configuration.
+
+- 59 backend tests and 982 assertions passed on SQLite and disposable PostgreSQL. Pint, TypeScript and Vite passed.
+- Playwright passed three Standard edition checks across desktop, tablet and mobile. They exercised core reports and checked that restricted links and direct workspace access were unavailable.
+- Rebuilt the local Compose app and edge with the default edition. The readiness endpoint returned `{"status":"ok"}`.
