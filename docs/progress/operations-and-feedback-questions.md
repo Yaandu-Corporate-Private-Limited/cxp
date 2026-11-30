@@ -48,3 +48,11 @@ MFA-verified installation administrators can edit and reset eight staff notice m
 - 61 backend tests and 1,050 assertions passed on SQLite and disposable PostgreSQL. Pint, TypeScript, Vite and OpenAPI syntax checks passed.
 - Nine browser tests passed at desktop, tablet and mobile sizes, with save, reload and restore verified at every size. Screenshots were reviewed.
 - The additive migration applied to the local Compose stack and readiness returned `{"status":"ok"}`.
+
+## Report builder
+
+The Professional and Enterprise editions can save personal report definitions with a rolling UTC date window, scoped selectors and up to 12 catalogue metrics. Previews recalculate live counts under current permissions. Results link to regular report drill-downs and exports. Definitions are owner-scoped and revision checks prevent overwriting a newer edit.
+
+- 62 backend tests and 1,069 assertions passed on SQLite and isolated PostgreSQL. Access, ownership, revoked scope, and stale updates were tested. Pint, TypeScript, Vite and OpenAPI syntax checks passed.
+- Nine browser tests passed across desktop, tablet and mobile, including saving, reloading, running and removing a report. Result screenshots were reviewed at each size.
+- The saved-report migration applied successfully and the local Compose stack passed readiness.

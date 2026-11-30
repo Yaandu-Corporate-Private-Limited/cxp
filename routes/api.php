@@ -22,6 +22,7 @@ use App\Modules\Operations\ProductEdition;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
 use App\Modules\Recognition\RecognitionController;
+use App\Modules\Reports\ReportBuilderController;
 use App\Modules\Reports\ReportController;
 use App\Modules\Reports\ReportQueries;
 use App\Modules\Reports\ReportScheduleController;
@@ -125,6 +126,13 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/report-schedules', [ReportScheduleController::class, 'index'])->middleware(RequireEditionFeature::class.':scheduled_reports');
     Route::post('/report-schedules', [ReportScheduleController::class, 'create'])->middleware('throttle:15,1')->middleware(RequireEditionFeature::class.':scheduled_reports');
     Route::put('/report-schedules/{schedule}', [ReportScheduleController::class, 'decide'])->whereNumber('schedule')->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':scheduled_reports');
+    Route::prefix('report-builder')->middleware([RequireEditionFeature::class.':report_builder', 'throttle:30,1'])->group(function (): void {
+        Route::get('/', [ReportBuilderController::class, 'index']);
+        Route::post('/', [ReportBuilderController::class, 'save']);
+        Route::post('/preview', [ReportBuilderController::class, 'preview']);
+        Route::put('/{reference}', [ReportBuilderController::class, 'save'])->whereUlid('reference');
+        Route::delete('/{reference}', [ReportBuilderController::class, 'delete'])->whereUlid('reference');
+    });
     Route::get('/reports', [ReportController::class, 'index'])->middleware('throttle:60,1');
     Route::get('/reports/comparison/{metric}', [ReportController::class, 'comparison'])->where('metric', '[a-z_]+')->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':report_comparisons');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');

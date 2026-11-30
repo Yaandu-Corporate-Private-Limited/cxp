@@ -7,6 +7,7 @@ export const api = axios.create({
 })
 
 export type EditionFeatures = {
+  report_builder: boolean
   report_comparisons: boolean
   scheduled_reports: boolean
   management_assistant: boolean

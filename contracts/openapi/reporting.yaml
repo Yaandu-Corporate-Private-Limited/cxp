@@ -4,6 +4,39 @@ info:
   version: 0.9.0
 security: [{staffSession: []}]
 paths:
+  /api/v1/report-builder:
+    get:
+      summary: List personal report definitions and permitted metric and scope choices
+      responses:
+        '200': {description: Paginated saved definitions and live scope choices}
+        '403': {description: Verified report access required}
+        '404': {description: Report builder unavailable in this edition}
+    post:
+      summary: Save a personal report definition
+      responses:
+        '201': {description: Saved definition with reference and revision}
+        '422': {description: Invalid name, metric list, date window or scope identifiers}
+  /api/v1/report-builder/preview:
+    post:
+      summary: Run selected metrics over a rolling UTC window using current access
+      responses:
+        '200': {description: Effective filters, metric keys, counts and definitions}
+        '403': {description: Report or selected scope access denied}
+        '422': {description: Invalid metric list or date window}
+  /api/v1/report-builder/{reference}:
+    parameters:
+      - {name: reference, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Revise an owned definition with its current revision
+      responses:
+        '200': {description: Updated definition}
+        '404': {description: Definition missing or not owned by the caller}
+        '409': {description: Stale report revision}
+    delete:
+      summary: Remove an owned report definition
+      responses:
+        '200': {description: Definition removed}
+        '404': {description: Definition missing or not owned by the caller}
   /api/v1/reports:
     parameters:
       - $ref: '#/components/parameters/From'

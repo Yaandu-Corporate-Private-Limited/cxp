@@ -86,6 +86,42 @@ class ReportingTest extends TestCase
         $this->getJson('/api/v1/reports/validation_pending')->assertOk()->assertJsonPath('total', 1);
     }
 
+    public function test_saved_report_definitions_are_personal_and_preview_uses_live_scope(): void
+    {
+        [$north, $northDepartment] = $this->records('North');
+        [$south] = $this->records('South');
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $this->grant($owner->id, 'branch_manager', $north);
+        $this->grant($owner->id, 'branch_manager', $south);
+        $this->grant($other->id, 'branch_manager', $north);
+        $endpoint = '/api/v1/report-builder';
+        $this->getJson($endpoint)->assertUnauthorized();
+        $this->signIn($owner);
+        $definition = ['name' => 'Synthetic report', 'days' => 7, 'branch_id' => $south, 'metrics' => ['cases_open', 'tickets_open']];
+        $this->postJson($endpoint, [...$definition, 'department_id' => $northDepartment])->assertForbidden();
+        $reference = $this->postJson($endpoint, $definition)->assertCreated()->assertJsonPath('data.revision', 1)->json('data.reference');
+        $path = $endpoint.'/'.$reference;
+        $this->postJson($endpoint.'/preview', $definition)->assertOk()
+            ->assertJsonPath('filters.branch_id', $south)->assertJsonPath('metrics.0.count', 1)
+            ->assertJsonPath('metrics.1.key', 'tickets_open');
+        $this->putJson($path, [...$definition, 'revision' => 1, 'name' => 'Synthetic weekly report'])
+            ->assertOk()->assertJsonPath('data.revision', 2);
+        $this->putJson($path, [...$definition, 'revision' => 1])->assertConflict();
+
+        $this->signIn($other);
+        $this->getJson($endpoint)->assertOk()->assertJsonCount(0, 'data');
+        $this->putJson($path, [...$definition, 'revision' => 2])->assertNotFound();
+        $this->deleteJson($path)->assertNotFound();
+
+        $this->signIn($owner);
+        DB::table('staff_grants')->where('user_id', $owner->id)->where('branch_id', $south)->update(['revoked_at' => now()]);
+        $this->postJson($endpoint.'/preview', $definition)->assertForbidden();
+        $this->getJson($endpoint)->assertJsonPath('data.0.name', 'Synthetic weekly report');
+        $this->deleteJson($path)->assertOk();
+        $this->getJson($endpoint)->assertJsonCount(0, 'data');
+    }
+
     public function test_detail_destinations_and_export_follow_separate_live_grants(): void
     {
         [$north, $department, , $northTicket] = $this->records('=North');

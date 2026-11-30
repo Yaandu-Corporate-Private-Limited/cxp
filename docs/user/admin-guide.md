@@ -131,3 +131,7 @@ In **Reports and actions**, apply the date, branch and department filters. **Sen
 ## Notification templates
 
 Open **Operations → Notification templates** as an MFA-verified installation administrator. Select a notice, edit its plain-text message and save. **Restore default** publishes a new revision with the original wording. Use generic wording and omit personal details. Workflow email, where already configured and allowed by staff preferences, uses the notice's stored text. Scheduled report emails keep their separate sign-in reminder. Edits apply to notices created after the change.
+
+## Report builder
+
+With an edition that includes **Report builder**, open it from **Reports and actions**. Pick up to 12 metrics, the number of UTC calendar days including today, and an optional branch or department. **Run report** calculates the current results. Select a metric in the results to open the normal report drill-down and its permission-checked export. **Save report** stores the named definition on your account. Each run checks your current permissions, including after branch or department access changes.

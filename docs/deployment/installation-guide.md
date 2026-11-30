@@ -16,7 +16,7 @@ The current development commands and administrator bootstrap are in the [reposit
 
 ## Product editions
 
-Set `PRODUCT_EDITION` in the application environment to `standard`, `professional`, or `enterprise`. Existing installations default to Enterprise to preserve their features. An unrecognised edition uses Standard. All editions include the core feedback, casework and reporting workflows. Professional adds report comparisons and scheduling. Enterprise also includes the management assistant, managed inbound connections and the optional SSO configuration.
+Set `PRODUCT_EDITION` in the application environment to `standard`, `professional`, or `enterprise`. Existing installations default to Enterprise to preserve their features. An unrecognised edition uses Standard. All editions include the core feedback, casework and reporting workflows. Professional adds the report builder, comparisons and scheduling. Enterprise also includes the management assistant, managed inbound connections and the optional SSO configuration.
 
 Operators can set boolean overrides for individual features in `config/product.php`, then rebuild and refresh production configuration caches. Edition flags work locally. They do not activate an external provider or change staff permissions. A disabled feature keeps its saved data. Disabled scheduling pauses generation and delivery until the feature is available again. The offline licence checker evaluates a supplied licence independently of these settings.
 
