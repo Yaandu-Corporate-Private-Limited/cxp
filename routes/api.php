@@ -15,6 +15,7 @@ use App\Modules\Improvement\ImprovementController;
 use App\Modules\Intelligence\ReviewController;
 use App\Modules\Management\ManagementAssistantController;
 use App\Modules\Operations\FeedbackWebhook;
+use App\Modules\Operations\IntegrationConnectionController;
 use App\Modules\Organisation\SettingsController;
 use App\Modules\Organisation\StructureController;
 use App\Modules\Recognition\RecognitionController;
@@ -34,6 +35,9 @@ use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 Route::post('/v1/staff/invitations/accept', [StaffController::class, 'accept'])->middleware('throttle:10,1');
 
 Route::post('/v1/integrations/feedback/events', FeedbackWebhook::class)
+    ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->middleware('throttle:30,1');
+
+Route::post('/v1/integrations/feedback/{connection}/events', [FeedbackWebhook::class, 'connection'])->whereUlid('connection')
     ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->middleware('throttle:30,1');
 
 Route::prefix('v1/public/feedback')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
@@ -120,6 +124,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/reports/comparison/{metric}', [ReportController::class, 'comparison'])->where('metric', '[a-z_]+')->middleware('throttle:30,1');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');
     Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');
+    Route::get('/integration-connections', [IntegrationConnectionController::class, 'index'])->can('manage-organisation');
+    Route::post('/integration-connections', [IntegrationConnectionController::class, 'create'])->can('manage-organisation');
+    Route::put('/integration-connections/{reference}', [IntegrationConnectionController::class, 'update'])->whereUlid('reference')->can('manage-organisation');
     Route::get('/workflow-policies', [WorkflowPolicyController::class, 'index'])->can('manage-organisation');
     Route::post('/workflow-policies/validate', [WorkflowPolicyController::class, 'validateDraft'])->can('manage-organisation');
     Route::post('/workflow-policies', [WorkflowPolicyController::class, 'publish'])->can('manage-organisation');

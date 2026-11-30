@@ -79,3 +79,7 @@ In **Workflow policies**, open **Preview workflow** to inspect a published versi
 ## Comparing reporting periods
 
 In **Reports and actions**, apply your date and scope filters and open a metric. Select **Compare with previous period** to see both totals and expand either daily breakdown. **View previous records** opens the same metric for the earlier period.
+
+## Managed integration connections
+
+In **Integration connections**, choose a connection name and active branch. Save the displayed signing secret in your approved secret store and use the listed webhook path in the sender. Rotation immediately replaces the key. Revocation permanently stops the connection. The list shows when the last event was accepted.

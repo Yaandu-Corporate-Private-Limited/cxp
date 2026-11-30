@@ -6,6 +6,7 @@ use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\FirstPartyFeedbackSource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -18,6 +19,24 @@ class FeedbackWebhook
         $secret = config('operations.feedback_webhook.secret');
         $branch = config('operations.feedback_webhook.branch_id');
         abort_unless(is_string($secret) && strlen($secret) >= 32 && $branch > 0, 404);
+
+        return $this->receive($request, $intake, $secret, $branch, (string) $branch);
+    }
+
+    public function connection(Request $request, FeedbackIntake $intake, string $connection): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $intake, $connection): JsonResponse {
+            $query = DB::table('integration_connections')->where('reference', strtoupper($connection));
+            $row = (clone $query)->whereNotNull('secret')->lockForUpdate()->firstOrFail();
+            $response = $this->receive($request, $intake, Crypt::decryptString($row->secret), $row->branch_id, 'connection:'.$row->reference);
+            $query->update(['last_received_at' => now()]);
+
+            return $response;
+        });
+    }
+
+    private function receive(Request $request, FeedbackIntake $intake, string $secret, int $branch, string $namespace): JsonResponse
+    {
         abort_unless($request->isJson(), 415);
         $body = $request->getContent();
         abort_if(strlen($body) > 32768, 413);
@@ -42,7 +61,7 @@ class FeedbackWebhook
             'event.rating' => ['nullable', 'integer', 'between:1,5'],
         ])['event'];
 
-        $result = $intake->store(new FirstPartyFeedbackSource('webhook', (string) $branch), [
+        $result = $intake->store(new FirstPartyFeedbackSource('webhook', $namespace), [
             'branch_id' => $branch, 'message' => $values['message'], 'language' => $values['language'],
             'rating' => isset($values['rating']) ? (int) $values['rating'] : null,
         ], $event);

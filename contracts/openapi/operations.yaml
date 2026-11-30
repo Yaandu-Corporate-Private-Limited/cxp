@@ -37,6 +37,54 @@ paths:
         '415': {description: JSON content type required}
         '422': {description: Invalid signed payload}
         '429': {description: Request rate limit reached}
+  /api/v1/integrations/feedback/{connection}/events:
+    post:
+      summary: Accept a branch-scoped event using a managed connection
+      description: Use the same headers, signing format and payload as the legacy feedback endpoint. Event UUIDs are scoped to the connection.
+      parameters:
+        - {name: connection, in: path, required: true, schema: {type: string, pattern: '^[0-9A-Z]{26}$'}}
+      responses:
+        '200': {description: Identical event already accepted}
+        '201': {description: Feedback created in the configured branch}
+        '401': {description: Signature or timestamp invalid}
+        '404': {description: Connection unavailable}
+        '409': {description: Event UUID already represents different feedback}
+  /api/v1/integration-connections:
+    get:
+      summary: List connection metadata for verified organisation administrators
+      responses:
+        '200': {description: Connections and active branches}
+    post:
+      summary: Create a branch connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, branch_id]
+              properties:
+                name: {type: string, maxLength: 120}
+                branch_id: {type: integer}
+      responses:
+        '201': {description: Connection reference and revealed signing secret}
+  /api/v1/integration-connections/{reference}:
+    put:
+      summary: Rotate the signing key or revoke the connection
+      parameters:
+        - {name: reference, in: path, required: true, schema: {type: string, pattern: '^[0-9A-Z]{26}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [rotate, revoke]}
+      responses:
+        '200': {description: Connection updated. Rotation returns the new secret.}
+        '409': {description: Revoked connection cannot be rotated}
   /health/live:
     get:
       summary: Check server liveness

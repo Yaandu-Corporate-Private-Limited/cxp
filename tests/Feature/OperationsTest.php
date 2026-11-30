@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\FirstPartyFeedbackSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -70,11 +71,54 @@ class OperationsTest extends TestCase
         $this->artisan('yaandu:health')->expectsOutput('database unavailable')->assertFailed();
     }
 
-    private function event(string $event, string $body, int $timestamp, string $secret, ?string $signedBody = null)
+    public function test_connections_keep_branch_scope_and_isolate_replay_across_rotation(): void
+    {
+        $north = DB::table('branches')->insertGetId(['name' => 'North', 'code' => 'north', 'timezone' => 'UTC']);
+        $south = DB::table('branches')->insertGetId(['name' => 'South', 'code' => 'south', 'timezone' => 'UTC']);
+        $route = '/api/v1/integration-connections';
+        $this->getJson($route)->assertUnauthorized();
+        $this->signIn(User::factory()->create());
+        $this->postJson($route, ['name' => 'Unavailable', 'branch_id' => $north])->assertForbidden();
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $one = $this->postJson($route, ['name' => 'Inbound North', 'branch_id' => $north])->assertCreated()->json();
+        $two = $this->postJson($route, ['name' => 'Inbound South', 'branch_id' => $south])->assertCreated()->json();
+        $this->getJson($route)->assertJsonCount(2, 'data')->assertDontSee($one['secret'])->assertDontSee($two['secret']);
+        $this->assertNotSame($one['secret'], DB::table('integration_connections')->where('reference', $one['reference'])->value('secret'));
+        $event = strtolower((string) Str::uuid());
+        $body = '{"message":"Synthetic scoped feedback","language":"en"}';
+        $time = now()->timestamp;
+        $first = $this->event($event, $body, $time, $one['secret'], connection: $one['reference'])->assertCreated()->json();
+        $this->event($event, $body, $time, $one['secret'], connection: $two['reference'])->assertUnauthorized();
+        $second = $this->event($event, $body, $time, $two['secret'], connection: $two['reference'])->assertCreated()->json();
+        $this->assertDatabaseHas('feedback', ['reference' => $first['reference'], 'branch_id' => $north]);
+        $this->assertDatabaseHas('feedback', ['reference' => $second['reference'], 'branch_id' => $south]);
+        $this->assertNotNull(DB::table('integration_connections')->where('reference', $one['reference'])->value('last_received_at'));
+        $replacement = $this->putJson($route.'/'.$one['reference'], ['action' => 'rotate'])->assertOk()->json('secret');
+        $this->event($event, $body, $time, $one['secret'], connection: $one['reference'])->assertUnauthorized();
+        $this->event($event, $body, $time, $replacement, connection: $one['reference'])->assertOk()->assertExactJson($first);
+        $this->putJson($route.'/'.$one['reference'], ['action' => 'revoke'])->assertOk();
+        $this->putJson($route.'/'.$one['reference'], ['action' => 'revoke'])->assertOk();
+        $this->event($event, $body, $time, $replacement, connection: $one['reference'])->assertNotFound();
+        $this->putJson($route.'/'.$one['reference'], ['action' => 'rotate'])->assertConflict();
+        $this->event($event, $body, $time, $two['secret'], connection: $two['reference'])->assertOk()->assertExactJson($second);
+        $this->assertDatabaseCount('feedback', 2);
+        $this->assertDatabaseCount('audit_events', 4);
+    }
+
+    private function signIn(User $user): void
+    {
+        $user->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
+        config(['sanctum.stateful' => ['localhost']]);
+        app('auth')->forgetGuards();
+        $this->actingAs($user, 'web')->withHeader('Origin', 'http://localhost')
+            ->withSession(['staff.mfa_fingerprint' => $user->mfaFingerprint()]);
+    }
+
+    private function event(string $event, string $body, int $timestamp, string $secret, ?string $signedBody = null, ?string $connection = null)
     {
         $signature = hash_hmac('sha256', $timestamp."\n".$event."\n".($signedBody ?? $body), $secret);
 
-        return $this->call('POST', '/api/v1/integrations/feedback/events', server: [
+        return $this->call('POST', '/api/v1/integrations/feedback/'.($connection === null ? '' : $connection.'/').'events', server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT' => 'application/json',
             'HTTP_X_YAANDU_TIMESTAMP' => (string) $timestamp,
