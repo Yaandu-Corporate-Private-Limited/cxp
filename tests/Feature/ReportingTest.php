@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Feedback\FeedbackIntake;
+use App\Modules\Feedback\FirstPartyFeedbackSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +45,45 @@ class ReportingTest extends TestCase
         $this->getJson('/api/v1/reports/validation_eligible?branch_id='.$branch)->assertJsonPath('total', 1);
         $this->getJson('/api/v1/reports/tickets_open?from=2000-01-01&to=2000-01-02')->assertJsonPath('total', 0);
         $this->getJson('/api/v1/reports?from=2000-01-01')->assertUnprocessable();
+    }
+
+    public function test_sentiment_chart_and_quick_queues_share_scoped_drill_downs(): void
+    {
+        [$north, , $case] = $this->records('North');
+        [$south] = $this->records('South');
+        $manager = User::factory()->create();
+        $this->grant($manager->id, 'branch_manager', $north);
+        $this->validation($case, 'pending', null, $manager->id, 1);
+        $references = [];
+        foreach ([
+            [$north, 'positive', 'normal', 'reviewed', false],
+            [$north, 'negative', 'urgent', 'new', false],
+            [$north, 'unclassified', 'normal', 'new', true],
+            [$north, 'mixed', 'urgent', 'dismissed', false],
+            [$south, 'positive', 'urgent', 'new', false],
+        ] as [$branch, $sentiment, $priority, $status, $hint]) {
+            $reference = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'report-test'), [
+                'branch_id' => $branch, 'message' => 'Synthetic reporting feedback', 'language' => 'en',
+            ], (string) Str::uuid())['reference'];
+            $feedback = DB::table('feedback')->where('reference', $reference);
+            $feedback->update(compact('sentiment', 'priority', 'status'));
+            if ($hint) {
+                DB::table('feedback_analyses')->where('feedback_id', $feedback->value('id'))->update(['critical_hint' => true]);
+            }
+            $references[] = $reference;
+        }
+
+        $this->signIn($manager);
+        $report = $this->getJson('/api/v1/reports')->assertOk()->assertJsonPath('sentiment_distribution.total', 4);
+        $metrics = collect($report->json('metrics'))->keyBy('key');
+        $this->assertSame(1, $metrics['feedback_positive']['count']);
+        $this->assertSame(2, $metrics['feedback_critical']['count']);
+        $this->assertSame(1, $metrics['validation_pending']['count']);
+        $this->getJson('/api/v1/reports/feedback_positive')->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.reference', $references[0]);
+        $critical = $this->getJson('/api/v1/reports/feedback_critical')->assertOk()->assertJsonPath('total', 2);
+        $this->assertEqualsCanonicalizing([$references[1], $references[2]], array_column($critical->json('data'), 'reference'));
+        $this->getJson('/api/v1/reports/validation_pending')->assertOk()->assertJsonPath('total', 1);
     }
 
     public function test_detail_destinations_and_export_follow_separate_live_grants(): void

@@ -360,6 +360,13 @@ test('verified administrator can navigate and persist organisation settings', as
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('report-overview.png') })
 
+  const sentimentChart = page.getByRole('region', { name: 'Sentiment distribution' })
+  await expect(sentimentChart).toBeVisible()
+  await sentimentChart.getByRole('button', { name: 'Unclassified feedback' }).click()
+  await expect(page.getByRole('region', { name: 'Unclassified feedback', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Critical feedback', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pending customer validation', exact: true })).toBeVisible()
+  await sentimentChart.screenshot({ path: testInfo.outputPath('sentiment-report.png') })
   await page.getByRole('button', { name: 'Reopening requests', exact: true }).click()
   const drill = page.getByRole('region', { name: 'Reopening requests', exact: true })
   await expect(drill.getByText('1 matching record', { exact: true })).toBeVisible()

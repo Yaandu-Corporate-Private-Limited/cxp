@@ -1,9 +1,22 @@
 <?php
 
 return [
+    'sentiment_metrics' => [
+        'feedback_positive' => 'positive',
+        'feedback_negative' => 'negative',
+        'feedback_mixed' => 'mixed',
+        'feedback_neutral' => 'neutral',
+        'feedback_unclassified' => 'unclassified',
+    ],
     'metrics' => [
         'feedback_received' => ['Feedback received', 'feedback', 'Unexpired feedback received in this period.'],
         'feedback_new' => ['Feedback awaiting triage', 'feedback', 'Feedback currently marked new.'],
+        'feedback_critical' => ['Critical feedback', 'feedback', 'Feedback with urgent priority or a pending critical safety flag. Dismissed feedback is excluded.'],
+        'feedback_positive' => ['Positive feedback', 'feedback', 'Feedback classified as positive.'],
+        'feedback_negative' => ['Negative feedback', 'feedback', 'Feedback classified as negative.'],
+        'feedback_mixed' => ['Mixed feedback', 'feedback', 'Feedback classified as mixed.'],
+        'feedback_neutral' => ['Neutral feedback', 'feedback', 'Feedback classified as neutral.'],
+        'feedback_unclassified' => ['Unclassified feedback', 'feedback', 'Feedback that has not been classified.'],
         'cases_open' => ['Open cases', 'case', 'Cases created in this period that are currently open.'],
         'tickets_open' => ['Open tickets', 'ticket', 'Tickets that are not yet resolved.'],
         'tickets_unassigned' => ['Unassigned tickets', 'ticket', 'Unresolved tickets without an assignee.'],
@@ -11,13 +24,14 @@ return [
         'tickets_overdue' => ['Tickets with breached deadlines', 'ticket', 'Unresolved tickets with at least one running SLA timer at or past its deadline. Each ticket counts once.'],
         'response_review' => ['Responses ready for my review', 'case', 'Cases with a response awaiting a review you can make independently. Each case counts once.'],
         'validation_eligible' => ['Cases offered validation', 'validation', 'Latest case validation offered in this period. Expired and superseded invitations are excluded.'],
+        'validation_pending' => ['Pending customer validation', 'validation', 'Latest eligible cases still awaiting a customer decision.'],
         'validation_decided' => ['Customer decisions received', 'validation', 'Latest eligible validations confirmed or rejected by a customer.'],
         'validation_confirmed' => ['Confirmed resolutions', 'validation', 'Latest eligible validations confirmed by the customer.'],
         'validation_rejected' => ['Reopening requests', 'validation', 'Latest eligible validations rejected by the customer.'],
         'validation_unverified' => ['Closed without confirmation', 'validation', 'Latest eligible validations closed without a customer decision.'],
         'validation_rated' => ['Rated responses', 'validation', 'Latest eligible customer decisions with an explicit 1–5 rating.'],
     ],
-    'actions' => ['feedback_new', 'tickets_unassigned', 'tickets_verification', 'tickets_overdue', 'response_review', 'validation_rejected'],
+    'actions' => ['feedback_critical', 'feedback_new', 'tickets_unassigned', 'tickets_verification', 'tickets_overdue', 'response_review', 'validation_pending', 'validation_rejected'],
     'scheduled_email_enabled' => env('SCHEDULED_REPORT_EMAIL_ENABLED', false),
     'export_limit' => 10000,
 ];

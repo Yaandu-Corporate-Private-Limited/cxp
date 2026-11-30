@@ -123,3 +123,7 @@ A customer must refresh a form if its questions change before submission. Staff 
 After the initial administrator is created with `yaandu:bootstrap-admin` and signs in with MFA, open **Guided setup**. The seven steps lead to the existing configuration screens for account security, organisation and branding, branches and department templates, intake channels, email and classification, workflow and SLA, and a final review. Use **Return to guided setup** after saving changes to refresh the step's checks.
 
 The review checks for an active branch, an active department and a published default workflow. The Email and classification step reads operator configuration. Configure provider credentials and services in the deployment environment and verify live delivery in staging. Completing the setup checks leaves the pilot acceptance and deployment approvals open.
+
+## Sentiment and action queues
+
+In **Reports and actions**, apply the date, branch and department filters. **Sentiment distribution** shows the share of visible unexpired feedback in each classification, including unclassified feedback in the denominator. Select a classification to open its scoped records. **Quick actions** includes critical feedback and pending customer validation. Critical feedback includes urgent records and unreviewed critical safety flags. Dismissed feedback is excluded. Pending validation counts the latest eligible pending invitation for each case.

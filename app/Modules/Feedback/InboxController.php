@@ -150,10 +150,10 @@ class InboxController
 
     public function records(Request $request): Builder
     {
-        return $this->access->scope($request->user(), DB::table('feedback'), 'branch_id', 'department_id', 'feedback.view')
+        return $this->access->scope($request->user(), DB::table('feedback'), 'feedback.branch_id', 'feedback.department_id', 'feedback.view')
             ->when(! config('feedback.synthetic_google_enabled') || ! app()->environment('local', 'testing'),
-                fn (Builder $query) => $query->where('source', '<>', 'google_fixture'))
-            ->where('expires_at', '>', now());
+                fn (Builder $query) => $query->where('feedback.source', '<>', 'google_fixture'))
+            ->where('feedback.expires_at', '>', now());
     }
 
     private function writable(Request $request, string $reference): object

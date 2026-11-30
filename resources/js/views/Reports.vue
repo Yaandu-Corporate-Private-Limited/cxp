@@ -11,6 +11,7 @@ type Filters = { from: string; to: string; branch_id?: number; department_id?: n
 type Metric = { key: string; label: string; definition: string; count: number; kind: string }
 type Summary = {
   filters: Filters; metrics: Metric[]; actions: string[]; can_export: boolean
+  sentiment_distribution: { total: number; metrics: string[] }
   response_coverage: { decided: number; eligible: number; percentage: number | null }
   satisfaction: { rated: number; average: number | null; scale: number }
   branches: { id: number; name: string }[]
@@ -37,7 +38,14 @@ const exporting = ref(false)
 const error = ref('')
 const departments = computed(() => summary.value?.departments.filter(item => !filters.value.branch_id || item.branch_id === filters.value.branch_id) ?? [])
 const actions = computed(() => summary.value?.actions.map(key => summary.value?.metrics.find(metric => metric.key === key)).filter((metric): metric is Metric => Boolean(metric)) ?? [])
-const metrics = computed(() => summary.value?.metrics.filter(metric => !summary.value?.actions.includes(metric.key)) ?? [])
+const sentiment = computed(() => summary.value?.metrics.filter(metric => summary.value?.sentiment_distribution.metrics.includes(metric.key)) ?? [])
+const metrics = computed(() => summary.value?.metrics.filter(metric =>
+  !summary.value?.actions.includes(metric.key) && !summary.value?.sentiment_distribution.metrics.includes(metric.key)) ?? [])
+
+function sentimentShare(count: number) {
+  const total = summary.value?.sentiment_distribution.total ?? 0
+  return total === 0 ? 0 : Math.round(count * 1000 / total) / 10
+}
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 
 function params() {
@@ -194,6 +202,20 @@ async function exportRows() {
           </li>
         </ul>
       </section>
+      <section class="panel" aria-labelledby="sentiment-heading">
+        <h2 id="sentiment-heading">Sentiment distribution</h2>
+        <p v-if="summary.sentiment_distribution.total === 0">No feedback in this period.</p>
+        <p v-else>Share of {{ summary.sentiment_distribution.total }} feedback {{ summary.sentiment_distribution.total === 1 ? 'record' : 'records' }} in scope, including unclassified feedback.</p>
+        <ul class="record-list reports-metrics">
+          <li v-for="metric in sentiment" :key="metric.key">
+            <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
+            <strong>{{ metric.count }}<template v-if="summary.sentiment_distribution.total"> · {{ sentimentShare(metric.count) }}%</template></strong>
+            <div v-if="summary.sentiment_distribution.total" class="period-track" aria-hidden="true">
+              <span :style="{ width: sentimentShare(metric.count) + '%' }"></span>
+            </div>
+          </li>
+        </ul>
+      </section>
       <section class="panel" aria-labelledby="report-metrics-heading">
         <h2 id="report-metrics-heading">Report metrics</h2>
         <ul class="record-list reports-metrics">
@@ -256,3 +278,8 @@ async function exportRows() {
     </template>
   </div>
 </template>
+
+<style scoped>
+[aria-labelledby="sentiment-heading"] .reports-metrics li { flex-wrap: wrap; }
+[aria-labelledby="sentiment-heading"] .period-track { flex: 0 0 100%; }
+</style>

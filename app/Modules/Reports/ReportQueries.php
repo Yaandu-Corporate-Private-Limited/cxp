@@ -26,6 +26,13 @@ class ReportQueries
         return $this->build($request, $filters, $metric, $export);
     }
 
+    public function sentimentCounts(Request $request, array $filters): array
+    {
+        return $this->rows($request, $filters, 'feedback_received')
+            ->select('feedback.sentiment')->selectRaw('count(*) as total')
+            ->groupBy('feedback.sentiment')->pluck('total', 'sentiment')->all();
+    }
+
     public function period(array $filters): array
     {
         $to = Carbon::parse($filters['to'] ?? now('UTC')->toDateString(), 'UTC');
@@ -84,6 +91,12 @@ class ReportQueries
 
         match ($metric) {
             'feedback_new' => $query->where('feedback.status', 'new'),
+            'feedback_critical' => $query->where('feedback.status', '<>', 'dismissed')
+                ->where(fn (Builder $critical) => $critical->where('feedback.priority', 'urgent')
+                    ->orWhereExists(fn (Builder $analysis) => $analysis->from('feedback_analyses as analysis')
+                        ->whereColumn('analysis.feedback_id', 'feedback.id')->where('analysis.critical_hint', true)
+                        ->where('analysis.state', '<>', 'reviewed'))),
+            'feedback_positive', 'feedback_negative', 'feedback_mixed', 'feedback_neutral', 'feedback_unclassified' => $query->where('feedback.sentiment', config('reporting.sentiment_metrics')[$metric]),
             'cases_open' => $query->where('cases.status', 'open'),
             'tickets_open' => $query->where('ticket.status', '<>', 'resolved'),
             'tickets_unassigned' => $query->where('ticket.status', '<>', 'resolved')->whereNull('ticket.assignee_id'),
@@ -93,6 +106,7 @@ class ReportQueries
                     ->where('timer.state', 'running')->where('timer.due_at', '<=', now())),
             'response_review' => $query->whereExists(fn (Builder $response) => $response->from('case_responses as review')
                 ->whereColumn('review.case_id', 'cases.id')->where('review.state', 'in_review')->where('review.authored_by', '<>', $request->user()->id)),
+            'validation_pending' => $query->where('validation.state', 'pending'),
             'validation_decided' => $query->whereIn('validation.state', ['confirmed', 'rejected']),
             'validation_confirmed' => $query->where('validation.state', 'confirmed'),
             'validation_rejected' => $query->where('validation.state', 'rejected'),

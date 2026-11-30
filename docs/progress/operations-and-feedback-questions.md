@@ -30,3 +30,13 @@ Installation administrators can step through account security, organisation sett
 - 59 tests and 993 assertions passed on SQLite and disposable PostgreSQL. Pint, TypeScript, Vite and OpenAPI parsing passed.
 - Playwright passed 12 browser tests at desktop, tablet and mobile widths. The setup journey checked keyboard focus, the configuration round trip, active step state and no horizontal overflow. Setup screenshots were reviewed at all three sizes.
 - The local Docker app and edge were rebuilt and the readiness endpoint returned `{"status":"ok"}`.
+
+## Reporting and action queues
+
+Reports use one scoped grouped query for the sentiment chart. Each category drills down through the existing report interface. The new critical feedback queue includes urgent feedback and unreviewed safety flags. The pending validation queue uses the existing eligible customer-validation cohort. A branch-scoped test exposed ambiguous feedback columns in the shared report query after joins. The scope now qualifies those columns.
+
+The chart, queues, dedicated role dashboards and advanced report builder have separate acceptance scope. This increment adds the chart and both queues.
+
+- 60 tests and 1,027 assertions passed on SQLite and isolated PostgreSQL, including source-to-report scope and the chart and queue drill-downs. Pint, TypeScript, Vite and the OpenAPI syntax check passed.
+- Playwright passed 12 tests at desktop, tablet and mobile widths. The browser opened a sentiment drill-down, verified both action queues and captured chart screenshots for visual review.
+- The rebuilt local Compose stack returned a healthy readiness result.

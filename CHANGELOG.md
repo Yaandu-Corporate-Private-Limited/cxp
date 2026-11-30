@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added scoped sentiment distribution drill-downs and quick-action queues for critical feedback and pending customer validation.
 - Added guided administrator setup with links to configuration screens and live foundation checks.
 - Added local product edition profiles and per-feature overrides with server-enforced availability.
 

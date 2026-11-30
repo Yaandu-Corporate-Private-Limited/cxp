@@ -17,10 +17,14 @@ class ReportController
     {
         $filters = $this->filters($request);
         $metrics = [];
+        $sentimentMetrics = config('reporting.sentiment_metrics');
+        $sentimentCounts = $this->reports->sentimentCounts($request, $filters);
         foreach (config('reporting.metrics') as $key => [$label, $kind, $definition]) {
             $metrics[$key] = [
                 'key' => $key, 'label' => $label, 'kind' => $kind, 'definition' => $definition,
-                'count' => $this->reports->rows($request, $filters, $key)->count(),
+                'count' => isset($sentimentMetrics[$key])
+                    ? (int) ($sentimentCounts[$sentimentMetrics[$key]] ?? 0)
+                    : $this->reports->rows($request, $filters, $key)->count(),
             ];
         }
         $eligible = $metrics['validation_eligible']['count'];
@@ -31,6 +35,9 @@ class ReportController
 
         return $this->json([
             'filters' => $filters, 'metrics' => array_values($metrics), 'actions' => config('reporting.actions'),
+            'sentiment_distribution' => [
+                'total' => array_sum($sentimentCounts), 'metrics' => array_keys($sentimentMetrics),
+            ],
             'response_coverage' => ['decided' => $decided, 'eligible' => $eligible, 'percentage' => $eligible === 0 ? null : round(100 * $decided / $eligible, 1)],
             'satisfaction' => ['rated' => $rated, 'average' => $average, 'scale' => 5],
             'can_export' => $this->reports->allowed($request, 'report.export'),
