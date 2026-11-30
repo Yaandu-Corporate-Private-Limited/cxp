@@ -136,3 +136,45 @@ Artisan::command('reports:scheduled', function (ScheduledReports $reports): void
 })->purpose('Generate approved scheduled reports and deliver eligible notifications');
 
 Schedule::command('reports:scheduled')->everyMinute()->withoutOverlapping();
+
+Artisan::command('yaandu:sso-link {--unlink : Remove the current issuer binding}', function (): int {
+    $issuer = config('enterprise_sso.issuer');
+    if (! is_string($issuer) || strlen($issuer) > 255 || ! str_starts_with($issuer, 'https://')) {
+        $this->error('Configure a valid enterprise issuer first.');
+
+        return 1;
+    }
+    $email = strtolower(trim((string) $this->ask('Existing staff email')));
+    $user = User::where('email', $email)->first();
+    if ($user === null) {
+        $this->error('Staff account unavailable.');
+
+        return 1;
+    }
+    $bindings = DB::table('staff_sso_links');
+    if ($this->option('unlink')) {
+        $bindings->where('issuer', $issuer)->where('user_id', $user->id)->delete();
+        $this->info('Enterprise identity binding removed.');
+
+        return 0;
+    }
+    if (! $user->active || ! $user->hasEnabledTwoFactorAuthentication()) {
+        $this->error('Use an active staff account with a confirmed authenticator.');
+
+        return 1;
+    }
+    $subject = $this->secret('Verified provider subject');
+    if (! is_string($subject) || ! preg_match('/^[\x21-\x7e]{1,255}$/D', $subject)) {
+        $this->error('Enter a valid provider subject.');
+
+        return 1;
+    }
+    if (! $bindings->insertOrIgnore(['issuer' => $issuer, 'subject' => $subject, 'user_id' => $user->id, 'created_at' => now()])) {
+        $this->error('The provider identity or staff binding already exists.');
+
+        return 1;
+    }
+    $this->info('Enterprise identity bound to the existing staff account.');
+
+    return 0;
+})->purpose('Bind a verified enterprise identity to an existing staff account');

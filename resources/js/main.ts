@@ -16,6 +16,7 @@ const router = createRouter({
   },
   routes: [
     { path: '/login', component: SignIn },
+    { path: '/sso/challenge', component: SignIn, props: { mode: 'sso' } },
     { path: '/forgot-password', component: SignIn, props: { mode: 'forgot' } },
     { path: '/reset-password/:token', component: SignIn, props: { mode: 'reset' } },
     { path: '/', component: Workspace },

@@ -1,6 +1,6 @@
 # Sprint 0 completion report
 
-See the [managed integration connections report](sprint-13-integration-connections.md), [Sprint 13.2 reporting comparisons report](sprint-13-report-comparisons.md), [workflow designer report](sprint-13-workflow-designer.md) and [Sprint 11 technical pilot rehearsal](sprint-11.md) for implementation and pilot status.
+See the [enterprise SSO report](sprint-13-enterprise-sso.md), [managed integration connections report](sprint-13-integration-connections.md), [Sprint 13.2 reporting comparisons report](sprint-13-report-comparisons.md), [workflow designer report](sprint-13-workflow-designer.md) and [Sprint 11 technical pilot rehearsal](sprint-11.md) for implementation and pilot status.
 
 **Date** 29 November 2026
 

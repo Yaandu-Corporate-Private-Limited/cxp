@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CheckEnterpriseSsoChallenge;
 use App\Http\Middleware\GenericPasswordResetLink;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -17,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
-        $middleware->appendToGroup('web', GenericPasswordResetLink::class);
+        $middleware->appendToGroup('web', [GenericPasswordResetLink::class, CheckEnterpriseSsoChallenge::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

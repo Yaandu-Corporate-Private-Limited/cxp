@@ -1,9 +1,14 @@
 <?php
 
 use App\Modules\Feedback\IntakeController;
+use App\Modules\Identity\EnterpriseSso;
+use App\Modules\Identity\EnterpriseSsoController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/login', fn () => view('staff'))->name('login');
+Route::get('/login', fn (EnterpriseSso $sso) => view('staff', ['enterpriseSso' => $sso->configuration() !== null]))->name('login');
+Route::get('/sso/start', [EnterpriseSsoController::class, 'start'])->middleware('throttle:20,1');
+Route::get('/sso/callback', [EnterpriseSsoController::class, 'callback'])->middleware('throttle:30,1');
+Route::get('/sso/challenge', fn () => session()->has('sso.factor') ? view('staff', ['hideReferrer' => true]) : redirect('/login'));
 Route::get('/forgot-password', fn () => view('staff'));
 Route::get('/reset-password/{token}', fn () => view('staff', ['hideReferrer' => true]))
     ->name('password.reset');
