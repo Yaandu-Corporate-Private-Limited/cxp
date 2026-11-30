@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a sender command for bounded retries of signed feedback events.
 - Added scoped operational KPIs for grievances, recurring complaints, reopenings, escalations, recognitions and corrective actions.
 - Added opt-in local model previews for English–Tamil translation and response drafting.
 - Added scoped response, resolution, SLA and feedback rating KPIs with drill-downs.

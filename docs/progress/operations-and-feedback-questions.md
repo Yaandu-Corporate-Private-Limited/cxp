@@ -69,7 +69,7 @@ This delivers a local drafting aid. General translation, free-form model draftin
 
 ## Open master-prompt scope
 
-The remaining KPI catalogue and provider-specific sync and retry tooling are open. Local model translation and drafting are implemented as opt-in previews and await model validation and activation. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
+The remaining reporting visualisations and provider-specific sync tooling are open. Local model translation and drafting are implemented as opt-in previews and await model validation and activation. Provider-specific email, SMS, WhatsApp and Google capabilities require the corresponding access and approval. Coordinated deletion requires approved retention and hold rules. See the [pilot release gates](pilot-release-readiness.md#outstanding-pilot-decisions) for production release and acceptance.
 
 ## Email verification at feedback submission
 
@@ -127,3 +127,9 @@ Added actionable grievances, recurring complaints, reopened cases, escalated tic
 - SQLite and isolated PostgreSQL passed 70 tests and 1,259 assertions. Scoped fixtures verified all six counts and their source links. TypeScript, Vite, Pint and OpenAPI YAML parsing passed.
 - Playwright passed nine desktop, tablet and mobile staff checks, including the recurring complaint drill-down and corrective-action entry.
 - The updated local Docker stack passed readiness.
+
+## Sender-side webhook retries
+
+A standalone standard-library client sends or retries one signed feedback event. It uses the original event ID and exact payload bytes, re-signs at each attempt, honours bounded retry delays and reports accepted, already accepted, rejected and retry-later outcomes. It does not follow redirects.
+
+Three loopback tests verified signature input, exact payload replay, terminal conflicts and redirects, transient exhaustion and redacted command output. CI includes the tests. External provider sync and retries still depend on provider access and approval.

@@ -175,3 +175,17 @@ In **Resolution responses**, **Suggest model wording** generates an editable ack
 ## Operational reporting queues
 
 Reports include actionable grievances, reopened cases, escalated tickets and approved recognition. **Quick actions** includes recurring complaints and plans with pending corrective actions. Recurrence groups visible negative and mixed feedback by branch and mapped service category. A group qualifies when two or more records occur within the applied period. Recognition and corrective-action detail still requires access to the source workspace. The new counts open the records that made up the measure.
+
+## Sender-side webhook retries
+
+Run the sender command from the system holding the original event and its signing key. The event ID and exact payload file must be reused for the same event.
+
+```sh
+python3 scripts/deliver-feedback-event.py \
+  --url 'https://cx.example.test/api/v1/integrations/feedback/01ARZ3NDEKTSV4RRFFQ69G5FAV/events' \
+  --secret-file /secure/webhook-secret \
+  --event-id ee954d60-fb99-421b-8e56-d8c8367a786e \
+  --payload /secure/original-event.json
+```
+
+The command signs each attempt with the current timestamp. It retries temporary HTTP and connection failures within the configured attempt budget. Conflicts and other permanent HTTP responses stop immediately. Exit status 0 means accepted or already accepted. Status 1 means rejected and status 75 means retain the event for a later retry. The command prints outcome metadata without printing the secret or payload.
