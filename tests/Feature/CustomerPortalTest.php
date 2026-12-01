@@ -22,7 +22,7 @@ class CustomerPortalTest extends TestCase
         [$case, $receipt, $owner, $otherOwner] = $this->fixture();
         [$other, $otherReceipt] = $this->fixture();
         $validation = $this->release($case, 'Visible private update');
-        $this->release($other, 'Other case update');
+        $otherValidation = $this->release($other, 'Other case update');
         DB::table('case_responses')->insert([
             'case_id' => $case, 'audience' => 'public', 'version' => 1, 'state' => 'release_ready',
             'body' => Crypt::encryptString('Internal publication draft'), 'authored_by' => $owner, 'created_at' => now(),
@@ -46,6 +46,8 @@ class CustomerPortalTest extends TestCase
 
         DB::table('cases')->where('id', $case)->update(['status' => 'closed', 'closed_at' => now()]);
         $decision = ['validation' => $validation, 'decision' => 'rejected', 'reason' => 'Still unresolved', 'rating' => 2];
+        $this->postJson(self::API.'/decision', [...$decision, 'validation' => $otherValidation])->assertConflict();
+        $this->assertDatabaseHas('customer_validations', ['id' => $otherValidation, 'state' => 'pending']);
         $this->postJson(self::API.'/decision', $decision)->assertOk();
         $this->postJson(self::API.'/decision', $decision)->assertConflict();
         $this->assertDatabaseHas('cases', ['id' => $case, 'status' => 'open', 'owner_id' => $otherOwner]);

@@ -130,7 +130,7 @@ paths:
     get:
       summary: List the signed-in MFA-verified staff member's recent notices
       responses:
-        '200': {description: Notice text and ticket references that remain in scope}
+        '200': {description: Notice text for in-scope tickets and standalone notices. Executive escalations include a ticket reference only when separately authorized.}
   /api/v1/workflow-notices/{notice}:
     parameters:
       - {name: notice, in: path, required: true, schema: {type: integer}}

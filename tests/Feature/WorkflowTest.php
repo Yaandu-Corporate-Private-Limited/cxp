@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\Workflow\BusinessCalendar;
 use App\Modules\Workflow\StaffNoticeChanged;
+use App\Modules\Workflow\WorkflowNotices;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -131,6 +132,36 @@ class WorkflowTest extends TestCase
         $this->assertCount(1, app('mailer')->getSymfonyTransport()->messages());
         $this->postJson('/broadcasting/auth', ['socket_id' => '123.456', 'channel_name' => 'private-staff.notices.'.$reviewer->id])->assertOk();
         $this->postJson('/broadcasting/auth', ['socket_id' => '123.456', 'channel_name' => 'private-staff.notices.'.$admin->id])->assertForbidden();
+
+        $queued = DB::table('workflow_notices')->insertGetId([
+            'user_id' => $reviewer->id, 'ticket_id' => DB::table('tickets')->where('reference', basename($ticket))->value('id'),
+            'event_key' => 'synthetic-revocation', 'template' => 'sla_reminder',
+            'message' => 'Synthetic queued ticket notice', 'created_at' => now(),
+        ]);
+        DB::table('staff_grants')->where('user_id', $reviewer->id)->update(['revoked_at' => now()]);
+        $this->getJson('/api/v1/workflow-notices')->assertJsonCount(0, 'data');
+        $this->putJson('/api/v1/workflow-notices/'.$queued)->assertNotFound();
+        $this->artisan('workflow:deliver')->assertSuccessful();
+        Event::assertDispatchedTimes(StaffNoticeChanged::class);
+        $this->assertCount(1, app('mailer')->getSymfonyTransport()->messages());
+        $this->assertDatabaseHas('workflow_notices', ['id' => $queued, 'email_delivered_at' => null]);
+        $this->assertSame(['refresh' => true], (new StaffNoticeChanged($reviewer->id))->broadcastWith());
+
+        $executive = User::factory()->create(['email_notifications' => true]);
+        DB::table('staff_grants')->insert(['user_id' => $executive->id, 'role' => 'executive_management']);
+        $ticketRow = DB::table('tickets')->where('reference', basename($ticket))->first();
+        $timer = DB::table('ticket_sla_timers')->where('ticket_id', $ticketRow->id)->value('id');
+        $escalation = DB::table('ticket_sla_events')->insertGetId([
+            'timer_id' => $timer, 'kind' => 'breach', 'level' => 4, 'created_at' => now(),
+        ]);
+        app(WorkflowNotices::class)->escalated($ticketRow, $escalation, 4);
+        $this->signIn($executive);
+        $this->getJson('/api/v1/workflow-notices')->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.ticket_reference', null)->assertJsonPath('data.0.template', 'sla_breached');
+        $this->artisan('workflow:deliver')->assertSuccessful();
+        Event::assertDispatchedTimes(StaffNoticeChanged::class, 2);
+        $this->assertCount(2, app('mailer')->getSymfonyTransport()->messages());
+
     }
 
     private function organisation(): array

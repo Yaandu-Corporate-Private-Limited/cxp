@@ -49,6 +49,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+        env:
+          YAANDU_ISOLATION_PORT: 8092
       - run: npm run test:e2e -- tests/browser/product-edition.spec.ts
         env:
           PRODUCT_EDITION: standard

@@ -175,6 +175,14 @@ class CaseworkTest extends TestCase
         $this->grant($other, 'department_head', $branch, $insurance);
         $this->signIn($other);
         $this->getJson($link)->assertNotFound();
+
+        $this->grant($other, 'department_head', $branch, $billing);
+        $this->getJson($link)->assertOk();
+        DB::table('staff_grants')->where('user_id', $other->id)->where('department_id', $billing)
+            ->update(['revoked_at' => now()]);
+        $this->getJson($link)->assertNotFound();
+        $this->getJson('/api/v1/tickets/'.$ticket)->assertNotFound();
+        $this->transition($ticket, 'in_progress')->assertNotFound();
     }
 
     private function organisation(): array

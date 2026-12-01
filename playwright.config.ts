@@ -3,6 +3,14 @@ import { defineConfig } from '@playwright/test'
 const port = process.env.YAANDU_BROWSER_PORT ?? '8091'
 const baseURL = process.env.YAANDU_TEST_URL ?? 'http://localhost:' + port
 
+const isolationPort = process.env.YAANDU_ISOLATION_PORT
+const fixtureServer = (serverPort: string) => ({
+  command: 'node tests/browser/server.mjs',
+  url: 'http://localhost:' + serverPort + '/health/ready',
+  env: { YAANDU_BROWSER_PORT: serverPort },
+  reuseExistingServer: false,
+})
+
 export default defineConfig({
   testDir: 'tests/browser',
   workers: 1,
@@ -13,12 +21,10 @@ export default defineConfig({
     baseURL,
     launchOptions: { executablePath: process.env.YAANDU_CHROMIUM_PATH },
   },
-  webServer: process.env.YAANDU_TEST_URL ? undefined : {
-    command: 'node tests/browser/server.mjs',
-    url: baseURL + '/health/ready',
-    env: { YAANDU_BROWSER_PORT: port },
-    reuseExistingServer: false,
-  },
+  webServer: process.env.YAANDU_TEST_URL ? undefined : [
+    fixtureServer(port),
+    ...(isolationPort ? [fixtureServer(isolationPort)] : []),
+  ],
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'tablet', use: { viewport: { width: 768, height: 1024 } } },

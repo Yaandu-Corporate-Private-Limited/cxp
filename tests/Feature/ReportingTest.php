@@ -301,6 +301,10 @@ class ReportingTest extends TestCase
         $this->assertStringNotContainsString(DB::table('tickets')->find($hidden)->reference, $csv);
         $this->assertDatabaseHas('audit_events', ['actor_id' => $worker->id, 'action' => 'report.exported', 'resource_id' => 'tickets_open']);
 
+        DB::table('staff_grants')->where('user_id', $worker->id)->where('branch_id', $north)->update(['revoked_at' => now()]);
+        $this->getJson('/api/v1/reports/tickets_open')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('exportable_count', 0);
+        $this->getJson('/api/v1/reports/tickets_open/export')->assertForbidden();
+
         $quality = User::factory()->create();
         $this->grant($quality->id, 'quality_assurance_manager', $north, $department);
         $this->signIn($quality);

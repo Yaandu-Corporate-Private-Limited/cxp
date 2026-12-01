@@ -3,6 +3,7 @@
 namespace App\Modules\Workflow;
 
 use App\Modules\Access\StaffAccess;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -78,7 +79,7 @@ class WorkflowNotices
 
         foreach ($notices as $notice) {
             if ($notice->email_claimed_at === null && $this->claim($notice->id, 'email_claimed_at')) {
-                if ($notice->email_notifications && config('mail.default') !== 'log') {
+                if ($notice->email_notifications && config('mail.default') !== 'log' && $this->canDeliver($notice)) {
                     try {
                         $url = rtrim(config('app.url'), '/').'/casework';
                         Mail::raw($notice->message."\n\n".$url,
@@ -89,7 +90,7 @@ class WorkflowNotices
                     }
                 }
             }
-            if ($broadcast && $notice->broadcast_claimed_at === null && $this->claim($notice->id, 'broadcast_claimed_at')) {
+            if ($broadcast && $notice->broadcast_claimed_at === null && $this->claim($notice->id, 'broadcast_claimed_at') && $this->canDeliver($notice)) {
                 try {
                     event(new StaffNoticeChanged($notice->user_id));
                 } catch (Throwable) {
@@ -97,6 +98,32 @@ class WorkflowNotices
                 }
             }
         }
+    }
+
+    private function canDeliver(object $notice): bool
+    {
+        if ($notice->ticket_id === null) {
+            return DB::table('users')->where('id', $notice->user_id)->where('active', true)->exists();
+        }
+
+        $ticket = DB::table('tickets')->where('id', $notice->ticket_id)->first(['branch_id', 'department_id', 'assignee_id']);
+
+        return $ticket !== null && $this->access->mayReceiveTicketNotice(
+            $notice->user_id,
+            $ticket,
+            $notice->template === 'sla_breached'
+                && DB::table('workflow_notices')->where('id', $notice->id)->where($this->executiveEscalation())->exists(),
+        );
+    }
+
+    public function executiveEscalation(): \Closure
+    {
+        return fn (Builder $notice) => $notice->where('workflow_notices.template', 'sla_breached')
+            ->whereExists(fn (Builder $event) => $event->from('ticket_sla_events as escalation')
+                ->join('ticket_sla_timers as timer', 'timer.id', '=', 'escalation.timer_id')
+                ->whereColumn('timer.ticket_id', 'workflow_notices.ticket_id')
+                ->whereRaw("workflow_notices.event_key = ('sla-' || escalation.id)")
+                ->where('escalation.kind', 'breach')->where('escalation.level', 4));
     }
 
     private function claim(int $id, string $field): bool

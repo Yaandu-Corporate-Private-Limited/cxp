@@ -69,6 +69,23 @@ class StaffAccess
         })->orderBy('name')->orderBy('id')->get(['id', 'name']);
     }
 
+    public function mayReceiveTicketNotice(int $userId, object $ticket, bool $executiveEscalation): bool
+    {
+        if (DB::table('users')->where('id', $userId)->where('active', true)->where('is_administrator', true)->exists()) {
+            return true;
+        }
+
+        $permissions = $executiveEscalation ? ['ticket.view', 'sla.escalation.4'] : ['ticket.view'];
+        if ((int) $ticket->assignee_id === $userId) {
+            $permissions[] = 'ticket.view_assigned';
+        }
+
+        return $this->grantQuery($permissions)->where('grant.user_id', $userId)
+            ->where(fn (Builder $scope) => $scope->whereNull('grant.branch_id')->orWhere('grant.branch_id', $ticket->branch_id))
+            ->where(fn (Builder $scope) => $scope->whereNull('grant.department_id')->orWhere('grant.department_id', $ticket->department_id))
+            ->exists();
+    }
+
     public function rolesFor(User $user, string $permission): array
     {
         if (! $this->verified($user)) {

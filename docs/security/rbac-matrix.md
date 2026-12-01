@@ -32,3 +32,7 @@ Branch managers, customer experience managers and organisation administrators ca
 ## Sprint 5 casework permissions
 
 The parent case and cross-department coordination view require branch-level case permission. Department staff work through the departmental ticket projection. Department executives see tickets assigned to them in an authorised department. Department heads and supervisors can participate more widely within their department. Transfers require assignment permission in both the current and destination departments. Signed attachment links recheck current ticket access at download. High-risk verification requires a reviewer distinct from both the recorded assignee and resolution submitter.
+
+## Workflow notice access
+
+Ticket-linked notices follow current ticket scope for listing, marking read and background delivery. The sender rechecks active grants and assignment separately before email or Reverb delivery. Executive level-four SLA escalations may expose generic notice text under the explicit escalation permission. The ticket reference still requires ticket access. Existing private Reverb subscriptions receive a refresh flag and fetch current notice scope through the API.
