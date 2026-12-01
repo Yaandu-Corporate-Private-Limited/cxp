@@ -28,3 +28,7 @@ The repeatable load check returned 200 of 200 successful responses at concurrenc
 ## Local writing acceptance follow-up
 
 Added a container-local acceptance command with six synthetic cases and bilingual review criteria. All six default-mode checks passed against the running classifier. Live acceptance still requires a provisioned model and bilingual review. [Local writing acceptance](../qa/ai-evaluation.md#local-writing-acceptance)
+
+## PostgreSQL workload follow-up
+
+The disposable PostgreSQL workload completed 5,000 queries with 50 database clients and 100,000 synthetic records. This adds inbox and trend plans to the readiness probe results. Authenticated HTTP, intake, queue and pilot-sized recovery measurements remain pending. [Workload evidence](postgres-workload-rehearsal.md)
