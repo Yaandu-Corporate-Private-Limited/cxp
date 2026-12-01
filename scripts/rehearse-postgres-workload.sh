@@ -33,7 +33,7 @@ SELECT branches.id, 'service-' || number, 'Synthetic service ' || number
 FROM branches CROSS JOIN generate_series(1, 4) AS number
 ORDER BY branches.id, number;
 WITH fixture AS (
-    SELECT number, (1 + ((number * 17 + number / 7) % 80)) AS department_id
+    SELECT number, (1 + (((number - 1) * 17 + ((number - 1) / 80) * 13) % 80)) AS department_id
     FROM generate_series(1, 100000) AS number
 )
 INSERT INTO feedback (
@@ -51,7 +51,17 @@ SELECT lpad(fixture.number::text, 26, '0'), departments.branch_id, departments.i
        now() - make_interval(days => fixture.number % 90), now()
 FROM fixture JOIN departments ON departments.id = fixture.department_id;
 ANALYZE feedback;
-SELECT count(*) AS seeded_feedback FROM feedback;
+SELECT count(*) AS seeded_feedback, count(DISTINCT branch_id) AS represented_branches,
+       count(DISTINCT department_id) AS represented_departments
+FROM feedback;
+DO $$
+BEGIN
+    IF (SELECT count(DISTINCT branch_id) FROM feedback) <> 20
+        OR (SELECT count(DISTINCT department_id) FROM feedback) <> 80 THEN
+        RAISE EXCEPTION 'The fixture does not cover all branch and department scopes';
+    END IF;
+END
+$$;
 SQL
 
 cat > "$work/inbox.sql" <<'SQL'
@@ -111,3 +121,35 @@ for route, values in samples.items():
         "p95_ms": round(values[math.ceil(len(values) * .95) - 1], 2),
     }))
 PY
+
+if [[ "${REHEARSAL_HTTP:-0}" == 1 ]]; then
+    export APP_KEY="base64:$(openssl rand -base64 32)" APP_CONFIG_CACHE="$work/cache.php" APP_DEBUG=false
+    export SESSION_DRIVER=database SESSION_ENCRYPT=false SESSION_SECURE_COOKIE=false BCRYPT_ROUNDS=4
+    export CACHE_STORE=database QUEUE_CONNECTION=database MAIL_MAILER=array BROADCAST_CONNECTION=null
+    export FEEDBACK_AI_ENABLED=true FEEDBACK_AI_USE_SERVICE=false
+    php scripts/seed-http-workload.php > "$work/sessions.json"
+    python3 scripts/http-workload.py "$work"
+    queue_metrics() {
+        "$pg_bin/psql" -XAt -v ON_ERROR_STOP=1 -c "
+            SELECT json_build_object(
+                'analysis_ready', count(*) FILTER (WHERE state = 'ready'),
+                'analysis_pending', count(*) FILTER (WHERE state IN ('pending', 'processing')),
+                'analysis_failed', count(*) FILTER (WHERE state = 'failed'),
+                'completion_p95_ms', round((percentile_cont(0.95) WITHIN GROUP (
+                    ORDER BY extract(epoch FROM updated_at - created_at) * 1000
+                ) FILTER (WHERE state = 'ready'))::numeric, 2)
+            ) FROM feedback_analyses;
+        "
+    }
+    echo 'Queue state at end of HTTP load'
+    queue_metrics
+    for batch in 1 2 3 4 5; do
+        php artisan feedback:queue-analysis > "$work/queue-dispatch.log"
+        php artisan queue:work database --stop-when-empty --sleep=0 --tries=1 > "$work/queue-drain.log"
+    done
+    echo 'Queue state after final drain'
+    queue_metrics
+    completed=$("$pg_bin/psql" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM feedback_analyses WHERE state = 'ready'")
+    [[ "$completed" == 250 ]]
+    echo 'All 250 intake analyses completed after the queue drain.'
+fi

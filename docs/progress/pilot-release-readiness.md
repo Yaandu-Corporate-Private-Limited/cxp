@@ -31,4 +31,4 @@ Added a container-local acceptance command with six synthetic cases and bilingua
 
 ## PostgreSQL workload follow-up
 
-The disposable PostgreSQL workload completed 5,000 queries with 50 database clients and 100,000 synthetic records. This adds inbox and trend plans to the readiness probe results. Authenticated HTTP, intake, queue and pilot-sized recovery measurements remain pending. [Workload evidence](postgres-workload-rehearsal.md)
+The disposable PostgreSQL workload completed 5,000 queries with 50 database clients and 100,000 synthetic records. This adds inbox and trend plans to the readiness probe results. The follow-up measured authenticated staff inbox, staff intake and asynchronous rule processing locally. Both HTTP p95 targets were missed under mixed load. Public intake and site-equivalent performance and recovery measurements remain pending. [Workload evidence](postgres-workload-rehearsal.md)
