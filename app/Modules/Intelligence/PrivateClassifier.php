@@ -24,8 +24,10 @@ class PrivateClassifier
 
         try {
             $response = Http::asJson()->acceptJson()->connectTimeout(2)->timeout(12)
-                ->withoutRedirecting()->post(self::SERVICE_URL, $body);
-            if (! $response->successful() || strlen($response->body()) > 16384) {
+                ->withoutRedirecting()->withHeader('X-Yaandu-Rule-Version', $this->rules->version())
+                ->post(self::SERVICE_URL, $body);
+            if (! $response->successful() || ! $this->rules->matchesServiceVersion($response->header('X-Yaandu-Rule-Version'))
+                || strlen($response->body()) > 16384) {
                 throw new RuntimeException('Classifier unavailable.');
             }
             $result = $this->validated($response->json(), $body['targets']);

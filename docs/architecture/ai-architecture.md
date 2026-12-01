@@ -17,3 +17,9 @@ The default Python provider is deterministic rules. A deployment may select a lo
 Reviewers can accept, correct or dismiss recommendations under the existing feedback scopes. Original results and review revisions are encrypted. Critical flags retain urgent review priority. The analysis has no authority over ticket creation, staff routing or the original feedback fields. The queue and retained analysis records follow feedback expiry.
 
 New eligible feedback is queued automatically. Operators can opt in to analysing prior eligible records in batches of 500 by running `docker compose exec -T scheduler php artisan feedback:queue-analysis --backfill`. Set FEEDBACK_AI_ENABLED=false to disable new jobs, or FEEDBACK_AI_USE_SERVICE=false to use PHP rules only. No external model providers are configured in this release.
+
+## Versioned industry rule profiles
+
+The PHP fallback and private classifier read the same rule document. Select `healthcare` or `general` per installation using `AI_RULE_PROFILE`. The healthcare default preserves the existing `rules-3` behavior. The general pack uses service terminology and `general-rules-1`. Shared immediate-danger signals, sensitive-input blocking, instruction blocking and privacy redaction apply to both. Topic identifiers remain stable for staff reviews and report history.
+
+The internal classifier and writing calls include the requested rule version. A current service rejects a mismatch before provider dispatch. Laravel discards version-mismatched output and uses the local fallback for classification. Writing previews return unavailable. A missing response header is accepted for the existing `rules-3` default during upgrades. Update both images before switching profiles. The deterministic analysis records the applied rules version. The optional model records the model version. Persisting both revisions together for model-assisted decisions remains a separate audit requirement.

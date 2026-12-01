@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'rule_profile' => env('AI_RULE_PROFILE', 'healthcare'),
     'local_writing_enabled' => env('AI_LOCAL_WRITING_ENABLED', false),
     'enabled' => env('FEEDBACK_AI_ENABLED', true),
     'use_service' => env('FEEDBACK_AI_USE_SERVICE', true),

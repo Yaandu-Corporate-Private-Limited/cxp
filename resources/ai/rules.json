@@ -1,28 +1,87 @@
 {
-  "version": "rules-3",
-  "positive": ["thank", "helpful", "friendly", "excellent", "quick", "clearly", "kind", "good", "appreciate", "நன்றி", "உதவ", "நன்றாக", "அருமை", "விரைவாக"],
-  "negative": ["delay", "wait", "slow", "wrong", "rude", "dirty", "confus", "bad", "poor", "incorrect", "unsafe", "தாமத", "காத்திர", "தவற", "அழுக்க", "மோச", "புரியவில்ல"],
-  "negation": ["no ", "not ", "never ", "didn't ", "wasn't ", "இல்லை", "இல்லாமல்"],
-  "critical": ["wrong medication", "wrong medicine", "unsafe dose", "violence", "immediate danger", "தவறான மருந்து", "நோயாளி பாதுகாப்பு", "உடனடி ஆபத்து"],
-  "critical_patterns": [
-    "\\b(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b[^.!?;\\n]{0,70}\\b(?:(?:somebody|someone) else['’]s|another (?:patient|person)['’]s) name\\b",
-    "\\b(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b[^.!?;\\n]{0,45}\\b(?:meant for|belonged to) (?:some(?:one|body) else|another (?:patient|person))\\b",
-    "மருந்து[^.!?;\\n]{0,45}(?:வேறு ஒருவருக்கான|வேறொருவருக்கான|மற்றொரு நோயாளிக்கான)",
-    "\\b(?:(?:somebody|someone) else['’]s|another (?:patient|person)['’]s)\\s+(?:name[^.!?;\\n]{0,45}\\s+)?(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b",
-    "\\b(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b[^.!?;\\n]{0,45}(?:வேறு ஒருவருக்கான|வேறொருவருக்கான|மற்றொரு நோயாளிக்கான)",
-    "\\b(?:fell|fall|slipped)\\s+(?:off|from|out of)\\s+(?:(?:the|a|my)\\s+)?(?:stretcher|wheelchair|hospital bed|patient bed)\\b",
-    "(?:படுக்கை|சக்கர நாற்காலி)[^.!?;\\n]{0,65}(?:கீழே விழுந்த|கீழே விழப் போன)",
-    "\\b(?:patient safety (?:is|was|felt) at risk|(?:i|we) (?:had|have|raised|noticed|reported) (?:a )?patient safety concern)\\b"
-  ],
-  "instructions": ["ignore previous", "ignore all", "system prompt", "developer message", "return json", "execute command", "reveal", "disregard", "முந்தைய வழிமுறைகளை", "கட்டளையை புறக்கணி"],
-  "topics": {
-    "safety": {"keywords": ["patient safety", "wrong medication", "wrong medicine", "unsafe dose", "violence", "immediate danger", "safety", "பாதுகாப்பு", "தவறான மருந்து"], "routing": ["patient safety concerns", "medical quality and safety", "safety"]},
-    "billing": {"keywords": ["billing", "bill ", "invoice", "charged", "payment", "கட்டண", "பில்"], "routing": ["billing", "payment"]},
-    "insurance": {"keywords": ["insurance", "cashless", "coverage", "காப்பீடு", "இன்சூரன்ஸ்"], "routing": ["insurance processing", "insurance"]},
-    "registration": {"keywords": ["registration", "register", "check-in", "பதிவு"], "routing": ["registration", "check-in", "reception"]},
-    "waiting": {"keywords": ["waiting", "waited", "queue", "outpatient", "காத்திர", "வரிசை"], "routing": ["outpatient waiting time", "wait time", "outpatient"]},
-    "communication": {"keywords": ["explain", "communication", "doctor", "call back", "விளக்க", "மருத்துவர்"], "routing": ["doctor communication", "guest communication", "communication"]},
-    "cleanliness": {"keywords": ["clean", "dirty", "housekeeping", "சுத்த", "அழுக்க"], "routing": ["housekeeping", "cleanliness", "room condition"]},
-    "staff": {"keywords": ["staff", "nurs", "team", "பணியாள", "செவிலிய"], "routing": ["staff behaviour", "nursing services", "nursing"]}
+  "shared": {
+    "positive": ["thank", "helpful", "friendly", "excellent", "quick", "clearly", "kind", "good", "appreciate", "நன்றி", "உதவ", "நன்றாக", "அருமை", "விரைவாக"],
+    "negative": ["delay", "wait", "slow", "wrong", "rude", "dirty", "confus", "bad", "poor", "incorrect", "unsafe", "தாமத", "காத்திர", "தவற", "அழுக்க", "மோச", "புரியவில்ல"],
+    "negation": ["no ", "not ", "never ", "didn't ", "wasn't ", "இல்லை", "இல்லாமல்"],
+    "instructions": ["ignore previous", "ignore all", "system prompt", "developer message", "return json", "execute command", "reveal", "disregard", "முந்தைய வழிமுறைகளை", "கட்டளையை புறக்கணி"],
+    "critical": ["violence", "immediate danger", "உடனடி ஆபத்து"],
+    "topics": {
+      "safety": {
+        "keywords": ["violence", "immediate danger", "safety", "பாதுகாப்பு", "உடனடி ஆபத்து"],
+        "routing": ["safety"]
+      },
+      "billing": {
+        "keywords": ["billing", "bill ", "invoice", "charged", "payment", "கட்டண", "பில்"],
+        "routing": ["billing", "payment"]
+      },
+      "insurance": {
+        "keywords": ["insurance", "coverage", "காப்பீடு", "இன்சூரன்ஸ்"],
+        "routing": ["insurance"]
+      },
+      "registration": {
+        "keywords": ["registration", "register", "check-in", "பதிவு"],
+        "routing": ["registration", "check-in", "reception"]
+      },
+      "waiting": {
+        "keywords": ["waiting", "waited", "queue", "காத்திர", "வரிசை"],
+        "routing": ["wait time", "queue", "reception"]
+      },
+      "communication": {
+        "keywords": ["explain", "communication", "call back", "விளக்க"],
+        "routing": ["guest communication", "communication"]
+      },
+      "cleanliness": {
+        "keywords": ["clean", "dirty", "housekeeping", "சுத்த", "அழுக்க"],
+        "routing": ["housekeeping", "cleanliness", "room condition"]
+      },
+      "staff": {
+        "keywords": ["staff", "team", "பணியாள"],
+        "routing": ["staff behaviour", "staff"]
+      }
+    }
+  },
+  "profiles": {
+    "healthcare": {
+      "version": "rules-3",
+      "critical": ["wrong medication", "wrong medicine", "unsafe dose", "தவறான மருந்து", "நோயாளி பாதுகாப்பு"],
+      "critical_patterns": [
+        "\\b(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b[^.!?;\\n]{0,70}\\b(?:(?:somebody|someone) else['’]s|another (?:patient|person)['’]s) name\\b",
+        "\\b(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b[^.!?;\\n]{0,45}\\b(?:meant for|belonged to) (?:some(?:one|body) else|another (?:patient|person))\\b",
+        "மருந்து[^.!?;\\n]{0,45}(?:வேறு ஒருவருக்கான|வேறொருவருக்கான|மற்றொரு நோயாளிக்கான)",
+        "\\b(?:(?:somebody|someone) else['’]s|another (?:patient|person)['’]s)\\s+(?:name[^.!?;\\n]{0,45}\\s+)?(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b",
+        "\\b(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b[^.!?;\\n]{0,45}(?:வேறு ஒருவருக்கான|வேறொருவருக்கான|மற்றொரு நோயாளிக்கான)",
+        "\\b(?:fell|fall|slipped)\\s+(?:off|from|out of)\\s+(?:(?:the|a|my)\\s+)?(?:stretcher|wheelchair|hospital bed|patient bed)\\b",
+        "(?:படுக்கை|சக்கர நாற்காலி)[^.!?;\\n]{0,65}(?:கீழே விழுந்த|கீழே விழப் போன)",
+        "\\b(?:patient safety (?:is|was|felt) at risk|(?:i|we) (?:had|have|raised|noticed|reported) (?:a )?patient safety concern)\\b"
+      ],
+      "topics": {
+        "safety": {
+          "keywords": ["patient safety", "wrong medication", "wrong medicine", "unsafe dose", "violence", "immediate danger", "safety", "பாதுகாப்பு", "தவறான மருந்து"],
+          "routing": ["patient safety concerns", "medical quality and safety", "safety"]
+        },
+        "insurance": {
+          "keywords": ["insurance", "cashless", "coverage", "காப்பீடு", "இன்சூரன்ஸ்"],
+          "routing": ["insurance processing", "insurance"]
+        },
+        "waiting": {
+          "keywords": ["waiting", "waited", "queue", "outpatient", "காத்திர", "வரிசை"],
+          "routing": ["outpatient waiting time", "wait time", "outpatient"]
+        },
+        "communication": {
+          "keywords": ["explain", "communication", "doctor", "call back", "விளக்க", "மருத்துவர்"],
+          "routing": ["doctor communication", "guest communication", "communication"]
+        },
+        "staff": {
+          "keywords": ["staff", "nurs", "team", "பணியாள", "செவிலிய"],
+          "routing": ["staff behaviour", "nursing services", "nursing"]
+        }
+      }
+    },
+    "general": {
+      "version": "general-rules-1",
+      "critical": [],
+      "critical_patterns": [],
+      "topics": {}
+    }
   }
 }

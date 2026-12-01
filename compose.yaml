@@ -6,6 +6,8 @@ x-app: &app
     dockerfile: infra/Dockerfile
     target: application
   env_file: .env
+  environment:
+    AI_RULE_PROFILE: ${AI_RULE_PROFILE:-healthcare}
   depends_on:
     postgres:
       condition: service_healthy
@@ -39,6 +41,7 @@ services:
       context: .
       dockerfile: services/feedback-ai/Dockerfile
     environment:
+      AI_RULE_PROFILE: ${AI_RULE_PROFILE:-healthcare}
       AI_PROVIDER: ${AI_PROVIDER:-rules}
       AI_LOCAL_WRITING_ENABLED: ${AI_LOCAL_WRITING_ENABLED:-false}
       AI_OLLAMA_MODEL: ${AI_OLLAMA_MODEL:-}

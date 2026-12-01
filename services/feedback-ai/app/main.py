@@ -5,11 +5,22 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .providers import OllamaProvider, configured_provider
-from .rules import guards
+from .rules import RULES, guards
 from .schema import Analysis, ClassificationInput, WritingInput, WritingOutput
 
 app = FastAPI(title="Yaandu internal feedback classifier", docs_url=None, redoc_url=None, openapi_url=None)
 provider = configured_provider()
+
+
+@app.middleware("http")
+async def rule_version(request: Request, call_next):
+    if request.url.path in {"/v1/classify", "/v1/write"}:
+        requested = request.headers.get("X-Yaandu-Rule-Version")
+        if requested is not None and requested != RULES["version"]:
+            return JSONResponse(status_code=409, content={"error": "rule_version_mismatch"})
+    response = await call_next(request)
+    response.headers["X-Yaandu-Rule-Version"] = RULES["version"]
+    return response
 
 
 @app.exception_handler(RequestValidationError)

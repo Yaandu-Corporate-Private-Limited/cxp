@@ -29,3 +29,7 @@ Writing previews ship disabled. After approval and validation of a local model, 
 ## Multiple standalone installations
 
 For two installations on the same network, use separate hostnames with host-only cookies and provision a distinct application key, database, queue namespace, evidence store and backup destination for each. Browser cookies are scoped by hostname and path, and can be sent across different ports on the same host. Test production isolation using the actual deployment topology before pilot release.
+
+## Industry rule profile
+
+Set `AI_RULE_PROFILE=healthcare` for healthcare deployments and `AI_RULE_PROFILE=general` for other sectors after the site owner approves the routing policy. The healthcare default preserves existing behavior. Recreate the app, worker and classifier from matching releases when changing the setting. The rule selection is independent of editable display industry and department templates. To roll back, restore the preceding profile and matching images. Earlier stored deterministic analyses keep their original version and are not automatically reclassified.

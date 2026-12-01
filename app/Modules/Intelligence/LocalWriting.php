@@ -29,12 +29,14 @@ class LocalWriting
         try {
             $response = Http::asJson()->acceptJson()->connectTimeout(2)->timeout(12)
                 ->withoutRedirecting()->withOptions(['proxy' => ''])
+                ->withHeader('X-Yaandu-Rule-Version', $this->rules->version())
                 ->post('http://ai:8000/v1/write', compact('task', 'locale', 'text'));
         } catch (Throwable) {
             abort(503, 'Local model writing is unavailable.');
         }
 
-        abort_unless($response->successful() && strlen($response->body()) <= 24000, 503, 'Local model writing is unavailable.');
+        abort_unless($response->successful() && $this->rules->matchesServiceVersion($response->header('X-Yaandu-Rule-Version'))
+            && strlen($response->body()) <= 24000, 503, 'Local model writing is unavailable.');
         $payload = $response->json();
         $output = is_array($payload) && array_keys($payload) === ['text'] && is_string($payload['text']) ? trim($payload['text']) : '';
         abort_if($output === '' || mb_strlen($output) > 4000, 503, 'Local model writing is unavailable.');

@@ -1,11 +1,26 @@
 import json
+import os
 import re
 from pathlib import Path
 
 from .schema import Analysis, Aspect, ClassificationInput, Target
 
 RULES_FILE = Path(__file__).resolve().parents[3] / "resources" / "ai" / "rules.json"
-RULES = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+
+
+def load_rules(profile: str) -> dict:
+    document = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    shared = document["shared"]
+    selected = document["profiles"][profile]
+    return {
+        **shared,
+        **selected,
+        "critical": [*shared["critical"], *selected["critical"]],
+        "topics": {**shared["topics"], **selected["topics"]},
+    }
+
+
+RULES = load_rules(os.getenv("AI_RULE_PROFILE", "healthcare"))
 TOPICS = RULES["topics"]
 CRITICAL_PATTERNS = [re.compile(pattern) for pattern in RULES["critical_patterns"]]
 

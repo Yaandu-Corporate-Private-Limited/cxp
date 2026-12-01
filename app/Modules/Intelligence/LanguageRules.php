@@ -3,6 +3,7 @@
 namespace App\Modules\Intelligence;
 
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class LanguageRules
 {
@@ -10,7 +11,25 @@ class LanguageRules
 
     public function __construct()
     {
-        $this->rules = json_decode(file_get_contents(resource_path('ai/rules.json')), true, flags: JSON_THROW_ON_ERROR);
+        $document = json_decode(file_get_contents(resource_path('ai/rules.json')), true, flags: JSON_THROW_ON_ERROR);
+        $profile = $document['profiles'][config('feedback_ai.rule_profile')] ?? throw new RuntimeException('Unknown feedback rule profile.');
+        $shared = $document['shared'];
+        $this->rules = [
+            ...$shared,
+            ...$profile,
+            'critical' => [...$shared['critical'], ...$profile['critical']],
+            'topics' => array_replace($shared['topics'], $profile['topics']),
+        ];
+    }
+
+    public function version(): string
+    {
+        return $this->rules['version'];
+    }
+
+    public function matchesServiceVersion(?string $version): bool
+    {
+        return $version === $this->version() || (($version === null || $version === '') && $this->version() === 'rules-3');
     }
 
     public function topics(): array
@@ -97,7 +116,7 @@ class LanguageRules
         return [
             'schema_version' => '1',
             'provider' => 'rules_fallback',
-            'provider_version' => $this->rules['version'],
+            'provider_version' => $this->version(),
             'sentiment' => $overall,
             'language' => $language,
             'confidence' => $aspects === [] ? 0.0 : ($incomplete === [] ? 0.78 : 0.52),
