@@ -17,3 +17,7 @@ Before pilot cutover, repeat recovery with approved representative volumes, key 
 ## Two-installation rehearsal
 
 Run `bash scripts/rehearse-isolation.sh` using an already-built local application image and locally available PostgreSQL and Redis images. Use `REHEARSAL_APP_IMAGE` to select a specific application image. The rehearsal starts two randomly named Compose projects on private networks, writes synthetic markers using the same database, Redis key and evidence path in both instances, and checks they each retain their own values. It uses independent backup directories and recovery certificates, restores the two databases, compares the encrypted evidence archives and checks that either recovery key fails on the other backup. The script removes its temporary containers, volumes and keys. It does not need an edge service or published ports.
+
+## Retention replay in quarantine
+
+The recovery rehearsal now snapshots synthetic expired feedback before purging the source, then restores the earlier snapshot to a private database. Re-running the existing feedback expiry command removes the eligible record, search terms, events and inline attachment. It detaches the feedback link from the case, while preserving the case, ticket evidence and feedback deferred for a private object. A second run deletes zero eligible records. This tests replay of stored expiry timestamps. Early erasure requests and legal holds require the separately approved replay process before a pilot restore can return to service.
