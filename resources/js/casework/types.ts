@@ -6,7 +6,7 @@ export type Department = Option & { branch_id: number; active: boolean }
 export type Category = { id: number; department_id: number; category: string }
 export type TicketInput = {
   title: string; department_id: number | null; category_id: number | null; priority: string
-  mandatory: boolean; assignment: string; assignee_id: number | null
+  mandatory: boolean; assignment: string; assignee_id: number | null; source_aspect_index?: number | null
 }
 export type TicketRow = {
   reference: string; title: string; status: string; priority: string; branch_id: number; department_id: number

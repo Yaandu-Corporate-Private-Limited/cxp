@@ -11,4 +11,4 @@ Moved clinical classification terms and routing into a versioned healthcare prof
 
 ## Outstanding
 
-This increment verifies classifier configuration and rollback of the selected deterministic profile. The full R0.4 gate still requires approval of the safety floor and industry-pack ownership, end-to-end proof of workflow and SLA portability across industries, and model-assisted policy provenance. Sprint 1 remains on hold.
+This increment verifies classifier configuration and rollback of the selected deterministic profile. The full R0.4 gate still requires approval of the safety floor and industry-pack ownership. The subsequent workflow and provenance evidence is recorded in the [Sprint 0 traceability follow-up](sprint-00-traceability.md). Sprint 1 remains on hold.

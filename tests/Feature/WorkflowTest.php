@@ -63,6 +63,42 @@ class WorkflowTest extends TestCase
         $this->getJson($new.'/sla')->assertNotFound();
     }
 
+    public function test_healthcare_and_hospitality_templates_use_configured_workflows_and_sla_timers(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00:00', 'UTC'));
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $baseline = collect($this->getJson('/api/v1/workflow-policies')->assertOk()->json('policies'))
+            ->firstWhere('scope_key', '*:*')['definition'];
+        $cases = [];
+        foreach ([
+            ['Healthcare', 'outpatient', 15, true], ['Hospitality', 'reception', 45, false],
+        ] as [$template, $departmentCode, $minutes, $needsReason]) {
+            $branch = DB::table('branches')->insertGetId([
+                'name' => $template, 'code' => strtolower($template), 'timezone' => 'UTC',
+            ]);
+            $this->postJson("/api/v1/branches/$branch/template", ['template' => $template])->assertOk();
+            $department = DB::table('departments')->where('branch_id', $branch)->where('code', $departmentCode)->value('id');
+            $policy = [...$baseline, 'name' => $template.' service policy', 'department_id' => $department];
+            $policy['sla_minutes']['acknowledgement'] = $minutes;
+            $policy['transitions']['open:in_progress']['reason_required'] = $needsReason;
+            $this->postJson('/api/v1/workflow-policies', $policy)->assertCreated();
+            $path = $this->createTicket($branch, $department);
+            $timer = collect($this->getJson($path.'/sla')->assertOk()->json('timers'))->firstWhere('milestone', 'acknowledgement');
+            $this->assertSame(now()->addMinutes($minutes)->toIso8601String(), CarbonImmutable::parse($timer['due_at'])->toIso8601String());
+            $cases[] = ['path' => $path, 'timer' => $timer['id']];
+        }
+
+        [$healthcare, $hospitality] = $cases;
+        $this->travel(16)->minutes();
+        $this->artisan('workflow:tick')->assertSuccessful();
+        $this->artisan('workflow:tick')->assertSuccessful();
+        $this->assertSame(1, DB::table('ticket_sla_events')->where('timer_id', $healthcare['timer'])->where('kind', 'breach')->count());
+        $this->assertSame(0, DB::table('ticket_sla_events')->where('timer_id', $hospitality['timer'])->where('kind', 'breach')->count());
+        $this->postJson($healthcare['path'].'/transition', ['status' => 'in_progress'])->assertUnprocessable();
+        $this->postJson($healthcare['path'].'/transition', ['status' => 'in_progress', 'reason' => 'Synthetic triage'])->assertOk();
+        $this->postJson($hospitality['path'].'/transition', ['status' => 'in_progress'])->assertOk();
+    }
+
     public function test_independent_pause_and_resume_preserve_remaining_time(): void
     {
         [$admin, $branch, $department, $reviewer] = $this->organisation();

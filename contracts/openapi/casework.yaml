@@ -31,10 +31,11 @@ paths:
                 owner_id: {type: [integer, 'null'], description: Defaults to current staff member}
                 feedback_reference: {type: [string, 'null'], maxLength: 26}
                 include_recognition: {type: boolean}
-                tickets: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/TicketInput'}}
+                source_review_id: {type: [integer, 'null'], minimum: 1, description: Current review identifier returned by feedback suggestions}
+                tickets: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/InitialTicket'}}
       responses:
         '201': {description: Case reference}
-        '409': {description: The feedback already has a case}
+        '409': {description: The feedback already has a case or the supplied source review is stale}
   /api/v1/cases/options/{branch}:
     parameters:
       - {name: branch, in: path, required: true, schema: {type: integer}}
@@ -48,7 +49,7 @@ paths:
     get:
       summary: Read an existing case reference or staff-reviewed feedback suggestions
       responses:
-        '200': {description: Branch, existing case, proposed complaint tickets and recognition count}
+        '200': {description: Branch, existing case, optional source review ID, proposed complaint tickets with aspect indexes and recognition count}
         '404': {description: Feedback missing, expired or outside scope}
   /api/v1/cases/{reference}:
     parameters: [{$ref: '#/components/parameters/Reference'}]
@@ -296,6 +297,12 @@ components:
         category_id: {type: [integer, 'null']}
         assignment: {type: string, enum: [automatic, manual, unassigned]}
         assignee_id: {type: [integer, 'null']}
+    InitialTicket:
+      allOf:
+        - {$ref: '#/components/schemas/TicketInput'}
+        - type: object
+          properties:
+            source_aspect_index: {type: [integer, 'null'], minimum: 0, maximum: 7, description: Zero-based aspect index in the supplied current source review}
     TicketInput:
       allOf:
         - {$ref: '#/components/schemas/Assignment'}

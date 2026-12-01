@@ -50,12 +50,41 @@ class FeedbackAnalysisTest extends TestCase
         $this->assertSame(2, $general->analyze($waiting)['aspects'][0]['department_id']);
 
         Http::fake(['http://ai:8000/v1/classify' => Http::response([], 200, ['X-Yaandu-Rule-Version' => 'rules-3'])]);
-        $this->assertSame($general->analyze($waiting), app(PrivateClassifier::class)->classify($waiting));
+        $this->assertSame([...$general->analyze($waiting), 'rule_version' => 'general-rules-1'],
+            app(PrivateClassifier::class)->classify($waiting));
         Http::assertSent(fn ($request) => $request->hasHeader('X-Yaandu-Rule-Version', 'general-rules-1'));
         $this->assertFalse($general->matchesServiceVersion(null));
 
         config(['feedback_ai.rule_profile' => 'healthcare']);
         $this->assertSame('rules-3', app(LanguageRules::class)->analyze($body)['provider_version']);
+    }
+
+    public function test_model_recommendation_retains_rule_version_after_profile_rollback(): void
+    {
+        config(['feedback_ai.rule_profile' => 'general', 'feedback_ai.use_service' => true]);
+        $branch = $this->branch('north');
+        $payload = [
+            'schema_version' => '1', 'provider' => 'ollama', 'provider_version' => 'synthetic:v2',
+            'sentiment' => 'negative', 'language' => 'en', 'confidence' => 0.5, 'priority' => 'normal',
+            'flags' => [], 'requires_review' => true, 'aspects' => [],
+        ];
+        Http::fake(['http://ai:8000/v1/classify' => Http::sequence()
+            ->push($payload, 200, ['X-Yaandu-Rule-Version' => 'general-rules-1'])->push($payload)]);
+        $reference = $this->feedback($branch, 'Synthetic billing delay.');
+        $this->process(DB::table('feedback_analyses')->value('id'));
+
+        config(['feedback_ai.rule_profile' => 'healthcare']);
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->getJson('/api/v1/feedback-analysis/'.$reference)->assertOk()
+            ->assertJsonPath('data.recommendation.provider', 'ollama')
+            ->assertJsonPath('data.recommendation.provider_version', 'synthetic:v2')
+            ->assertJsonPath('data.recommendation.rule_version', 'general-rules-1');
+
+        $unverified = app(PrivateClassifier::class)->classify([
+            'text' => 'Synthetic wait.', 'language_hint' => 'en', 'sensitive_redacted' => false, 'targets' => [],
+        ]);
+        $this->assertSame('rules_fallback', $unverified['provider']);
+        $this->assertSame('rules-3', $unverified['rule_version']);
     }
 
     public function test_intake_queues_once_and_transport_failure_uses_rules(): void

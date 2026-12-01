@@ -128,15 +128,50 @@ class CaseworkTest extends TestCase
             'revision' => 0, 'decision' => 'accepted', 'sentiment' => $result['sentiment'],
             'priority' => $result['priority'], 'aspects' => $result['aspects'],
         ])->assertOk();
-        $suggestions = $this->getJson('/api/v1/cases/suggestions/'.$feedback)
-            ->assertJsonCount(2, 'tickets')->assertJsonPath('recognition_count', 1)->json('tickets');
-        $this->assertEqualsCanonicalizing([$billing, $insurance], array_column($suggestions, 'department_id'));
-        $case = $this->createCase($branch, array_map(fn (array $aspect): array => $this->ticket($aspect['department_id']), $suggestions), [
-            'feedback_reference' => $feedback, 'include_recognition' => true,
+        $response = $this->getJson('/api/v1/cases/suggestions/'.$feedback)
+            ->assertJsonCount(2, 'tickets')->assertJsonPath('recognition_count', 1)->json();
+        $reviewId = DB::table('feedback_analysis_reviews')->value('id');
+        $this->assertSame($reviewId, $response['source_review_id']);
+        $this->assertEqualsCanonicalizing([$billing, $insurance], array_column($response['tickets'], 'department_id'));
+        $tickets = array_map(fn (array $aspect): array => [
+            ...$this->ticket($aspect['department_id']), 'source_aspect_index' => $aspect['source_aspect_index'],
+        ], $response['tickets']);
+        $input = [
+            'feedback_reference' => $feedback, 'include_recognition' => true, 'source_review_id' => $reviewId,
+        ];
+        $this->postJson('/api/v1/cases', [
+            ...$input, 'source_review_id' => $reviewId + 1, 'branch_id' => $branch,
+            'title' => 'Synthetic stale draft', 'priority' => 'normal', 'tickets' => $tickets,
+        ])->assertConflict();
+        $this->postJson('/api/v1/cases', [
+            ...$input, 'branch_id' => $branch, 'title' => 'Synthetic invalid draft', 'priority' => 'normal',
+            'tickets' => [[...$tickets[0], 'source_aspect_index' => 0]],
+        ])->assertUnprocessable();
+        $this->assertDatabaseCount('cases', 0);
+
+        $case = $this->createCase($branch, $tickets, $input);
+        foreach ($tickets as $ticket) {
+            $this->assertDatabaseHas('tickets', [
+                'department_id' => $ticket['department_id'], 'source_review_id' => $reviewId,
+                'source_aspect_index' => $ticket['source_aspect_index'],
+            ]);
+        }
+        $this->assertDatabaseHas('case_recognition_recommendations', [
+            'source_review_id' => $reviewId, 'source_aspect_index' => 0,
         ]);
+        $this->putJson('/api/v1/feedback-analysis/'.$feedback.'/review', [
+            'revision' => 1, 'decision' => 'accepted', 'sentiment' => $result['sentiment'],
+            'priority' => $result['priority'], 'aspects' => $result['aspects'],
+        ])->assertOk();
+        $this->assertSame(2, DB::table('tickets')->where('source_review_id', $reviewId)->count());
         $duplicate = ['branch_id' => $branch, 'title' => 'Another case', 'priority' => 'normal', 'tickets' => [], 'feedback_reference' => $feedback];
         $this->postJson('/api/v1/cases', $duplicate)->assertConflict();
         $this->getJson('/api/v1/cases/'.$case)->assertJsonCount(2, 'data.tickets')->assertJsonCount(1, 'data.recognition');
+        DB::table('feedback')->where('reference', $feedback)->update(['expires_at' => now()->subMinute()]);
+        $this->artisan('feedback:purge-expired')->assertSuccessful();
+        $this->assertDatabaseCount('feedback_analysis_reviews', 0);
+        $this->assertSame(2, DB::table('tickets')->whereNull('source_review_id')->count());
+        $this->assertDatabaseHas('case_recognition_recommendations', ['source_review_id' => null]);
     }
 
     public function test_evidence_is_scanned_encrypted_and_download_requires_signature_and_scope(): void

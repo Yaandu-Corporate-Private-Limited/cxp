@@ -39,7 +39,7 @@ const recognitionCount = ref(0)
 const caseOwnerId = ref<number | null>(null)
 const caseStatus = ref('open')
 const caseReason = ref('')
-const draft = ref({ branch_id: null as number | null, title: '', priority: 'normal', owner_id: null as number | null, feedback_reference: '', include_recognition: false, tickets: [] as TicketInput[] })
+const draft = ref({ branch_id: null as number | null, title: '', priority: 'normal', owner_id: null as number | null, feedback_reference: '', include_recognition: false, source_review_id: null as number | null, tickets: [] as TicketInput[] })
 const ticketDraft = ref(newTicket())
 const visibleBranches = computed(() => directory.value.branches.filter(branch => createBranches.value.includes(branch.id)))
 const filterDepartments = computed(() => directory.value.departments.filter(dept => !filter.value.branch_id || String(dept.branch_id) === filter.value.branch_id))
@@ -89,6 +89,7 @@ async function loadOwners(branch: number | null) {
 async function changeBranch() {
   draft.value.owner_id = null
   draft.value.tickets = []
+  draft.value.source_review_id = null
   try {
     await loadOwners(draft.value.branch_id)
   } catch (failure) {
@@ -129,8 +130,15 @@ async function startCase() {
   selectedTicket.value = ''
   creating.value = true
   recognitionCount.value = 0
-  draft.value = { branch_id: visibleBranches.value.length === 1 ? visibleBranches.value[0].id : null, title: '', priority: 'normal', owner_id: null, feedback_reference: '', include_recognition: false, tickets: [] }
+  draft.value = { branch_id: visibleBranches.value.length === 1 ? visibleBranches.value[0].id : null, title: '', priority: 'normal', owner_id: null, feedback_reference: '', include_recognition: false, source_review_id: null as number | null, tickets: [] }
   await changeBranch()
+}
+
+function clearSuggestionLineage() {
+  draft.value.source_review_id = null
+  for (const ticket of draft.value.tickets) delete ticket.source_aspect_index
+  draft.value.include_recognition = false
+  recognitionCount.value = 0
 }
 
 async function getSuggestions() {
@@ -139,14 +147,17 @@ async function getSuggestions() {
   error.value = ''
   try {
     const { data } = await api.get('/api/v1/cases/suggestions/' + encodeURIComponent(reference))
+    if (draft.value.feedback_reference.trim() !== reference) return
     if (data.case_reference) {
       await openCase(data.case_reference)
       return
     }
     draft.value.branch_id = data.branch_id
     await changeBranch()
-    draft.value.tickets = data.tickets.map((aspect: { topic: string; department_id: number; category_id: number | null }) => ({
-      ...newTicket(), title: label(aspect.topic) + ' review', department_id: aspect.department_id, category_id: aspect.category_id,
+    if (draft.value.feedback_reference.trim() !== reference || draft.value.branch_id !== data.branch_id) return
+    draft.value.source_review_id = data.source_review_id
+    draft.value.tickets = data.tickets.map((aspect: { topic: string; department_id: number; category_id: number | null; source_aspect_index: number | null }) => ({
+      ...newTicket(), title: label(aspect.topic) + ' review', department_id: aspect.department_id, category_id: aspect.category_id, source_aspect_index: aspect.source_aspect_index,
     }))
     recognitionCount.value = data.recognition_count
     draft.value.include_recognition = recognitionCount.value > 0
@@ -252,7 +263,7 @@ function closeTicket() {
   <form v-if="creating" class="panel feedback-detail structure-editor" @submit.prevent="saveCase">
     <h2>New case</h2>
     <div class="feedback-filters">
-      <label>Feedback reference (optional) <input v-model="draft.feedback_reference" maxlength="26"></label>
+      <label>Feedback reference (optional) <input v-model="draft.feedback_reference" maxlength="26" @input="clearSuggestionLineage"></label>
       <button type="button" class="secondary" :disabled="!draft.feedback_reference" @click="getSuggestions">Load feedback suggestions</button>
     </div>
     <div class="feedback-filters">

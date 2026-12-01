@@ -17,7 +17,7 @@ class PrivateClassifier
 
     public function classify(array $body): array
     {
-        $fallback = $this->rules->analyze($body);
+        $fallback = [...$this->rules->analyze($body), 'rule_version' => $this->rules->version()];
         if (! config('feedback_ai.use_service') || $fallback['flags'] !== [] || Cache::has('feedback-ai:open')) {
             return $fallback;
         }
@@ -26,15 +26,20 @@ class PrivateClassifier
             $response = Http::asJson()->acceptJson()->connectTimeout(2)->timeout(12)
                 ->withoutRedirecting()->withHeader('X-Yaandu-Rule-Version', $this->rules->version())
                 ->post(self::SERVICE_URL, $body);
-            if (! $response->successful() || ! $this->rules->matchesServiceVersion($response->header('X-Yaandu-Rule-Version'))
+            $ruleVersion = $response->header('X-Yaandu-Rule-Version');
+            if (! $response->successful() || ! $this->rules->matchesServiceVersion($ruleVersion)
                 || strlen($response->body()) > 16384) {
                 throw new RuntimeException('Classifier unavailable.');
             }
             $result = $this->validated($response->json(), $body['targets']);
+            if ($result['provider'] === 'ollama' && ($ruleVersion === null || $ruleVersion === '')) {
+                throw new RuntimeException('Model recommendation has no verified rule version.');
+            }
             Cache::forget('feedback-ai:failures');
 
             return [
                 ...$result,
+                'rule_version' => $ruleVersion ?: $result['provider_version'],
                 'requires_review' => $result['confidence'] < config('feedback_ai.confidence_threshold')
                     || $result['flags'] !== [] || $result['provider'] === 'rules_fallback',
             ];

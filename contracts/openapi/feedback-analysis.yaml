@@ -20,7 +20,7 @@ paths:
     get:
       summary: Read feedback, recommendation, visible routing targets and review history
       responses:
-        '200': {description: Scoped analysis detail and revision}
+        '200': {description: Scoped analysis detail and revision. New recommendations include rule_version alongside provider_version. Earlier records may omit rule_version.}
         '404': {description: Analysis unavailable or outside the staff scope}
   /api/v1/feedback-analysis/{reference}/review:
     parameters:

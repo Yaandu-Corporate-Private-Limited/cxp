@@ -129,6 +129,8 @@ class TicketController
             'department_id' => $department, 'category_id' => $values['category_id'] ?? null,
             'title' => $values['title'], 'priority' => $values['priority'], 'mandatory' => $values['mandatory'],
             'assignee_id' => $assignee, 'created_at' => now(), 'updated_at' => now(),
+            'source_review_id' => $values['source_review_id'] ?? null,
+            'source_aspect_index' => $values['source_aspect_index'] ?? null,
         ]);
         $this->workflow->attach(DB::table('tickets')->where('id', $id)->firstOrFail());
         $this->activity->record($case, $id, $actor, 'ticket_created', ['assignee_id' => $assignee]);

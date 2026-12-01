@@ -86,14 +86,20 @@ class CaseController
         $row = $this->feedback($request, $reference)->firstOrFail(['id', 'branch_id']);
         abort_unless($this->canManage($request, (int) $row->branch_id), 403);
         $review = $this->review($row->id);
+        $suggestions = [];
+        foreach ($review['aspects'] ?? [] as $index => $aspect) {
+            if (in_array($aspect['sentiment'], ['negative', 'mixed'], true)
+                && $aspect['department_id'] !== null
+                && DB::table('departments')->where('branch_id', $row->branch_id)->where('id', $aspect['department_id'])->where('active', true)->exists()) {
+                $suggestions[] = [...$aspect, 'source_aspect_index' => $review['id'] === null ? null : $index];
+            }
+        }
 
         return response()->json([
             'branch_id' => $row->branch_id,
             'case_reference' => DB::table('cases')->where('feedback_id', $row->id)->value('reference'),
-            'tickets' => array_values(array_filter($review['aspects'] ?? [], fn (array $aspect): bool => in_array($aspect['sentiment'], ['negative', 'mixed'], true)
-                && $aspect['department_id'] !== null
-                && DB::table('departments')->where('branch_id', $row->branch_id)->where('id', $aspect['department_id'])->where('active', true)->exists()
-            )),
+            'tickets' => $suggestions,
+            'source_review_id' => $review['id'] ?? null,
             'recognition_count' => count(array_filter($review['aspects'] ?? [], fn (array $aspect): bool => $aspect['sentiment'] === 'positive')),
         ]);
     }
@@ -108,6 +114,8 @@ class CaseController
             'feedback_reference' => ['nullable', 'ulid'],
             'include_recognition' => ['sometimes', 'boolean'],
             'tickets' => ['present', 'array', 'list', 'max:10'],
+            'source_review_id' => ['nullable', 'integer', 'min:1'],
+            'tickets.*.source_aspect_index' => ['nullable', 'integer', 'min:0', 'max:7', 'distinct'],
             ...$tickets->creationRules('tickets.*.'),
         ]);
         $branch = (int) $values['branch_id'];
@@ -123,6 +131,12 @@ class CaseController
                 $feedbackId = (int) $source->id;
             }
 
+            $review = $feedbackId === null ? null : $this->review($feedbackId, lock: true);
+            if (isset($values['source_review_id'])) {
+                abort_unless((int) $values['source_review_id'] === ($review['id'] ?? null), 409,
+                    'The feedback review changed. Reload the suggestions before saving.');
+            }
+
             $reference = (string) Str::ulid();
             $id = DB::table('cases')->insertGetId([
                 'reference' => $reference, 'branch_id' => $branch, 'title' => $values['title'],
@@ -134,10 +148,18 @@ class CaseController
             $ticketValues = $values['tickets'];
             usort($ticketValues, fn (array $a, array $b): int => (int) $a['department_id'] <=> (int) $b['department_id']);
             foreach ($ticketValues as $ticket) {
+                if (isset($ticket['source_aspect_index'])) {
+                    $aspect = $review['aspects'][$ticket['source_aspect_index']] ?? null;
+                    if (! isset($values['source_review_id'], $review['id']) || $aspect === null
+                        || ! in_array($aspect['sentiment'], ['negative', 'mixed'], true)) {
+                        throw ValidationException::withMessages(['tickets' => 'Choose a ticket suggestion from the current feedback review.']);
+                    }
+                    $ticket['source_review_id'] = $review['id'];
+                }
                 $tickets->createForCase($id, $branch, $actor, $ticket);
             }
             if ($feedbackId !== null && ($values['include_recognition'] ?? false)) {
-                foreach ($this->review($feedbackId)['aspects'] ?? [] as $aspect) {
+                foreach ($review['aspects'] ?? [] as $index => $aspect) {
                     if ($aspect['sentiment'] !== 'positive') {
                         continue;
                     }
@@ -146,6 +168,7 @@ class CaseController
                         ? $aspect['department_id'] : null;
                     DB::table('case_recognition_recommendations')->insert([
                         'case_id' => $id, 'department_id' => $department, 'topic' => $aspect['topic'], 'created_at' => now(),
+                        'source_review_id' => $review['id'], 'source_aspect_index' => $review['id'] === null ? null : $index,
                     ]);
                 }
             }
@@ -220,14 +243,21 @@ class CaseController
         }
     }
 
-    private function review(int $feedback): ?array
+    private function review(int $feedback, bool $lock = false): ?array
     {
-        $value = DB::table('feedback_analyses')->where('feedback_id', $feedback)->where('state', 'reviewed')->value('review');
-        if ($value === null) {
+        $query = DB::table('feedback_analyses')->where('feedback_id', $feedback)->where('state', 'reviewed');
+        $analysis = ($lock ? $query->lockForUpdate() : $query)->first(['id', 'revision', 'review']);
+        if ($analysis === null || $analysis->review === null) {
             return null;
         }
-        $result = json_decode(Crypt::decryptString($value), true, flags: JSON_THROW_ON_ERROR);
+        $result = json_decode(Crypt::decryptString($analysis->review), true, flags: JSON_THROW_ON_ERROR);
+        if (! in_array($result['decision'], ['accepted', 'corrected'], true)) {
+            return null;
+        }
 
-        return in_array($result['decision'], ['accepted', 'corrected'], true) ? $result : null;
+        $review = DB::table('feedback_analysis_reviews')->where('analysis_id', $analysis->id)
+            ->where('revision', $analysis->revision)->value('id');
+
+        return [...$result, 'id' => $review === null ? null : (int) $review];
     }
 }

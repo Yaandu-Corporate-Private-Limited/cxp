@@ -23,3 +23,7 @@ Run `python3 scripts/dependency-inventory.py > dependency-inventory.json` with P
 ## Mandatory ticket closure constraint
 
 The PostgreSQL migration inspects existing cases before installing the write guards. Schedule it in the migration window because it takes write locks on cases and tickets. If it rejects existing data, review the affected cases with the accountable owners. Reopen the parent or complete and verify the required work through the authorized workflow before retrying. The migration makes no data correction automatically.
+
+## Reviewed aspect lineage
+
+The additive casework migration gives new suggested tickets and recognition recommendations nullable references to review history. Apply the migration before enabling the updated case creation flow. Existing rows retain null lineage. Normal feedback expiry clears the review foreign key while leaving the independent operational record.
