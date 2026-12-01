@@ -94,6 +94,7 @@ jobs:
           done
           exit 1
       - run: bash scripts/rehearse-recovery.sh
+      - run: bash scripts/rehearse-isolation.sh
       - if: always()
         run: docker compose down
 
