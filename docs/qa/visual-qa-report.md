@@ -90,3 +90,7 @@ Spot-checked contrast on the shared palette. Body text, muted text, primary acti
 - The matched inventory covers 32 screen states per viewport. Existing populated workflow captures add case creation and closure, ticket deadlines, response review, dashboards, comparison and customer reopening.
 - SQLite passed 70 backend tests with one PostgreSQL-only test skipped. The two frontend unit tests, TypeScript, Vite, and PHP formatting checks passed.
 - The screenshot gallery is under `test-results/visual-audit/index.html` in the local checkout. Re-run the inventory with `npm run test:e2e -- tests/browser/visual-inventory.spec.ts`.
+
+## Modern workspace refresh
+
+Reviewed the branded sign-in, staff workspace, feedback inbox, ticket board and reporting surfaces in Chromium at 1440×900, 768×1024 and 390×844. The reduced mobile layout preserves the sign-in form and menu disclosure. Board counts reflect the current page. Report action cues use existing permission-scoped counts. The screen inventory and workflow suite passed 22 checks with five edition or viewport-specific skips. TypeScript, both frontend unit tests, and the Vite build passed. The rebuilt local Docker application passed readiness. Final screenshots are under `test-results/modern-ui-final`.

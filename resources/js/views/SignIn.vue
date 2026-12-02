@@ -60,8 +60,17 @@ async function submit() {
 </script>
 
 <template>
-  <main class="entry">
-    <div class="entry-panel">
+  <main class="entry staff-entry">
+    <div class="staff-entry-layout">
+      <aside class="staff-entry-brand" aria-label="Yaandu CX">
+        <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
+        <div class="staff-entry-copy">
+          <p>Customer experience<br>and operations</p>
+          <span>Feedback, casework, and service performance in one workspace.</span>
+        </div>
+        <div class="workspace-hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </aside>
+      <div class="entry-panel">
       <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
       <h1>{{ challenge ? 'Verify your sign-in' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Staff sign-in' }}</h1>
       <form @submit.prevent="submit">
@@ -82,6 +91,7 @@ async function submit() {
       <a v-else-if="!challenge" href="/login">Back to sign-in</a>
       <a v-if="mode === 'login' && !challenge && enterpriseSso" href="/sso/start">Sign in with enterprise SSO</a>
       <a v-if="mode === 'sso'" href="/login">Back to sign-in</a>
+      </div>
     </div>
   </main>
 </template>

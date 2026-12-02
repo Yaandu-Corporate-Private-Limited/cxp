@@ -219,18 +219,18 @@ async function exportRows() {
     <p v-if="loading" role="status">Loading reports…</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="summary">
-      <section class="panel" aria-labelledby="quick-actions-heading">
+      <section class="panel report-queue" aria-labelledby="quick-actions-heading">
         <h2 id="quick-actions-heading">Quick actions</h2>
         <ul class="action-metrics">
           <li v-for="metric in actions" :key="metric.key">
-            <button class="metric-action" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
+            <button class="metric-action" :class="{ 'metric-action-active': metric.count > 0 }" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
               <span :id="'action-label-' + metric.key">{{ metric.label }}</span>
               <strong :id="'action-count-' + metric.key">{{ metric.count }}</strong>
             </button>
           </li>
         </ul>
       </section>
-      <div class="report-cards">
+      <div class="report-cards report-headlines">
         <section class="panel">
           <h2>Response coverage</h2>
           <p class="report-value">{{ summary.response_coverage.percentage === null ? '—' : summary.response_coverage.percentage + '%' }}</p>

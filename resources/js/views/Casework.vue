@@ -20,6 +20,7 @@ const route = useRoute()
 const directory = ref<{ branches: Option[]; departments: Department[]; categories: Category[] }>({ branches: [], departments: [], categories: [] })
 const caseRows = ref<CaseRow[]>([])
 const ticketRows = ref<TicketRow[]>([])
+const ticketLanes = computed(() => ticketStates.map(status => ({ status, rows: ticketRows.value.filter(ticket => ticket.status === status) })))
 const createBranches = ref<number[]>([])
 const detail = ref<Detail>()
 const selectedTicket = ref('')
@@ -333,7 +334,16 @@ function closeTicket() {
     <p v-if="!ticketRows.length">No tickets match the current filters.</p>
     <ul v-else-if="view === 'tickets'" class="record-list feedback-records"><li v-for="item in ticketRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openTicket(item.reference)">{{ item.title }}</button><p>{{ item.department }} · {{ item.assignee ?? 'Unassigned' }}</p></div><span class="queue-status" :class="{ 'queue-urgent': item.priority === 'urgent' || item.priority === 'high' }">{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
     <div v-else class="casework-board structure-editor">
-      <section v-for="status in ticketStates" :key="status" class="panel"><h2>{{ label(status) }}</h2><ul class="record-list"><li v-for="ticket in ticketRows.filter(item => item.status === status)" :key="ticket.reference"><button class="text-button feedback-message" @click="openTicket(ticket.reference)">{{ ticket.title }}</button><span>{{ ticket.department }}</span></li></ul></section>
+      <section v-for="lane in ticketLanes" :key="lane.status" class="panel board-lane">
+        <div class="board-lane-heading"><h2>{{ label(lane.status) }}</h2><span class="lane-count" :aria-label="lane.rows.length + ' on this page'">{{ lane.rows.length }}</span></div>
+        <p v-if="!lane.rows.length" class="lane-empty">No tickets on this page</p>
+        <ul v-else class="record-list">
+          <li v-for="ticket in lane.rows" :key="ticket.reference">
+            <button class="text-button feedback-message" @click="openTicket(ticket.reference)">{{ ticket.title }}</button>
+            <span>{{ ticket.department }}</span>
+          </li>
+        </ul>
+      </section>
     </div>
   </template>
   <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Cases and tickets pages"><button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button><span>Page {{ page }}</span><button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button></nav>

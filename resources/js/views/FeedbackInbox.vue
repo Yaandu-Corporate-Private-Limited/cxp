@@ -26,6 +26,7 @@ const priorities = ['low', 'normal', 'high', 'urgent']
 const sources = ['direct', 'qr', 'widget', 'manual', 'telephone', 'webhook']
 const directory = ref<{ branches: Branch[]; departments: Department[]; categories: Category[] }>({ branches: [], departments: [], categories: [] })
 const feedback = ref<Feedback[]>([])
+const lanes = computed(() => statuses.map(status => ({ status, rows: feedback.value.filter(item => item.status === status) })))
 const filters = ref({ q: '', branch_id: '', department_id: '', source: '', status: '', sentiment: '', priority: '', from: '', to: '' })
 const page = ref(1)
 const hasMore = ref(false)
@@ -294,9 +295,9 @@ async function translate(reference: string) {
     <button class="secondary" :disabled="loading">Apply filters</button>
   </form>
 
-  <div class="button-row structure-editor">
-    <button class="secondary" :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
-    <button class="secondary" :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
+  <div class="view-switch structure-editor" role="group" aria-label="Feedback view">
+    <button :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
+    <button :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
   </div>
   <p v-if="loading" role="status">Loading feedback…</p>
   <p v-else-if="!feedback.length">No feedback matches the selected filters.</p>
@@ -312,14 +313,15 @@ async function translate(reference: string) {
           <button class="text-button feedback-message" @click="open(record.reference)">{{ record.preview }}</button>
           <p>{{ branchName(record.branch_id) }} · {{ label(record.source) }} · {{ formatDate(record.created_at) }}</p>
         </div>
-        <span>{{ label(record.status) }} · {{ label(record.sentiment) }} · {{ label(record.priority) }}</span>
+        <span class="queue-status" :class="{ 'queue-urgent': record.priority === 'urgent' || record.priority === 'high' }">{{ label(record.status) }} · {{ label(record.sentiment) }} · {{ label(record.priority) }}</span>
       </li>
     </ul>
     <div v-else class="kanban-board structure-editor">
-      <section v-for="status in statuses" :key="status" class="panel">
-        <h2>{{ label(status) }}</h2>
-        <ul class="record-list">
-          <li v-for="record in feedback.filter(item => item.status === status)" :key="record.reference">
+      <section v-for="lane in lanes" :key="lane.status" class="panel board-lane">
+        <div class="board-lane-heading"><h2>{{ label(lane.status) }}</h2><span class="lane-count" :aria-label="lane.rows.length + ' on this page'">{{ lane.rows.length }}</span></div>
+        <p v-if="!lane.rows.length" class="lane-empty">No feedback on this page</p>
+        <ul v-else class="record-list">
+          <li v-for="record in lane.rows" :key="record.reference">
             <button class="text-button feedback-message" @click="open(record.reference)">{{ record.preview }}</button>
             <span>{{ branchName(record.branch_id) }} · {{ label(record.priority) }}</span>
           </li>
