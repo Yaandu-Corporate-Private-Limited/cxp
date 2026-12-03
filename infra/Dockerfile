@@ -30,6 +30,7 @@ COPY routes routes
 COPY storage storage
 COPY --from=frontend /app/public/build public/build
 RUN composer dump-autoload --no-dev --classmap-authoritative \
+    && mkdir -p storage/app/private/evidence \
     && chown -R www-data:www-data storage bootstrap/cache
 
 FROM nginx:stable-alpine AS edge

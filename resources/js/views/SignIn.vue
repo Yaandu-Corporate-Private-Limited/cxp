@@ -3,18 +3,19 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../session'
 
-const props = withDefaults(defineProps<{ mode?: 'login' | 'forgot' | 'reset' }>(), { mode: 'login' })
+const props = withDefaults(defineProps<{ mode?: 'login' | 'forgot' | 'reset' | 'sso' }>(), { mode: 'login' })
 const route = useRoute()
 const router = useRouter()
 const email = ref(typeof route.query.email === 'string' ? route.query.email : '')
 const password = ref('')
 const confirmation = ref('')
 const code = ref('')
-const challenge = ref(false)
+const challenge = ref(props.mode === 'sso')
+const enterpriseSso = document.getElementById('app')?.dataset.enterpriseSso === 'enabled'
 const recovery = ref(false)
 const busy = ref(false)
 const message = ref('')
-const error = ref('')
+const error = ref(route.query.sso === 'failed' ? 'Enterprise sign-in could not be completed. Try again or use your staff password.' : '')
 
 async function submit() {
   busy.value = true
@@ -59,8 +60,17 @@ async function submit() {
 </script>
 
 <template>
-  <main class="entry">
-    <div class="entry-panel">
+  <main class="entry staff-entry">
+    <div class="staff-entry-layout">
+      <aside class="staff-entry-brand" aria-label="Yaandu CX">
+        <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
+        <div class="staff-entry-copy">
+          <p>Customer experience<br>and operations</p>
+          <span>Feedback, casework, and service performance in one workspace.</span>
+        </div>
+        <div class="workspace-hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </aside>
+      <div class="entry-panel">
       <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
       <h1>{{ challenge ? 'Verify your sign-in' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Staff sign-in' }}</h1>
       <form @submit.prevent="submit">
@@ -78,7 +88,10 @@ async function submit() {
       </form>
       <button v-if="challenge" class="text-button" type="button" @click="recovery = !recovery; code = ''">{{ recovery ? 'Use authenticator code' : 'Use a recovery code' }}</button>
       <RouterLink v-else-if="mode === 'login'" to="/forgot-password">Forgot password?</RouterLink>
-      <a v-else href="/login">Back to sign-in</a>
+      <a v-else-if="!challenge" href="/login">Back to sign-in</a>
+      <a v-if="mode === 'login' && !challenge && enterpriseSso" href="/sso/start">Sign in with enterprise SSO</a>
+      <a v-if="mode === 'sso'" href="/login">Back to sign-in</a>
+      </div>
     </div>
   </main>
 </template>

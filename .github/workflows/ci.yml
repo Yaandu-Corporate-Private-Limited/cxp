@@ -49,6 +49,12 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+        env:
+          YAANDU_ISOLATION_PORT: 8092
+      - run: npm run test:e2e -- tests/browser/product-edition.spec.ts
+        env:
+          PRODUCT_EDITION: standard
+          YAANDU_BROWSER_OUTPUT: test-results/standard-edition
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,15 +66,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scripts/tests
       - name: Generate disposable development configuration
         run: |
           cp .env.example .env
           sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" .env
           sed -i "s|^DB_PASSWORD=$|DB_PASSWORD=$(openssl rand -hex 24)|" .env
-      - run: docker compose build app edge
+      - run: docker compose build app edge ai
       - run: docker compose run --rm app php artisan migrate --force
       - run: docker compose up -d --no-build
       - run: curl --fail --retry 10 --retry-all-errors http://localhost:8080/health/ready
+      - run: python3 scripts/readiness-load.py --requests 24 --concurrency 4
+      - name: Verify edge recovery after app address changes
+        run: |
+          original_app=$(docker compose ps -q app)
+          original_edge=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q edge)")
+          docker compose up -d --no-build --no-deps --scale app=2 app
+          test "$(docker compose ps -q app | wc -l)" -eq 2
+          docker stop "$original_app"
+          curl --fail --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 http://localhost:8080/health/ready
+          test "$original_edge" = "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(docker compose ps -q edge)")"
       - name: Wait for Horizon
         run: |
           for attempt in $(seq 1 15); do
@@ -76,5 +93,26 @@ jobs:
             sleep 2
           done
           exit 1
+      - run: bash scripts/rehearse-recovery.sh
+      - run: bash scripts/rehearse-isolation.sh
       - if: always()
         run: docker compose down
+
+
+  intelligence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --require-hashes -r requirements.txt
+        working-directory: services/feedback-ai
+      - run: python -m unittest discover -s tests
+        working-directory: services/feedback-ai
+      - run: python evaluate.py
+        working-directory: services/feedback-ai
+      - run: python evaluate.py --dataset tests/pilot_evaluation.json
+        working-directory: services/feedback-ai
+      - run: python evaluate.py --dataset tests/readiness_evaluation.json
+        working-directory: services/feedback-ai

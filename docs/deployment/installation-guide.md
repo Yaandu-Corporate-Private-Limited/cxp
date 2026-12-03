@@ -13,3 +13,23 @@ Production onboarding will use the startup wizard for organisation, industry, ad
 ## Sprint 1 foundation
 
 The current development commands and administrator bootstrap are in the [repository README](../../README.md). Sprint 1 uses the approved Laravel 13 baseline and locks PHP and frontend dependencies. Local Compose includes NGINX, PHP-FPM, PostgreSQL, Redis, Horizon, Scheduler and a mail sink. Reverb configuration is available behind a development profile. Current verification and outstanding work are in the [Sprint 1 report](../progress/sprint-01.md).
+
+## Product editions
+
+Set `PRODUCT_EDITION` in the application environment to `standard`, `professional`, or `enterprise`. Existing installations default to Enterprise to preserve their features. An unrecognised edition uses Standard. All editions include the core feedback, casework and reporting workflows. Professional adds the report builder, comparisons and scheduling. Enterprise also includes the management assistant, managed inbound connections and the optional SSO configuration.
+
+Operators can set boolean overrides for individual features in `config/product.php`, then rebuild and refresh production configuration caches. Edition flags work locally. They do not activate an external provider or change staff permissions. A disabled feature keeps its saved data. Disabled scheduling pauses generation and delivery until the feature is available again. The offline licence checker evaluates a supplied licence independently of these settings.
+
+After initial administrator bootstrap and MFA verification, use **Guided setup** in the staff workspace to configure the organisation and review the live setup checks. [Administrator walkthrough](../user/admin-guide.md#guided-installation-setup)
+
+## Optional internal model for writing
+
+Writing previews ship disabled. After approval and validation of a local model, provision Ollama on the private intelligence network under the existing `ollama` hostname without exposing it publicly. Configure `AI_PROVIDER=ollama`, `AI_OLLAMA_MODEL` and `AI_LOCAL_WRITING_ENABLED=true`, then restart the app and classifier with the updated environment. Setting the writing switch while the classifier uses the rules provider leaves model requests unavailable. Evaluate English and Tamil output in staging before enabling it for staff.
+
+## Multiple standalone installations
+
+For two installations on the same network, use separate hostnames with host-only cookies and provision a distinct application key, database, queue namespace, evidence store and backup destination for each. Browser cookies are scoped by hostname and path, and can be sent across different ports on the same host. Test production isolation using the actual deployment topology before pilot release.
+
+## Industry rule profile
+
+Set `AI_RULE_PROFILE=healthcare` for healthcare deployments and `AI_RULE_PROFILE=general` for other sectors after the site owner approves the routing policy. The healthcare default preserves existing behavior. Recreate the app, worker and classifier from matching releases when changing the setting. The rule selection is independent of editable display industry and department templates. To roll back, restore the preceding profile and matching images. Earlier stored deterministic analyses keep their original version and are not automatically reclassified.

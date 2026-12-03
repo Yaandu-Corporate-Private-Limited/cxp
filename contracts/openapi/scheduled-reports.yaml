@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Scheduled Reports
+  version: 0.12.2
+security: [{staffSession: []}]
+paths:
+  /api/v1/report-schedules:
+    get:
+      summary: Read scoped schedules and the signed-in owner's recent report runs
+      responses:
+        '200': {description: Schedule metadata, eligible branches, metrics, email availability and personal aggregate snapshots}
+        '403': {description: Verified staff session required}
+    post:
+      summary: Request a daily or weekly branch report for the signed-in staff member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, metric, frequency, channel]
+              properties:
+                branch_id: {type: integer}
+                metric: {type: string, description: A nonpersonal key from the report metric catalogue}
+                frequency: {enum: [daily, weekly]}
+                channel: {enum: [in_app, email], description: Email adds a generic reminder to the default internal notice}
+      responses:
+        '201': {description: Pending report schedule created}
+        '403': {description: Scheduling permission required in this branch}
+        '422': {description: Invalid schedule or email delivery unavailable}
+  /api/v1/report-schedules/{schedule}:
+    parameters:
+      - {name: schedule, in: path, required: true, schema: {type: integer}}
+    put:
+      summary: Approve independently or disable a schedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [approve, disable]}
+      responses:
+        '200': {description: Decision recorded}
+        '403': {description: Schedule ownership or independent approval permission required}
+        '404': {description: Schedule unavailable to caller}
+        '409': {description: Schedule state or eligibility changed}
+components:
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: yaandu-cx-session}

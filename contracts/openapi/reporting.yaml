@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Reports and Actions
+  version: 0.9.0
+security: [{staffSession: []}]
+paths:
+  /api/v1/role-dashboards:
+    get:
+      summary: Read a role-specific dashboard using live reporting scope
+      parameters:
+        - {name: role, in: query, schema: {type: string}, description: Role preset key returned in roles}
+      responses:
+        '200': {description: Available role presets, selected role, effective UTC dates and scoped metric counts}
+        '403': {description: Verified reporting permission required}
+        '404': {description: The requested role dashboard is unavailable to the caller}
+  /api/v1/report-builder:
+    get:
+      summary: List personal report definitions and permitted metric and scope choices
+      responses:
+        '200': {description: Paginated saved definitions and live scope choices}
+        '403': {description: Verified report access required}
+        '404': {description: Report builder unavailable in this edition}
+    post:
+      summary: Save a personal report definition
+      responses:
+        '201': {description: Saved definition with reference and revision}
+        '422': {description: Invalid name, metric list, date window or scope identifiers}
+  /api/v1/report-builder/preview:
+    post:
+      summary: Run selected metrics over a rolling UTC window using current access
+      responses:
+        '200': {description: Effective filters, metric keys, counts and definitions}
+        '403': {description: Report or selected scope access denied}
+        '422': {description: Invalid metric list or date window}
+  /api/v1/report-builder/{reference}:
+    parameters:
+      - {name: reference, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Revise an owned definition with its current revision
+      responses:
+        '200': {description: Updated definition}
+        '404': {description: Definition missing or not owned by the caller}
+        '409': {description: Stale report revision}
+    delete:
+      summary: Remove an owned report definition
+      responses:
+        '200': {description: Definition removed}
+        '404': {description: Definition missing or not owned by the caller}
+  /api/v1/reports:
+    parameters:
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+    get:
+      summary: Read scoped counts, sentiment distribution, response coverage, satisfaction, outcome measures and action queues
+      responses:
+        '200': {description: Applied filters, metric counts and definitions including operational grievance and improvement metrics, scope choices, sentiment distribution metrics and total, and outcome percentages or averages with their measured records}
+        '403': {description: Verified staff reporting permission required}
+        '422': {description: Invalid filters or a period longer than 366 days}
+  /api/v1/reports/charts/{chart}:
+    get:
+      summary: Build a scoped chart whose groups can be opened as report records
+      parameters:
+        - {name: chart, in: path, required: true, schema: {enum: [feedback_trend, branch_performance, department_performance, complaint_categories, positive_aspects, negative_aspects, sla_trend, resolution_trend, satisfaction_trend, escalation_trend, department_workload, recurrence_trend]}}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Branch'}
+        - {$ref: '#/components/parameters/Department'}
+      responses:
+        '200': {description: Metric and optional denominator keys, unit, chart groups, measures and matching drill-down filters}
+        '403': {description: Verified reporting permission required}
+        '404': {description: Unknown chart}
+        '422': {description: Invalid filters}
+  /api/v1/reports/{metric}:
+    parameters:
+      - $ref: '#/components/parameters/Metric'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+      - {name: category_id, in: query, schema: {type: integer, minimum: 1}, description: Feedback category from a chart group}
+      - {name: aspect_topic, in: query, schema: {type: string}, description: Reviewed topic from a positive or negative aspect chart}
+    get:
+      summary: Page through the records counted by one metric
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Matching records, total, page and number eligible for export. Links appear only for records the user can open.}
+        '403': {description: Verified staff reporting permission required}
+        '404': {description: Unknown metric}
+  /api/v1/reports/{metric}/export:
+    parameters:
+      - $ref: '#/components/parameters/Metric'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+    get:
+      summary: Export matching report metadata in the caller's authorised export scope
+      responses:
+        '200':
+          description: Audited CSV download. The response contains references, branch, department, status, date and rating.
+          content:
+            text/csv:
+              schema: {type: string}
+        '403': {description: Export permission required in the requested scope}
+        '422': {description: The selected scope or period exceeds the CSV row limit}
+  /api/v1/reports/comparison/{metric}:
+    parameters:
+      - $ref: '#/components/parameters/Metric'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - $ref: '#/components/parameters/Branch'
+      - $ref: '#/components/parameters/Department'
+    get:
+      summary: Compare the selected UTC date range with the immediately preceding range of equal length
+      responses:
+        '200': {description: Scoped totals and daily counts for both periods, absolute difference and percentage change when the baseline is nonzero}
+        '403': {description: Verified staff reporting permission required}
+        '404': {description: Unknown metric}
+        '422': {description: Invalid filters or period}
+components:
+  parameters:
+    From: {name: from, in: query, schema: {type: string, format: date}, description: Inclusive UTC cohort start}
+    To: {name: to, in: query, schema: {type: string, format: date}, description: Inclusive UTC cohort end}
+    Branch: {name: branch_id, in: query, schema: {type: integer, minimum: 1}}
+    Department: {name: department_id, in: query, schema: {type: integer, minimum: 1}}
+    Metric:
+      name: metric
+      in: path
+      required: true
+      schema:
+        enum: [feedback_received, feedback_new, cases_open, tickets_open, tickets_unassigned, tickets_verification, tickets_overdue, response_review, validation_eligible, validation_decided, validation_confirmed, validation_rejected, validation_unverified, validation_rated]
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: yaandu-cx-session}

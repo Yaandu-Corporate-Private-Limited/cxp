@@ -1,0 +1,143 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Operations
+  version: 0.10.0
+paths:
+  /api/v1/operations/status:
+    get:
+      summary: Inspect installation health and nonsecret runtime settings
+      description: Requires an MFA-verified installation-wide organisation administrator.
+      responses:
+        '200': {description: Database and queue connectivity, Horizon state, configured release, edition and classifier settings}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
+  /api/v1/operations/setup:
+    get:
+      summary: Inspect available configuration for guided installation setup
+      description: Requires installation-wide organisation administration and MFA. The response does not contain provider credentials.
+      responses:
+        '200': {description: Verified account status, organisation configuration, active structure and channel counts, service settings and default workflow}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
+  /api/v1/operations/audit:
+    get:
+      summary: View a page of redacted audit events
+      description: Installation-wide administrator access. Event metadata excludes changed values and payloads.
+      parameters:
+        - {name: before, in: query, schema: {type: integer, minimum: 1}, description: Exclusive event ID for older records}
+        - {name: action, in: query, schema: {type: string, maxLength: 80}, description: Exact event action}
+      responses:
+        '200': {description: Up to 25 events and a nullable next_before cursor}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
+        '422': {description: Invalid filter or cursor}
+  /api/v1/operations/retention:
+    get:
+      summary: Inspect aggregate purge eligibility and recent feedback runs
+      description: Requires an MFA-verified installation-wide organisation administrator.
+      responses:
+        '200': {description: Read-only purge preview and up to 10 recent feedback purge runs}
+        '401': {description: Staff authentication required}
+        '403': {description: Organisation administration or MFA verification required}
+  /api/v1/integration-connections/{reference}/delivery-history:
+    get:
+      summary: View aggregate signed delivery outcomes for a managed connection
+      parameters:
+        - {name: reference, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Connection name and daily accepted, replayed, rejected and conflict counts for up to 30 UTC days}
+        '403': {description: MFA-verified organisation administration permission required}
+        '404': {description: Managed connections are disabled or the connection does not exist}
+  /api/v1/integrations/feedback/events:
+    post:
+      summary: Accept one signed first-party feedback event
+      description: >
+        Disabled until a signing key and branch are configured. Sign the ASCII Unix timestamp,
+        a newline, the lowercase event UUID, a newline, and the exact request body using
+        HMAC-SHA256. Send the lowercase hex digest prefixed with sha256=.
+        The timestamp may be at most 300 seconds from server time.
+      parameters:
+        - {name: X-Yaandu-Timestamp, in: header, required: true, schema: {type: string, pattern: '^[0-9]{10}$'}}
+        - {name: X-Yaandu-Event, in: header, required: true, schema: {type: string, format: uuid}}
+        - {name: X-Yaandu-Signature, in: header, required: true, schema: {type: string, pattern: '^sha256=[a-f0-9]{64}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message, language]
+              properties:
+                message: {type: string, minLength: 5, maxLength: 4000}
+                language: {enum: [en, ta]}
+                rating: {type: [integer, 'null'], minimum: 1, maximum: 5}
+      responses:
+        '200': {description: Identical event already accepted}
+        '201': {description: Feedback reference created in the configured branch}
+        '401': {description: Invalid signature or timestamp}
+        '404': {description: Connection disabled or configured branch unavailable}
+        '409': {description: Event identifier already represents different feedback}
+        '413': {description: Request body exceeds the size limit}
+        '415': {description: JSON content type required}
+        '422': {description: Invalid signed payload}
+        '429': {description: Request rate limit reached}
+  /api/v1/integrations/feedback/{connection}/events:
+    post:
+      summary: Accept a branch-scoped event using a managed connection
+      description: Use the same headers, signing format and payload as the legacy feedback endpoint. Event UUIDs are scoped to the connection.
+      parameters:
+        - {name: connection, in: path, required: true, schema: {type: string, pattern: '^[0-9A-Z]{26}$'}}
+      responses:
+        '200': {description: Identical event already accepted}
+        '201': {description: Feedback created in the configured branch}
+        '401': {description: Signature or timestamp invalid}
+        '404': {description: Connection unavailable}
+        '409': {description: Event UUID already represents different feedback}
+  /api/v1/integration-connections:
+    get:
+      summary: List connection metadata for verified organisation administrators
+      responses:
+        '200': {description: Connections and active branches}
+    post:
+      summary: Create a branch connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, branch_id]
+              properties:
+                name: {type: string, maxLength: 120}
+                branch_id: {type: integer}
+      responses:
+        '201': {description: Connection reference and revealed signing secret}
+  /api/v1/integration-connections/{reference}:
+    put:
+      summary: Rotate the signing key or revoke the connection
+      parameters:
+        - {name: reference, in: path, required: true, schema: {type: string, pattern: '^[0-9A-Z]{26}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [rotate, revoke]}
+      responses:
+        '200': {description: Connection updated. Rotation returns the new secret.}
+        '409': {description: Revoked connection cannot be rotated}
+  /health/live:
+    get:
+      summary: Check server liveness
+      responses:
+        '200': {description: Server process is responding}
+  /health/ready:
+    get:
+      summary: Check application schema and configured queue connectivity
+      responses:
+        '200': {description: Ready for requests}
+        '503': {description: Required dependency or schema unavailable}

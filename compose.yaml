@@ -6,6 +6,8 @@ x-app: &app
     dockerfile: infra/Dockerfile
     target: application
   env_file: .env
+  environment:
+    AI_RULE_PROFILE: ${AI_RULE_PROFILE:-healthcare}
   depends_on:
     postgres:
       condition: service_healthy
@@ -15,10 +17,14 @@ x-app: &app
 services:
   app:
     <<: *app
+    networks: [default, evidence, intelligence]
+    volumes:
+      - case-evidence:/app/storage/app/private/evidence
   worker:
     <<: *app
     user: www-data
     command: php artisan horizon
+    networks: [default, intelligence]
   scheduler:
     <<: *app
     user: www-data
@@ -27,7 +33,35 @@ services:
     <<: *app
     user: www-data
     command: php artisan reverb:start
+    ports:
+      - "127.0.0.1:${REVERB_BROWSER_PORT:-8082}:8080"
     profiles: ["realtime"]
+  ai:
+    build:
+      context: .
+      dockerfile: services/feedback-ai/Dockerfile
+    environment:
+      AI_RULE_PROFILE: ${AI_RULE_PROFILE:-healthcare}
+      AI_PROVIDER: ${AI_PROVIDER:-rules}
+      AI_LOCAL_WRITING_ENABLED: ${AI_LOCAL_WRITING_ENABLED:-false}
+      AI_OLLAMA_MODEL: ${AI_OLLAMA_MODEL:-}
+    networks: [intelligence]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  clamav:
+    image: clamav/clamav:1.5
+    platform: ${CASEWORK_SCANNER_PLATFORM:-linux/amd64}
+    profiles: [evidence]
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"
+    networks: [evidence]
   edge:
     build:
       context: .
@@ -62,5 +96,12 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
 
+networks:
+  intelligence:
+    internal: true
+  evidence:
+    internal: true
+
 volumes:
   postgres-data:
+  case-evidence:

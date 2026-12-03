@@ -13,3 +13,102 @@ The local Chromium run passed all nine tests and generated 21 captures. Manual s
 ## Sprint 2 organisation and access
 
 The organisation and staff browser flows passed at 1440×900, 768×1024 and 390×844. Playwright generated organisation-structure and staff-administration screenshots at each width with synthetic records. Manual spot checks reviewed desktop and tablet structure, and mobile staff invitation and role controls for hierarchy, wrapping and readability. Editors open before the directory and focus the first field so long department lists do not obscure a new form. Advanced screen-reader and pilot checks remain scheduled.
+
+## Sprint 3 feedback intake
+
+Playwright covered the public QR form, staff channel configuration, scoped inbox and Kanban at 1440×900, 768×1024 and 390×844. Screenshots are under test-results/sprint-03 in the local run. Manual spot checks reviewed mobile form wrapping and consent, tablet QR controls, and desktop filters and Kanban. The channel checkbox now normalises database booleans, and the responsive rerun checks its initial state. The local tests exercised anonymous submission and staff triage. External iframe embedding and the full screen-reader audit remain planned checks.
+
+## Sprint 4 classification review
+
+Playwright completed the classification correction flow at 1440×900, 768×1024 and 390×844. The review screenshots show the original recommendation and a saved correction with its reason. Manual spot checks reviewed desktop queue rows and mobile readability of the original recommendation, decision and history. Browser fixtures used PHP fallback, and the private rules service was validated separately from the Compose worker.
+
+## Sprint 5 case and ticket workspace
+
+Playwright passed the casework flow at 1440×900, 768×1024 and 390×844. Screenshots cover a parent case with two departmental tickets, a resolved ticket with investigation and activity, and the paginated Kanban view. Visual review covered the desktop case summary, tablet board and mobile ticket detail. The browser regression checks confirm a fresh parent projection after a ticket update and preserve investigation entry while a status request is in progress.
+
+## Sprint 6 workflow and deadlines
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The verified staff flow published a policy, recorded a follow-up and opened a verified ticket from its notice. Screenshots in `test-results/sprint-06-verified` show the policy editor and ticket deadlines at all three widths. Visual review covered the desktop editor and the ticket deadline rows on tablet and mobile.
+
+## Sprint 7 response approval and release
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The casework flow uses separate author and reviewer sessions, exercises the release guard and confirms a released private message in the customer preview. Captures are in `test-results/sprint-07-verified`. Visual inspection covered the desktop draft, tablet release error and mobile preview.
+
+## Sprint 8 customer portal
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The synthetic customer opened the case with an anonymous receipt, read the released response, replied and requested reopening. Staff then read the reply and reason. The three portal captures in `test-results/sprint-08` were visually reviewed for wrapping and readable actions.
+
+## Sprint 9 reports and actions
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The browser workflow covered a branch filter, response coverage with no satisfaction rating, keyboard focus on the drill-down heading, CSV download and navigation to the underlying case. Visual review covered desktop summary cards and tablet and mobile detail layouts. Captures are under `test-results/sprint-09-verified`.
+
+## Sprint 11 keyboard and pilot viewports
+
+The synthetic staff and customer journey ran at 1920×1080, 1440×900, 1280×800, 768×1024 and 390×844. The checks cover skip-link activation, main-content focus on navigation, scroll reset, report drill-down focus and overflow at the tested widths. The wide reporting view and compact customer portal were visually reviewed. Captures are under `test-results/sprint-11-verified`. Screen-reader review remains a human sign-off item.
+
+## Sprint 12.1 improvement plans
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff journey exercised plan creation, the related-ticket link, action completion and monitoring dates. The monitoring captures in `test-results/sprint-12-capa` were visually reviewed at all three widths.
+
+## Sprint 12.2 recognition
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The approval captures were visually reviewed at all three widths. The staff journey also confirmed that the recipient could follow the approved notice to personal recognition.
+
+## Sprint 12.3 scheduled reports
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff flow requested a schedule in one session and approved it in another. The three approval captures in `test-results/sprint-12-scheduled-reports` were visually reviewed.
+
+## Sprint 13.1 management assistant
+
+Chromium passed all nine cases at 1440×900, 768×1024 and 390×844. The staff flow opened the assistant from an improvement plan and followed a filtered answer to the report drill-down. Captures in `test-results/sprint-13-assistant` were visually reviewed at all three widths.
+
+## Sprint 13.2 workflow designer
+
+Chromium passed nine cases at 1440×900, 768×1024 and 390×844. The workflow journey previewed a published version, removed a required path, checked the validation message, restored the path and published a valid draft. Designer captures in `test-results/sprint-13-workflow-designer` were visually reviewed at all three widths.
+
+## Application-wide UI audit
+
+### Method and coverage
+
+Used the disposable Playwright SQLite fixture server with synthetic data and Chromium at 1440×900, 768×1024, and 390×844. Captures include route entry and populated workflows. The inventory verifies a visible page title, settled staff loading states, and no document-level horizontal overflow. The underlying application migration, API, permissions and business rules were outside this visual change.
+
+| Screen family | Reviewed routes and states | Finding and refinement |
+|---|---|---|
+| Staff access | Sign-in, authenticator, password recovery and reset, invitation, SSO unavailable fallback | Entry cards had excessive vertical dead space on compact screens and weak button hierarchy. Shared entry primitives now bring forms into view and give primary actions consistent targets. |
+| Workspace and administration | Workspace, account, organisation settings, guided setup, structure, staff, operations, integration connections, notification templates and workflow policies | The long rail made daily work difficult to find and displaced mobile content. Grouped links and collapsed narrow navigation reveal the page sooner. White panels, consistent controls and the removal of the perimeter focus outline improve scanning. |
+| Service operations | Inbox, AI classification review, feedback channels, case list, ticket list and Kanban, parent case, ticket detail, deadlines, response review, notices | View buttons competed with the case-creation action. The casework toolbar separates them. List state and urgency use compact labels with readable text. Row metadata remains readable and wraps at narrow widths. |
+| Performance | Reports and actions, executive and branch role dashboards, report builder, scheduled reports, improvement plans, recognition and management assistant | Action queues were below diagnostic cards. The new layout promotes drill-downs, aligns comparable values, adds a compact dashboard period and role header, prioritizes nonzero exception metrics, and keeps chart values and denominators readable alongside bars. |
+| Public intake and resolution | Direct feedback, QR feedback, widget, Tamil questions, email verification, attachment, receipt, tracking sign-in, case messages, reply, decision and reopening | Tracking gave the resolution decision the same visual weight as replying. The decision now follows the response and precedes the reply form. On mobile, headings and fields start near the top, primary buttons span the panel, and case identifiers wrap. |
+
+The audit covers implemented screens and the representative states above. Live enterprise SSO, cross-device hardware and assistive-technology verification require their respective environments. Chromium screenshots are viewport evidence and do not substitute for those checks.
+
+Spot-checked contrast on the shared palette. Body text, muted text, primary action, selection, error and urgency ranged from 6.50:1 to 15.80:1. Control borders measured 3.64:1 and the focus ring 5.99:1 against white.
+
+### Verification results
+
+- The default Chromium suite passed 21 checks. The three edition-specific checks were skipped there and passed in a separate Standard run.
+- The matched inventory covers 32 screen states per viewport. Existing populated workflow captures add case creation and closure, ticket deadlines, response review, dashboards, comparison and customer reopening.
+- SQLite passed 70 backend tests with one PostgreSQL-only test skipped. The two frontend unit tests, TypeScript, Vite, and PHP formatting checks passed.
+- The screenshot gallery is under `test-results/visual-audit/index.html` in the local checkout. Re-run the inventory with `npm run test:e2e -- tests/browser/visual-inventory.spec.ts`.
+
+## Modern workspace refresh
+
+Reviewed the branded sign-in, staff workspace, feedback inbox, ticket board and reporting surfaces in Chromium at 1440×900, 768×1024 and 390×844. The reduced mobile layout preserves the sign-in form and menu disclosure. Board counts reflect the current page. Report action cues use existing permission-scoped counts. The screen inventory and workflow suite passed 22 checks with five edition or viewport-specific skips. TypeScript, both frontend unit tests, and the Vite build passed. The rebuilt local Docker application passed readiness. Final screenshots are under `test-results/modern-ui-final`.
+
+## Workflow-focused UI refresh
+
+The workspace now opens assigned tickets and unreviewed feedback directly. At tablet and mobile widths, the avatar and navigation sit in one header. The inbox shows applied search and filter chips. Case detail gives closure blockers prominence and separates overview, departmental tickets, resolution and activity. Closing a case opened from the queue returns focus to its row.
+
+Role dashboards and Reports surface exceptions ahead of the general metrics. Reports shows the prior feedback count when period comparison is available. Staff and integration creation forms open on demand. Guided setup shows progress for steps with measurable requirements. Scheduled reporting separates pending, active, disabled, and completed runs. The customer portal presents both sides of the conversation in chronological order.
+
+The visual baseline is `test-results/report-navigation-final`. Updated captures are in `test-results/workflow-ux-verified` at 1440×900, 768×1024, and 390×844. The fixtures are synthetic. Follow-up coverage includes production-volume queue density, physical device and assistive-technology checks, and further chart, improvement-plan and recognition refinements.
+
+The main Chromium suite passed 22 checks with five edition or viewport-specific skips. The separate Standard run passed all three checks. SQLite passed 73 tests with one PostgreSQL-only skip. TypeScript, both frontend unit tests, the Vite build, and `git diff --check` passed. The local Compose readiness endpoint returned HTTP 200 and the workspace served the rebuilt assets.
+
+## Light console redesign
+
+The white navigation rail and teal palette apply across the staff console. The workspace performance panel uses the authenticated role dashboard API and links each displayed metric to its underlying report records. Reports compares feedback counts against a common scale and places actionable queues alongside the comparison on wide displays. Narrow displays keep the queue before the comparison. Standard edition shows current feedback without a period comparison.
+
+Spot-checked the new palette. Teal buttons and links against white measured 7.04:1, sidebar text against white 9.19:1, muted canvas text 5.83:1, comparison annotations against deep teal 9.47:1, and amber action labels 7.47:1. Control borders against white measured 3.33:1.
+
+Focused Chromium checks passed at 1440×900, 768×1024, and 390×844. They covered the workspace snapshot, metric link to underlying records, return to overview, period comparison, and document width. Captures are under `test-results/console-focused`. TypeScript, both frontend unit tests, the production build, `git diff --check`, and local Compose readiness passed. The broader browser rerun encountered timeouts and was stopped.

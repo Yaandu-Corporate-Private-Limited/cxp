@@ -2,6 +2,8 @@
 
 return [
 
+    'reverb_browser_port' => (int) env('REVERB_BROWSER_PORT', 8082),
+
     /*
     |--------------------------------------------------------------------------
     | Default Broadcaster

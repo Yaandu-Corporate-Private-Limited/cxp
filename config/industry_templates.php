@@ -28,4 +28,22 @@ return [
         'housekeeping' => ['name' => 'Housekeeping', 'categories' => ['Room condition', 'Cleanliness']],
         'food_service' => ['name' => 'Food service', 'categories' => ['Food quality', 'Wait time']],
     ],
+    'Retail' => [
+        'store_operations' => ['name' => 'Store operations', 'categories' => ['Checkout queues', 'Store accessibility']],
+        'merchandising' => ['name' => 'Merchandising', 'categories' => ['Product availability', 'Price discrepancies']],
+        'returns' => ['name' => 'Returns and exchanges', 'categories' => ['Return delays', 'Refund status']],
+        'order_fulfilment' => ['name' => 'Order fulfilment', 'categories' => ['Order pickup', 'Delivery delays']],
+    ],
+    'Education' => [
+        'admissions' => ['name' => 'Admissions', 'categories' => ['Application status', 'Enrolment support']],
+        'academic_services' => ['name' => 'Academic services', 'categories' => ['Course scheduling', 'Assessment communication']],
+        'student_support' => ['name' => 'Student support', 'categories' => ['Accessibility support', 'Student enquiries']],
+        'campus_services' => ['name' => 'Campus services', 'categories' => ['Campus facilities', 'Transport']],
+    ],
+    'Financial services' => [
+        'account_services' => ['name' => 'Account services', 'categories' => ['Account opening', 'Account maintenance']],
+        'payments' => ['name' => 'Payments', 'categories' => ['Transfer delays', 'Payment disputes']],
+        'lending' => ['name' => 'Lending', 'categories' => ['Application status', 'Repayment enquiries']],
+        'digital_banking' => ['name' => 'Digital banking', 'categories' => ['Online access', 'Mobile banking']],
+    ],
 ];

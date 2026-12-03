@@ -24,3 +24,15 @@ Combine matching grants only for the action and resource at hand. A different br
 The implementation uses the catalogue in config/staff_roles.php. Organisation administrators can manage settings, scoped staff grants, templates and the full structure after MFA. Branch managers can edit assigned branch details and manage departments and service categories in that branch. They need installation authority to change branch placement or activation. Department roles read their assigned departments and parent branch metadata. Branch managers and auditors can export their assigned branches. Hierarchy placement does not cascade access to children. Later case permissions and customer grants remain planned.
 
 Delegation uses a verified organisation administrator to issue one level of branch or department access. It expires within 30 days and cannot extend the source grant. Revocation or deactivation of the source immediately stops delegated access. Active accounts still need an MFA-verified session for organisational features. Directory detail lookups use the same query scopes as collection and export access.
+
+## Sprint 3 feedback permissions
+
+Branch managers, customer experience managers and organisation administrators can view, triage, record and manage feedback channels within their grants. Department heads and supervisors can view and triage feedback assigned to their own departments and record feedback there. Department executives and quality assurance managers have scoped feedback read access. Contact email requires the separate feedback contact permission, is omitted from list responses, and access is audited. Duplicate candidates, timeline events and writes inherit the feedback-record scope. Bulk actions roll back if any requested record is unavailable or forbidden. Public submitters receive a receipt reference and have no staff read access.
+
+## Sprint 5 casework permissions
+
+The parent case and cross-department coordination view require branch-level case permission. Department staff work through the departmental ticket projection. Department executives see tickets assigned to them in an authorised department. Department heads and supervisors can participate more widely within their department. Transfers require assignment permission in both the current and destination departments. Signed attachment links recheck current ticket access at download. High-risk verification requires a reviewer distinct from both the recorded assignee and resolution submitter.
+
+## Workflow notice access
+
+Ticket-linked notices follow current ticket scope for listing, marking read and background delivery. The sender rechecks active grants and assignment separately before email or Reverb delivery. Executive level-four SLA escalations may expose generic notice text under the explicit escalation permission. The ticket reference still requires ticket access. Existing private Reverb subscriptions receive a refresh flag and fetch current notice scope through the API.

@@ -10,6 +10,6 @@
     @vite('resources/js/main.ts')
 </head>
 <body>
-    <div id="app"></div>
+    <div id="app" data-enterprise-sso="{{ !empty($enterpriseSso) ? 'enabled' : 'disabled' }}"></div>
 </body>
 </html>

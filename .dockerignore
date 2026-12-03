@@ -32,3 +32,12 @@ storage/logs/*.log
 storage/framework/cache/data/**
 storage/framework/sessions/**
 storage/framework/views/**
+!services/
+!services/feedback-ai/
+!services/feedback-ai/app/
+!services/feedback-ai/app/**
+!services/feedback-ai/requirements.txt
+!services/feedback-ai/Dockerfile
+services/**/__pycache__/
+
+storage/app/private/evidence/**

@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Feedback Classification Review
+  version: 0.4.0
+security:
+  - staffSession: []
+paths:
+  /api/v1/feedback-analysis:
+    get:
+      summary: List scoped classifications with urgent and mandatory reviews first
+      parameters:
+        - {name: state, in: query, schema: {type: string, enum: [pending, processing, ready, reviewed, failed]}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Page of analysis states with review and safety markers}
+        '401': {description: Staff authentication required}
+  /api/v1/feedback-analysis/{reference}:
+    parameters:
+      - {$ref: '#/components/parameters/Reference'}
+    get:
+      summary: Read feedback, recommendation, visible routing targets and review history
+      responses:
+        '200': {description: Scoped analysis detail and revision. New recommendations include rule_version alongside provider_version. Earlier records may omit rule_version.}
+        '404': {description: Analysis unavailable or outside the staff scope}
+  /api/v1/feedback-analysis/{reference}/review:
+    parameters:
+      - {$ref: '#/components/parameters/Reference'}
+    put:
+      summary: Accept, correct or dismiss a recommendation as an authorised reviewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, decision, sentiment, priority, aspects]
+              properties:
+                revision: {type: integer, minimum: 0}
+                decision: {type: string, enum: [accepted, corrected, dismissed]}
+                reason: {type: [string, 'null'], maxLength: 1000, description: Required for a correction or dismissal}
+                sentiment: {$ref: '#/components/schemas/Sentiment'}
+                priority: {type: string, enum: [normal, high, urgent]}
+                aspects: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/Aspect'}}
+      responses:
+        '200': {description: Review and revision saved}
+        '403': {description: Feedback triage permission required}
+        '404': {description: Analysis unavailable or outside the staff scope}
+        '409': {description: Unreviewable state or stale revision}
+        '422': {description: Invalid routing, decision or safety downgrade}
+  /api/v1/feedback-analysis/{reference}/retry:
+    parameters:
+      - {$ref: '#/components/parameters/Reference'}
+    post:
+      summary: Requeue a failed classification for the same feedback record
+      responses:
+        '202': {description: Classification marked pending}
+        '403': {description: Feedback triage permission required}
+        '404': {description: Analysis unavailable or outside the staff scope}
+        '409': {description: Classification is disabled or not failed}
+components:
+  parameters:
+    Reference: {name: reference, in: path, required: true, schema: {type: string, minLength: 26, maxLength: 26}}
+  schemas:
+    Sentiment: {type: string, enum: [unclassified, positive, neutral, negative, mixed]}
+    Aspect:
+      type: object
+      additionalProperties: false
+      required: [topic, sentiment, department_id, category_id]
+      properties:
+        topic: {type: string, enum: [safety, billing, insurance, registration, waiting, communication, cleanliness, staff, general]}
+        sentiment: {$ref: '#/components/schemas/Sentiment'}
+        department_id: {type: [integer, 'null']}
+        category_id: {type: [integer, 'null']}
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-cx-session
+      description: MFA-verified same-origin Sanctum session. Mutations also require an XSRF token.

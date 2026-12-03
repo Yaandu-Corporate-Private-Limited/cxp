@@ -2,23 +2,61 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
+import WorkspaceIcon from '../components/WorkspaceIcon.vue'
 import Organisation from './Organisation.vue'
 import Staff from './Staff.vue'
+import FeedbackInbox from './FeedbackInbox.vue'
+import FeedbackChannels from './FeedbackChannels.vue'
+import FeedbackAnalysis from './FeedbackAnalysis.vue'
+import Reports from './Reports.vue'
+import RoleDashboards from './RoleDashboards.vue'
+import ReportBuilder from './ReportBuilder.vue'
+import IntegrationConnections from './IntegrationConnections.vue'
+import OperationsConsole from './OperationsConsole.vue'
+import SetupWizard from './SetupWizard.vue'
+import NotificationTemplates from './NotificationTemplates.vue'
+import ManagementAssistant from './ManagementAssistant.vue'
+import ScheduledReports from './ScheduledReports.vue'
+import Recognition from './Recognition.vue'
+import ImprovementPlans from './ImprovementPlans.vue'
+import Casework from './Casework.vue'
+import WorkflowPolicies from './WorkflowPolicies.vue'
+import WorkflowNotices from './WorkflowNotices.vue'
 
 type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
 type SettingsResponse = { data: Settings; options: SettingsOptions }
+type WorkdayPerformance = {
+  filters: { from: string; to: string }
+  metrics: { key: string; label: string; count: number }[]
+}
 const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
+const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
+const workLinks = [
+  { path: '/casework', query: { view: 'tickets', mine: '1' }, icon: 'case', title: 'My tickets', description: 'Open the queue assigned to you.' },
+  { path: '/feedback-inbox', query: { status: 'new' }, icon: 'inbox', title: 'New feedback', description: 'Review feedback awaiting triage.' },
+  { path: '/workflow-notices', query: {}, icon: 'bell', title: 'Workflow notices', description: 'Check escalations, reviews and decisions.' },
+]
+const unreadNotices = ref<number>()
+const performance = ref<WorkdayPerformance>()
+const performanceKeys = ['tickets_overdue', 'feedback_critical', 'cases_reopened']
+const performanceMetrics = computed(() => {
+  const metrics = performance.value?.metrics ?? []
+  const attention = metrics.filter(metric => performanceKeys.includes(metric.key) && metric.count > 0)
+  return [...attention, ...metrics.filter(metric => !attention.includes(metric))].slice(0, 2)
+})
+const today = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
 const page = computed(() => route.path)
 const error = ref('')
 const notice = ref('')
 const loaded = ref(false)
 const busy = ref(false)
-const navigationOpen = ref(true)
+const navigationOpen = ref(window.matchMedia('(min-width: 801px)').matches)
+const mainContent = ref<HTMLElement>()
 const password = ref('')
 const secret = ref('')
 const code = ref('')
@@ -27,6 +65,16 @@ const recovery = ref<string[]>([])
 onMounted(async () => {
   try {
     await session.load()
+    if (page.value === '/' && session.staff?.verified) {
+      void api.get<{ data: { read_at: string | null }[] }>('/api/v1/workflow-notices')
+        .then(({ data }) => { unreadNotices.value = data.data.filter(item => !item.read_at).length })
+        .catch(() => { unreadNotices.value = undefined })
+      if (session.staff.canViewReports) {
+        void api.get<WorkdayPerformance>('/api/v1/role-dashboards')
+          .then(({ data }) => { performance.value = data })
+          .catch(() => { performance.value = undefined })
+      }
+    }
     if (page.value === '/settings' && session.staff?.canManageOrganisation) {
       const { data } = await api.get<SettingsResponse>('/api/v1/organisation/settings')
       settings.value = data.data
@@ -106,42 +154,92 @@ function revoke() {
 </script>
 
 <template>
-  <a class="skip" href="#content">Skip to content</a>
+  <a class="skip" href="#content" @click.prevent="mainContent?.focus()">Skip to content</a>
   <div class="workspace" :class="{ 'navigation-collapsed': !navigationOpen }">
     <aside class="rail">
       <div class="rail-heading">
-        <div v-if="navigationOpen" class="brand">
-          <span class="mark" aria-hidden="true" :style="{ boxShadow: session.staff?.branding?.accent_colour ? 'inset 0 -4px ' + session.staff.branding.accent_colour : undefined }">Y</span>
-          {{ session.staff?.branding?.display_name ?? 'Yaandu CX' }}
+        <div class="brand">
+          <span class="mark" aria-hidden="true" :style="{ boxShadow: session.staff?.branding?.accent_colour ? 'inset 0 -3px ' + session.staff.branding.accent_colour : undefined }">Y</span>
+          <span class="brand-name">{{ session.staff?.branding?.display_name ?? 'Yaandu CX' }}</span>
         </div>
         <button v-if="session.staff" class="nav-toggle secondary" type="button"
           :aria-expanded="navigationOpen" aria-controls="staff-navigation"
-          :aria-label="navigationOpen ? 'Hide navigation' : 'Show navigation'"
+          :aria-label="navigationOpen ? 'Hide navigation menu' : 'Show navigation menu'"
           @click="navigationOpen = !navigationOpen">
-          <span aria-hidden="true">☰</span>
+          <span class="menu-icon" aria-hidden="true"></span>
+          <span class="mobile-menu-label" aria-hidden="true">Menu</span>
         </button>
       </div>
       <nav v-if="session.staff" v-show="navigationOpen" id="staff-navigation" aria-label="Staff navigation">
-        <RouterLink to="/" exact-active-class="selected">Workspace</RouterLink>
-        <RouterLink to="/account" exact-active-class="selected">My account</RouterLink>
-        <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation" to="/staff" exact-active-class="selected">Staff</RouterLink>
-        <RouterLink v-if="session.staff.canManageOrganisation" to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
+        <div class="nav-group">
+          <RouterLink to="/" exact-active-class="selected"><WorkspaceIcon name="home" /><span>Workspace</span></RouterLink>
+        </div>
+        <div v-if="session.staff.verified" class="nav-group">
+          <p class="nav-heading">Service operations</p>
+          <RouterLink to="/feedback-inbox" exact-active-class="selected"><WorkspaceIcon name="inbox" /><span>Feedback inbox</span></RouterLink>
+          <RouterLink to="/casework" exact-active-class="selected"><WorkspaceIcon name="case" /><span>Cases and tickets</span></RouterLink>
+          <RouterLink to="/workflow-notices" exact-active-class="selected"><WorkspaceIcon name="bell" /><span>Workflow notices</span></RouterLink>
+        </div>
+        <div v-if="session.staff.verified || session.staff.canViewReports || session.staff.canViewCapa" class="nav-group">
+          <p class="nav-heading">Performance</p>
+          <RouterLink v-if="session.staff.canViewReports" to="/reports" exact-active-class="selected"><WorkspaceIcon name="chart" /><span>Reports and actions</span></RouterLink>
+          <RouterLink v-if="session.staff.canViewCapa" to="/improvement" exact-active-class="selected"><WorkspaceIcon name="improve" /><span>Improvement plans</span></RouterLink>
+          <RouterLink v-if="session.staff.verified" to="/recognition" exact-active-class="selected"><WorkspaceIcon name="award" /><span>Recognition</span></RouterLink>
+          <RouterLink v-if="session.staff.canViewReports && session.staff.features.management_assistant" to="/management-assistant" exact-active-class="selected"><WorkspaceIcon name="assistant" /><span>Management assistant</span></RouterLink>
+        </div>
+        <div v-if="session.staff.verified || session.staff.canManageOrganisation" class="nav-group">
+          <p class="nav-heading">Administration</p>
+          <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected"><WorkspaceIcon name="building" /><span>Organisation structure</span></RouterLink>
+          <template v-if="session.staff.canManageOrganisation">
+            <RouterLink to="/staff" exact-active-class="selected"><WorkspaceIcon name="staff" /><span>Staff</span></RouterLink>
+            <RouterLink to="/settings" exact-active-class="selected"><WorkspaceIcon name="settings" /><span>Organisation settings</span></RouterLink>
+            <RouterLink to="/workflow-policies" exact-active-class="selected"><WorkspaceIcon name="workflow" /><span>Workflow policies</span></RouterLink>
+            <RouterLink to="/operations" exact-active-class="selected"><WorkspaceIcon name="operations" /><span>Operations</span></RouterLink>
+            <RouterLink v-if="session.staff.features.managed_connections" to="/integration-connections" exact-active-class="selected"><WorkspaceIcon name="connection" /><span>Integration connections</span></RouterLink>
+            <RouterLink to="/setup" exact-active-class="selected"><WorkspaceIcon name="setup" /><span>Guided setup</span></RouterLink>
+          </template>
+        </div>
       </nav>
     </aside>
     <div class="main-column">
-      <header v-if="session.staff">
-        <span>{{ session.staff.name }}</span>
-        <button class="secondary" :disabled="busy" @click="perform(async () => { await session.signOut(); await router.push('/login') })">Sign out</button>
+      <header v-if="session.staff" class="workspace-header">
+        <span class="workspace-brand">Staff console</span>
+        <details class="account-menu">
+          <summary aria-label="Account menu"><span class="staff-avatar" aria-hidden="true">{{ initials }}</span><span class="account-name">{{ session.staff.name }}</span></summary>
+          <div class="account-menu-items">
+            <RouterLink to="/account">My account</RouterLink>
+            <button type="button" :disabled="busy" @click="perform(async () => { await session.signOut(); await router.push('/login') })">Sign out</button>
+          </div>
+        </details>
       </header>
-      <main id="content" tabindex="-1">
+      <main id="content" ref="mainContent" tabindex="-1">
         <p v-if="!loaded" role="status">Loading workspace…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
-          <Organisation v-if="page === '/organisation' && session.staff.verified" />
+          <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
+            <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
+          </p>
+          <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" />
+          <WorkflowNotices v-else-if="page === '/workflow-notices' && session.staff.verified" />
+          <WorkflowPolicies v-else-if="page === '/workflow-policies' && session.staff.canManageOrganisation" />
+          <Recognition v-else-if="page === '/recognition' && session.staff.verified" />
+          <ImprovementPlans v-else-if="page === '/improvement' && session.staff.canViewCapa" />
+          <ScheduledReports v-else-if="page === '/scheduled-reports' && session.staff.verified && session.staff.features.scheduled_reports" />
+          <ManagementAssistant v-else-if="page === '/management-assistant' && session.staff.canViewReports && session.staff.features.management_assistant" />
+          <SetupWizard v-else-if="page === '/setup' && session.staff.canManageOrganisation" />
+          <NotificationTemplates v-else-if="page === '/notification-templates' && session.staff.canManageOrganisation" />
+          <OperationsConsole v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
+          <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
+          <RoleDashboards v-else-if="page === '/dashboards' && session.staff.canViewReports" />
+          <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
+          <Reports v-else-if="page === '/reports' && session.staff.canViewReports" />
+          <Casework v-else-if="page === '/casework' && session.staff.verified" />
+          <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
+          <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
+          <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="page === '/organisation' || page === '/staff'">This workspace requires a verified session with the appropriate role.</p>
+          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
             <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">
@@ -200,7 +298,7 @@ function revoke() {
             </form>
           </template>
           <template v-else>
-            <h1>Staff workspace</h1>
+            <h1 v-if="!session.staff.verified">Staff workspace</h1>
             <section v-if="!session.staff.mfaEnabled" class="panel">
               <h2>Secure your staff account</h2>
               <p>Set up an authenticator before opening staff workspaces.</p>
@@ -210,11 +308,38 @@ function revoke() {
               <h2>Verify your staff session</h2>
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
-            <section v-else-if="session.staff.canManageOrganisation" class="panel">
-              <h2>Configure this installation</h2>
-              <p>Set the organisation name, industry, time zone and default locale.</p>
-              <RouterLink to="/settings">Open organisation settings</RouterLink>
-            </section>
+            <template v-else>
+              <div class="workday-heading">
+                <h1>Staff workspace</h1>
+                <p>{{ today }}</p>
+              </div>
+              <div class="workday-grid">
+                <section class="panel workday-panel" aria-labelledby="daily-work">
+                  <h2 id="daily-work">My work</h2>
+                  <RouterLink v-for="item in workLinks" :key="item.path" class="workday-link" :to="{ path: item.path, query: item.query }">
+                    <span class="workday-icon"><WorkspaceIcon :name="item.icon" /></span>
+                    <span><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
+                    <span v-if="item.icon === 'bell' && unreadNotices" class="queue-status">{{ unreadNotices }} unread</span>
+                    <WorkspaceIcon name="arrow" />
+                  </RouterLink>
+                </section>
+                <section v-if="session.staff.canViewReports" class="panel workday-panel performance-brief" aria-labelledby="performance-work">
+                  <div class="brief-heading"><h2 id="performance-work">Performance</h2><WorkspaceIcon class="brief-icon" name="chart" /></div>
+                  <template v-if="performance && performanceMetrics.length">
+                    <p class="brief-period"><time :datetime="performance.filters.from">{{ performance.filters.from }}</time> – <time :datetime="performance.filters.to">{{ performance.filters.to }}</time> UTC</p>
+                    <ul class="brief-metrics" aria-label="Performance snapshot">
+                      <li v-for="metric in performanceMetrics" :key="metric.key">
+                        <RouterLink :to="{ path: '/reports', query: { ...performance.filters, metric: metric.key } }">
+                          <strong>{{ metric.count }}</strong><span>{{ metric.label }}</span>
+                        </RouterLink>
+                      </li>
+                    </ul>
+                  </template>
+                  <RouterLink class="workday-link" to="/dashboards"><span class="workday-icon"><WorkspaceIcon name="chart" /></span><span><strong>Role dashboards</strong><small>See performance for your role.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
+                  <RouterLink class="workday-link" to="/reports"><span class="workday-icon"><WorkspaceIcon name="operations" /></span><span><strong>Reports and actions</strong><small>Investigate trends and work queues.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
+                </section>
+              </div>
+            </template>
           </template>
         </template>
       </main>

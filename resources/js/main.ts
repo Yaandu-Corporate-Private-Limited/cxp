@@ -5,12 +5,18 @@ import App from './App.vue'
 import SignIn from './views/SignIn.vue'
 import Workspace from './views/Workspace.vue'
 import Invitation from './views/Invitation.vue'
+import CustomerPortal from './views/CustomerPortal.vue'
+import PublicFeedback from './views/PublicFeedback.vue'
 import '../css/app.css'
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, savedPosition) {
+    return savedPosition ?? (to.path !== from.path ? { top: 0 } : undefined)
+  },
   routes: [
     { path: '/login', component: SignIn },
+    { path: '/sso/challenge', component: SignIn, props: { mode: 'sso' } },
     { path: '/forgot-password', component: SignIn, props: { mode: 'forgot' } },
     { path: '/reset-password/:token', component: SignIn, props: { mode: 'reset' } },
     { path: '/', component: Workspace },
@@ -19,6 +25,27 @@ const router = createRouter({
     { path: '/organisation', component: Workspace },
     { path: '/staff', component: Workspace },
     { path: '/accept-invitation', component: Invitation },
+    { path: '/track', component: CustomerPortal },
+    { path: '/feedback', component: PublicFeedback },
+    { path: '/feedback/channel/:key', component: PublicFeedback },
+    { path: '/feedback/widget/:key', component: PublicFeedback },
+    { path: '/feedback-inbox', component: Workspace },
+    { path: '/reports', component: Workspace },
+    { path: '/dashboards', component: Workspace },
+    { path: '/report-builder', component: Workspace },
+    { path: '/integration-connections', component: Workspace },
+    { path: '/operations', component: Workspace },
+    { path: '/notification-templates', component: Workspace },
+    { path: '/setup', component: Workspace },
+    { path: '/management-assistant', component: Workspace },
+    { path: '/scheduled-reports', component: Workspace },
+    { path: '/improvement', component: Workspace },
+    { path: '/recognition', component: Workspace },
+    { path: '/casework', component: Workspace },
+    { path: '/workflow-policies', component: Workspace },
+    { path: '/workflow-notices', component: Workspace },
+    { path: '/feedback-analysis', component: Workspace },
+    { path: '/feedback-channels', component: Workspace },
   ],
 })
 

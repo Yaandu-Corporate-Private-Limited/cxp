@@ -29,3 +29,6 @@ Thumbs.db
 /kmch-pilot/
 /playwright-report/
 /test-results/
+/services/feedback-ai/.venv/
+__pycache__/
+/storage/app/private/evidence/

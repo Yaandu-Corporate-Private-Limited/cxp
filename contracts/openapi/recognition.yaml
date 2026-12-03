@@ -1,0 +1,69 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Verified Recognition
+  version: 0.12.1
+security: [{staffSession: []}]
+paths:
+  /api/v1/recognition:
+    get:
+      summary: List scoped recommendations and the signed-in recipient's approved recognition
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Recommendation page, pagination and personal approved recognition}
+        '403': {description: Verified staff session required}
+  /api/v1/recognition/{suggestion}:
+    parameters: [{$ref: '#/components/parameters/Suggestion'}]
+    get:
+      summary: View a scoped recommendation and its nomination history
+      responses:
+        '200': {description: Scoped details, eligible recipients when applicable and available decisions}
+        '404': {description: Recommendation unavailable in caller scope}
+  /api/v1/recognition/{suggestion}/nomination:
+    parameters: [{$ref: '#/components/parameters/Suggestion'}]
+    post:
+      summary: Nominate an eligible staff recipient for a recommendation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient_id, rationale]
+              properties:
+                recipient_id: {type: integer}
+                rationale: {type: string, maxLength: 2000}
+      responses:
+        '201': {description: Nomination created}
+        '403': {description: Nomination permission required}
+        '404': {description: Recommendation unavailable in caller scope}
+        '409': {description: Nomination exists or source is unavailable}
+        '422': {description: Recipient is ineligible}
+  /api/v1/recognition/{suggestion}/decision:
+    parameters: [{$ref: '#/components/parameters/Suggestion'}]
+    post:
+      summary: Verify, approve or reject with a decision note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, note]
+              properties:
+                action: {enum: [verify, approve, reject]}
+                note: {type: string, maxLength: 2000}
+      responses:
+        '200': {description: Decision recorded. Approval creates one internal notice.}
+        '403': {description: Independent reviewer with the corresponding permission required}
+        '404': {description: Recommendation or nomination unavailable}
+        '409': {description: State changed or recipient or source became ineligible}
+components:
+  parameters:
+    Suggestion:
+      name: suggestion
+      in: path
+      required: true
+      schema: {type: integer}
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: yaandu-cx-session}

@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../session'
+import { caseError, label } from '../casework/types'
+
+type Schedule = {
+  id: number; metric: string; branch: string; frequency: string; channel: string; state: string; next_at: string | null
+  owner: string; mine: boolean; can_approve: boolean
+}
+type Run = {
+  id: number; metric: string; branch: string; period_from: string; period_to: string; record_count: number; email_state: string
+}
+type Data = { schedules: Schedule[]; runs: Run[]; branches: { id: number; name: string }[]; metrics: Record<string, string>; email_available: boolean }
+const path = '/api/v1/report-schedules'
+const data = ref<Data>()
+const draft = ref({ branch_id: undefined as number | undefined, metric: '', frequency: 'weekly', channel: 'in_app' })
+const error = ref('')
+const notice = ref('')
+const busy = ref(false)
+const requestOpen = ref(false)
+const scheduleViews = [{ key: 'pending', title: 'Pending approval' }, { key: 'approved', title: 'Active' }, { key: 'disabled', title: 'Disabled' }, { key: 'runs', title: 'Run history' }] as const
+const scheduleView = ref<(typeof scheduleViews)[number]['key']>('pending')
+const visibleSchedules = computed(() => data.value?.schedules.filter(schedule => schedule.state === scheduleView.value) ?? [])
+
+async function load() {
+  data.value = (await api.get<Data>(path)).data
+}
+
+async function perform(task: () => Promise<unknown>, message = '') {
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await task()
+    await load()
+    notice.value = message
+  } catch (failure) {
+    error.value = caseError(failure, 'The report schedule could not be updated.')
+  } finally {
+    busy.value = false
+  }
+}
+onMounted(async () => {
+  busy.value = true
+  try { await load() } catch (failure) {
+    error.value = caseError(failure, 'Report schedules could not be loaded.')
+  } finally {
+    busy.value = false
+  }
+})
+
+function create() {
+  return perform(async () => {
+    await api.post(path, draft.value)
+    requestOpen.value = false
+    scheduleView.value = 'pending'
+  }, 'Schedule submitted for approval.')
+}
+
+function decide(id: number, action: 'approve' | 'disable') {
+  return perform(async () => {
+    await api.put(path + '/' + id, { action })
+    scheduleView.value = action === 'approve' ? 'approved' : 'disabled'
+  }, action === 'approve' ? 'Schedule approved.' : 'Schedule disabled.')
+}
+</script>
+
+<template>
+  <div class="section-heading">
+    <h1>Scheduled reports</h1>
+    <RouterLink to="/reports">Reports and actions</RouterLink>
+  </div>
+  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <p v-if="notice" role="status">{{ notice }}</p>
+  <p v-if="!data && busy" role="status">Loading report schedules…</p>
+  <template v-if="data">
+    <button v-if="data.branches.length" type="button" class="primary" :aria-expanded="requestOpen" @click="requestOpen = !requestOpen">New schedule</button>
+    <form v-if="requestOpen" class="panel structure-editor" @submit.prevent="create">
+      <h2>Request a schedule</h2>
+      <label>Branch
+        <select v-model="draft.branch_id" required :disabled="busy">
+          <option :value="undefined" disabled>Choose a branch</option>
+          <option v-for="branch in data.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
+        </select>
+      </label>
+      <label>Metric
+        <select v-model="draft.metric" required :disabled="busy">
+          <option value="" disabled>Choose a metric</option>
+          <option v-for="(title, metric) in data.metrics" :key="metric" :value="metric">{{ title }}</option>
+        </select>
+      </label>
+      <label>Frequency
+        <select v-model="draft.frequency" :disabled="busy"><option value="daily">Daily</option><option value="weekly">Weekly</option></select>
+      </label>
+      <label>Notice delivery
+        <select v-model="draft.channel" :disabled="busy">
+          <option value="in_app">In-app notice</option>
+          <option v-if="data.email_available" value="email">In-app notice and email reminder</option>
+        </select>
+      </label>
+      <p class="form-help">An independent approver must approve the schedule. Runs are scheduled for 08:00 UTC.</p>
+      <button class="primary" :disabled="busy">Request report schedule</button>
+    </form>
+    <nav class="view-switch structure-editor case-sections" aria-label="Scheduled report views">
+      <button v-for="item in scheduleViews" :key="item.key" type="button" :aria-pressed="scheduleView === item.key" @click="scheduleView = item.key">{{ item.title }}</button>
+    </nav>
+    <section v-if="scheduleView !== 'runs'" class="panel structure-editor" aria-labelledby="report-schedule-heading">
+      <h2 id="report-schedule-heading">Report schedules</h2>
+      <p v-if="!visibleSchedules.length">No schedules in this view.</p>
+      <ul v-else class="record-list">
+        <li v-for="schedule in visibleSchedules" :key="schedule.id">
+          <div>
+            <strong>{{ data.metrics[schedule.metric] }}</strong>
+            <p>{{ schedule.branch }} · {{ schedule.owner }}</p>
+            <p>{{ label(schedule.frequency) }} · {{ label(schedule.channel) }} · {{ label(schedule.state) }}</p>
+            <p v-if="schedule.next_at">Next run {{ schedule.next_at.slice(0, 16).replace('T', ' ') }} UTC</p>
+          </div>
+          <div class="button-row">
+            <button v-if="schedule.state === 'pending' && schedule.can_approve" class="primary" :disabled="busy" @click="decide(schedule.id, 'approve')">Approve schedule</button>
+            <button v-if="schedule.state !== 'disabled' && (schedule.mine || schedule.can_approve)" class="secondary" :disabled="busy" @click="decide(schedule.id, 'disable')">Disable schedule</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+    <section v-else class="panel structure-editor" aria-labelledby="report-runs-heading">
+      <h2 id="report-runs-heading">My report runs</h2>
+      <p v-if="!data.runs.length">No completed runs yet.</p>
+      <ul v-else class="record-list">
+        <li v-for="run in data.runs" :key="run.id">
+          <div>
+            <strong>{{ data.metrics[run.metric] }} · {{ run.record_count }}</strong>
+            <p>{{ run.branch }} · {{ run.period_from }} through {{ run.period_to }} UTC</p>
+            <p v-if="run.email_state !== 'none'">Email {{ label(run.email_state).toLowerCase() }}</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </template>
+</template>

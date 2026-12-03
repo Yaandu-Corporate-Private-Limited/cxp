@@ -9,3 +9,4 @@
 | R05 | Pilot sponsor and counsel | Live data periods, rights, safety routing, delivery channels and healthcare/DPDP obligations depend on the deployment | Sign off data inventory, privacy schedule, clinical safety escalation and live-day procedures |
 | R06 | Pilot sponsor and QA | Traffic assumptions, RPO/RTO, AI release thresholds and staffing are provisional | Confirm sizing, quality gates and schedule before pilot |
 | R07 | Product and data owner | Existing pilot includes a local review snapshot with unresolved source rights | Keep excluded from platform code, fixtures, evaluation and distribution |
+| R08 | Product and domain architecture | Sprint 0 closure control has PostgreSQL concurrency evidence. The full case-lifecycle gate still requires approved design and traceability sign-off. | Review R0.1 evidence. Keep the Sprint 1 gate closed until R0.1–R0.4 pass and sponsor approval is recorded. |

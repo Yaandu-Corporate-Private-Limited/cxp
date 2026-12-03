@@ -1,0 +1,273 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../session'
+import ActivityList from './ActivityList.vue'
+import TicketSlaPanel from './TicketSlaPanel.vue'
+import TicketFields from './TicketFields.vue'
+import { caseError, label, newTicket, type Activity, type Category, type Department, type Option, type TicketRow } from './types'
+
+type Detail = TicketRow & {
+  case_reference: string; category_id: number | null; mandatory: boolean; investigation: string | null; resolution_summary: string | null
+  can_view_case: boolean; can_reject_assignment: boolean; can_work: boolean; can_assign: boolean; can_verify: boolean; can_manage_dependencies: boolean; evidence_enabled: boolean
+  verification_evidence: string[]
+  workflow: { name: string; version: number }; transitions: { status: string; reason_required: boolean }[]
+  dependencies: { reference: string; title: string; status: string }[]; has_blockers: boolean; activity: Activity[]
+}
+type Attachment = { reference: string; name: string; bytes: number }
+const props = defineProps<{ reference: string; departments: Department[]; categories: Category[] }>()
+const emit = defineEmits<{ close: []; openCase: [reference: string]; openTicket: [reference: string]; updated: []; returned: [] }>()
+const detail = ref<Detail>()
+const attachments = ref<Attachment[]>([])
+const candidates = ref<{ reference: string; title: string }[]>([])
+const investigation = ref('')
+const summary = ref('')
+const verificationEvidence = ref<string[]>([])
+const comment = ref('')
+const reasons = ref<Record<string, string>>({})
+const slaRevision = ref(0)
+const dependency = ref('')
+const destination = ref(newTicket())
+const assignmentReason = ref('')
+const rejectionReason = ref('')
+const showRejection = ref(false)
+const file = ref<File>()
+const fileInput = ref<HTMLInputElement>()
+const rule = ref({ strategy: 'workload', default_user_id: null as number | null, backup_user_id: null as number | null })
+const staff = ref<Option[]>([])
+const showAssignment = ref(false)
+const showRule = ref(false)
+const loading = ref(true)
+const busy = ref(false)
+const error = ref('')
+const notice = ref('')
+const path = computed(() => '/api/v1/tickets/' + props.reference)
+const allowedDepartments = computed(() => props.departments.filter(department => department.active && department.branch_id === detail.value?.branch_id))
+const canEdit = computed(() => detail.value?.can_work && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.value.status))
+
+async function load() {
+  const [ticket, evidence] = await Promise.all([api.get<{ data: Detail }>(path.value), api.get<{ data: Attachment[] }>(path.value + '/attachments')])
+  detail.value = ticket.data.data
+  attachments.value = evidence.data.data
+  investigation.value = detail.value.investigation ?? ''
+  if (detail.value.can_manage_dependencies) {
+    const result = await api.get('/api/v1/cases/' + detail.value.case_reference)
+    candidates.value = result.data.data.tickets.filter((item: { reference: string }) => item.reference !== props.reference)
+  }
+}
+
+onMounted(async () => {
+  try {
+    await load()
+  } catch (failure) {
+    error.value = caseError(failure, 'This ticket could not be loaded.')
+  } finally {
+    loading.value = false
+  }
+})
+
+async function perform(action: () => Promise<unknown>, message: string) {
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await action()
+    await load()
+    emit('updated')
+    notice.value = message
+  } catch (failure) {
+    error.value = caseError(failure, 'The ticket could not be updated.')
+  } finally {
+    busy.value = false
+  }
+}
+
+function transition(status: string) {
+  return perform(async () => {
+    await api.post(path.value + '/transition', { status, reason: reasons.value[status] || null, resolution_summary: summary.value || null, evidence: status === 'pending_verification' ? verificationEvidence.value : undefined })
+    reasons.value = {}
+    slaRevision.value++
+    summary.value = ''
+    verificationEvidence.value = []
+  }, 'Ticket status updated.')
+}
+
+function transitionLabel(status: string) {
+  if (status === 'in_progress') {
+    return ['pending_verification', 'resolved'].includes(detail.value?.status ?? '') ? 'Return to investigation' : 'Start investigation'
+  }
+  return {
+    acknowledged: 'Acknowledge ticket',
+    action_in_progress: 'Start corrective action',
+    pending_verification: 'Submit for verification',
+    resolved: 'Verify resolution',
+  }[status] ?? label(status)
+}
+
+function openAssignment() {
+  if (!detail.value) return
+  destination.value = { ...newTicket(), department_id: detail.value.department_id, category_id: detail.value.category_id }
+  assignmentReason.value = ''
+  showAssignment.value = !showAssignment.value
+}
+
+function assign() {
+  return perform(async () => {
+    const { department_id, category_id, assignment, assignee_id } = destination.value
+    await api.put(path.value + '/assignment', { department_id, category_id, assignment, assignee_id, reason: assignmentReason.value })
+    showAssignment.value = false
+  }, 'Assignment updated.')
+}
+
+async function editRule() {
+  if (!detail.value) return
+  if (showRule.value) { showRule.value = false; return }
+  error.value = ''
+  try {
+    const { data } = await api.get('/api/v1/ticket-assignment/' + detail.value.department_id)
+    staff.value = data.staff
+    rule.value = {
+      strategy: data.rule?.strategy ?? 'workload',
+      default_user_id: data.rule?.default_user_id ?? null,
+      backup_user_id: data.rule?.backup_user_id ?? null,
+    }
+    showRule.value = true
+  } catch (failure) {
+    error.value = caseError(failure, 'The assignment rule could not be loaded.')
+  }
+}
+
+async function rejectAssignment() {
+  busy.value = true
+  error.value = ''
+  try {
+    await api.post(path.value + '/assignment/reject', { reason: rejectionReason.value })
+    emit('returned')
+  } catch (failure) {
+    error.value = caseError(failure, 'The assignment could not be returned.')
+  } finally {
+    busy.value = false
+  }
+}
+
+function addComment() {
+  return perform(async () => {
+    await api.post(path.value + '/comments', { comment: comment.value })
+    comment.value = ''
+  }, 'Comment added.')
+}
+
+function upload() {
+  if (!file.value) return
+  const data = new FormData()
+  data.append('file', file.value)
+  return perform(async () => {
+    await api.post(path.value + '/attachments', data)
+    file.value = undefined
+    if (fileInput.value) fileInput.value.value = ''
+  }, 'Scanned evidence attached.')
+}
+
+async function download(reference: string) {
+  error.value = ''
+  try {
+    const { data } = await api.get<{ url: string }>(path.value + '/attachments/' + reference + '/link')
+    window.location.assign(data.url)
+  } catch (failure) {
+    error.value = caseError(failure, 'This attachment could not be downloaded.')
+  }
+}
+</script>
+
+<template>
+  <section class="panel feedback-detail structure-editor" aria-labelledby="ticket-heading">
+    <div class="section-heading">
+      <h2 id="ticket-heading">{{ detail?.title ?? 'Departmental ticket' }}</h2>
+      <button class="secondary" @click="emit('close')">Close ticket detail</button>
+    </div>
+    <p v-if="loading" role="status">Loading ticket…</p>
+    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+    <template v-if="detail">
+      <p><code>{{ detail.reference }}</code></p>
+      <p>{{ detail.department }} · {{ label(detail.status) }} · {{ label(detail.priority) }} priority</p>
+      <p>Assignee {{ detail.assignee ?? 'Unassigned' }} · {{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</p>
+      <p><button v-if="detail.can_view_case" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button><span v-else>Parent case {{ detail.case_reference }}</span></p>
+      <p v-if="detail.has_blockers" class="error">This ticket has unresolved prerequisites.</p>
+
+      <div class="button-row">
+        <button v-if="detail.can_assign && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.status)" class="secondary" @click="openAssignment">Change assignment</button>
+        <button v-if="detail.can_reject_assignment" class="secondary" @click="showRejection = !showRejection">Return assignment</button>
+        <button v-if="detail.can_assign" class="secondary" @click="editRule">Department assignment rule</button>
+      </div>
+      <form v-if="showAssignment" class="structure-editor" @submit.prevent="assign">
+        <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer />
+        <label>Assignment reason <textarea v-model="assignmentReason" maxlength="1000" rows="2" required></textarea></label>
+        <button class="primary" :disabled="busy">Save assignment</button>
+      </form>
+      <form v-if="showRejection" class="structure-editor" @submit.prevent="rejectAssignment">
+        <label>Reason for returning assignment <textarea v-model="rejectionReason" maxlength="1000" rows="2" required></textarea></label>
+        <button class="secondary" :disabled="busy">Confirm return</button>
+      </form>
+      <form v-if="showRule" class="feedback-filters structure-editor" @submit.prevent="perform(() => api.put('/api/v1/ticket-assignment/' + detail!.department_id, rule), 'Assignment rule saved.')">
+        <label>Strategy<select v-model="rule.strategy"><option value="workload">Least workload</option><option value="round_robin">Round robin</option></select></label>
+        <label>Default staff<select v-model="rule.default_user_id"><option :value="null">None</option><option v-for="member in staff" :key="member.id" :value="member.id">{{ member.name }}</option></select></label>
+        <label>Backup staff<select v-model="rule.backup_user_id"><option :value="null">None</option><option v-for="member in staff" :key="member.id" :value="member.id">{{ member.name }}</option></select></label>
+        <button class="primary" :disabled="busy">Save assignment rule</button>
+      </form>
+
+      <form v-if="canEdit" class="structure-editor" @submit.prevent="perform(() => api.put(path + '/investigation', { investigation }), 'Investigation saved.')">
+        <label>Investigation findings <textarea v-model="investigation" :disabled="busy" rows="4" maxlength="6000" required></textarea></label>
+        <button class="secondary" :disabled="busy">Save investigation</button>
+      </form>
+      <p v-else-if="detail.investigation" class="feedback-message">{{ detail.investigation }}</p>
+      <p v-if="detail.resolution_summary" class="feedback-message">Resolution summary {{ detail.resolution_summary }}</p>
+      <form v-for="edge in detail.transitions" :key="edge.status" class="structure-editor" @submit.prevent="transition(edge.status)">
+        <template v-if="edge.status === 'pending_verification'">
+          <label>Resolution action summary <textarea v-model="summary" rows="3" maxlength="4000" required></textarea></label>
+          <p v-if="['high', 'urgent'].includes(detail.priority)" class="form-help">Select scanned evidence to support release of a customer response.</p>
+          <fieldset v-if="attachments.length" class="structure-editor">
+            <legend>Supporting evidence for verification</legend>
+            <label v-for="item in attachments" :key="item.reference" class="check-label">
+              <input v-model="verificationEvidence" type="checkbox" :value="item.reference"> {{ item.name }}
+            </label>
+          </fieldset>
+        </template>
+        <label v-if="edge.reason_required">
+          {{ transitionLabel(edge.status) === 'Return to investigation' ? 'Reason for returning to investigation' : 'Reason to ' + transitionLabel(edge.status).toLowerCase() }}
+          <textarea v-model="reasons[edge.status]" maxlength="1000" rows="2" required></textarea>
+        </label>
+        <button :class="transitionLabel(edge.status) === 'Return to investigation' ? 'secondary' : 'primary'" :disabled="busy || (edge.status === 'resolved' && detail.has_blockers)">{{ transitionLabel(edge.status) }}</button>
+      </form>
+
+      <TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" />
+
+      <h3>Prerequisite tickets</h3>
+      <ul class="record-list">
+        <li v-for="item in detail.dependencies" :key="item.reference"><button class="text-button" @click="emit('openTicket', item.reference)">{{ item.title }}</button><span>{{ label(item.status) }}</span>
+          <button v-if="detail.can_manage_dependencies && detail.status !== 'resolved'" class="text-button" :disabled="busy"
+            @click="perform(() => api.delete(path + '/dependencies/' + item.reference), 'Dependency removed.')">Remove prerequisite</button></li>
+      </ul>
+      <form v-if="detail.can_manage_dependencies && detail.status !== 'resolved' && candidates.length" class="feedback-filters" @submit.prevent="perform(() => api.post(path + '/dependencies', { depends_on: dependency }), 'Dependency saved.')">
+        <label>Require another ticket
+          <select v-model="dependency" required><option value="" disabled>Select a ticket</option><option v-for="item in candidates" :key="item.reference" :value="item.reference">{{ item.title }}</option></select>
+        </label>
+        <button class="secondary" :disabled="busy">Add dependency</button>
+      </form>
+
+      <h3>Evidence</h3>
+      <p v-if="!attachments.length">No attachments.</p>
+      <ul class="record-list"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB<template v-if="detail.verification_evidence.includes(item.reference)"> · Included in latest verification</template></span></li></ul>
+      <form v-if="detail.can_work && detail.evidence_enabled" class="structure-editor" @submit.prevent="upload">
+        <label>Evidence file <input ref="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required @change="file = ($event.target as HTMLInputElement).files?.[0]"></label>
+        <button class="secondary" :disabled="busy">Scan and attach</button>
+      </form>
+      <p v-else-if="detail.can_work && !detail.evidence_enabled" class="form-help">Evidence uploads require an enabled scanner.</p>
+
+      <ActivityList :items="detail.activity" />
+      <form v-if="detail.can_work" class="structure-editor" @submit.prevent="addComment">
+        <label>Internal comment <textarea v-model="comment" rows="3" maxlength="3000" required></textarea></label>
+        <button class="secondary" :disabled="busy">Add comment</button>
+      </form>
+    </template>
+  </section>
+</template>

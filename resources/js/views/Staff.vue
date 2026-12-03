@@ -120,19 +120,24 @@ async function confirmAction() {
   confirming.value = undefined
   if (action) await action()
 }
+const inviteOpen = ref(false)
+const staffSearch = ref('')
+const visibleMembers = computed(() => members.value.filter(member => member.name.toLocaleLowerCase().includes(staffSearch.value.trim().toLocaleLowerCase())))
 </script>
 
 <template>
-  <h1>Staff administration</h1>
+  <div class="queue-heading"><h1>Staff administration</h1><button type="button" class="primary" :aria-expanded="inviteOpen" @click="inviteOpen = !inviteOpen">Invite staff</button></div>
   <p v-if="loading" role="status">Loading staff…</p>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
   <div v-if="!loading" class="organisation-grid">
     <section class="panel">
-      <h2>Staff</h2>
+      <h2>Staff directory</h2>
+      <label>Search staff <input v-model="staffSearch" type="search"></label>
+      <p v-if="!visibleMembers.length">No staff match your search.</p>
       <ul class="record-list">
-        <li v-for="member in members" :key="member.id">
+        <li v-for="member in visibleMembers" :key="member.id">
           <button class="text-button" :aria-pressed="current?.id === member.id" @click="current = member; delegating = null">{{ member.name }}</button>
           <span>{{ member.invitation_pending ? 'Invitation pending' : member.active ? 'Active' : 'Inactive' }}</span>
         </li>
@@ -147,7 +152,7 @@ async function confirmAction() {
         </dl>
       </details>
     </section>
-    <form class="panel" @submit.prevent="invite">
+    <form v-if="inviteOpen" class="panel" @submit.prevent="invite">
       <h2>Invite staff</h2>
       <label>Name <input v-model="name" autocomplete="off" maxlength="255" required></label>
       <label>Work email <input v-model="email" autocomplete="off" type="email" maxlength="255" required></label>
@@ -186,7 +191,7 @@ async function confirmAction() {
       <label>Delegate to
         <select v-model="delegateId" required>
           <option :value="null" disabled>Select an active staff member</option>
-          <option v-for="member in members.filter(item => item.active && item.id !== current?.id)" :key="member.id" :value="member.id">{{ member.name }}</option>
+          <option v-for="member in visibleMembers.filter(item => item.active && item.id !== current?.id)" :key="member.id" :value="member.id">{{ member.name }}</option>
         </select>
       </label>
       <label>Expires at <input v-model="expiresAt" type="datetime-local" required></label>

@@ -1,0 +1,320 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Case and Ticket Management
+  version: 0.5.0
+security:
+  - staffSession: []
+paths:
+  /api/v1/cases:
+    get:
+      summary: List cases in authorised branches
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: branch_id, in: query, schema: {type: integer}}
+        - {name: status, in: query, schema: {type: string, enum: [open, closed]}}
+        - {name: response_review, in: query, schema: {type: boolean}, description: Limit results to cases the current reviewer can independently review}
+      responses:
+        '200': {description: Case page and branches eligible for case creation}
+    post:
+      summary: Create one parent case and its initial tickets atomically
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, title, priority, tickets]
+              properties:
+                branch_id: {type: integer}
+                title: {type: string, maxLength: 140}
+                priority: {$ref: '#/components/schemas/Priority'}
+                owner_id: {type: [integer, 'null'], description: Defaults to current staff member}
+                feedback_reference: {type: [string, 'null'], maxLength: 26}
+                include_recognition: {type: boolean}
+                source_review_id: {type: [integer, 'null'], minimum: 1, description: Current review identifier returned by feedback suggestions}
+                tickets: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/InitialTicket'}}
+      responses:
+        '201': {description: Case reference}
+        '409': {description: The feedback already has a case or the supplied source review is stale}
+  /api/v1/cases/options/{branch}:
+    parameters:
+      - {name: branch, in: path, required: true, schema: {type: integer}}
+    get:
+      summary: List eligible case owners for a branch
+      responses:
+        '200': {description: Owner choices}
+        '403': {description: Case permission required}
+  /api/v1/cases/suggestions/{reference}:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    get:
+      summary: Read an existing case reference or staff-reviewed feedback suggestions
+      responses:
+        '200': {description: Branch, existing case, optional source review ID, proposed complaint tickets with aspect indexes and recognition count}
+        '404': {description: Feedback missing, expired or outside scope}
+  /api/v1/cases/{reference}:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    get:
+      summary: Read case ownership, child-ticket projections, recognition and case activity
+      responses:
+        '200': {description: Case details}
+        '404': {description: Case missing or outside scope}
+    put:
+      summary: Change case ownership or internal case status with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, owner_id]
+              properties:
+                status: {type: string, enum: [open, closed]}
+                owner_id: {type: integer}
+                reason: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: Case saved}
+        '409': {description: Mandatory tickets are unresolved}
+  /api/v1/cases/{reference}/tickets:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    post:
+      summary: Add a departmental ticket to an open case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TicketInput'}
+      responses:
+        '201': {description: Ticket reference}
+        '409': {description: The case is closed}
+  /api/v1/tickets:
+    get:
+      summary: List tickets in the current staff scope
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: branch_id, in: query, schema: {type: integer}}
+        - {name: department_id, in: query, schema: {type: integer}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/TicketStatus'}}
+        - {name: mine, in: query, schema: {type: integer, enum: [0, 1]}}
+      responses:
+        '200': {description: Scoped ticket page}
+  /api/v1/tickets/{reference}:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    get:
+      summary: Read authorised ticket details, actions, visible prerequisites and activity
+      responses:
+        '200': {description: Ticket details}
+        '404': {description: Ticket missing or outside scope}
+  /api/v1/tickets/{reference}/assignment:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    put:
+      summary: Reassign or transfer a ticket to an authorised destination
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Assignment'}
+                - type: object
+                  required: [reason]
+                  properties:
+                    reason: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: Assignment saved}
+        '403': {description: Source or destination assignment permission denied}
+  /api/v1/tickets/{reference}/assignment/reject:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    post:
+      summary: Return a current assignment to the department as the assignee
+      requestBody: {$ref: '#/components/requestBodies/Reason'}
+      responses:
+        '200': {description: Assignment returned}
+  /api/v1/tickets/{reference}/investigation:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    put:
+      summary: Save encrypted investigation findings on an open ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [investigation]
+              properties:
+                investigation: {type: string, maxLength: 6000}
+      responses:
+        '200': {description: Investigation saved}
+  /api/v1/tickets/{reference}/comments:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    post:
+      summary: Append an encrypted internal ticket comment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment]
+              properties:
+                comment: {type: string, maxLength: 3000}
+      responses:
+        '201': {description: Comment recorded}
+  /api/v1/tickets/{reference}/transition:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    post:
+      summary: Move a ticket through investigation and internal verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {$ref: '#/components/schemas/TicketStatus'}
+                reason: {type: [string, 'null'], maxLength: 1000}
+                resolution_summary: {type: [string, 'null'], maxLength: 4000}
+                evidence:
+                  type: array
+                  maxItems: 20
+                  uniqueItems: true
+                  description: Same-ticket scanned attachment references selected for the verification request
+                  items: {type: string, pattern: '^[0-9A-Z]{26}$'}
+      responses:
+        '200': {description: State updated}
+        '403': {description: Required permission or independent verifier missing}
+        '409': {description: Illegal transition or unresolved prerequisites}
+  /api/v1/tickets/{reference}/dependencies:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    post:
+      summary: Add an acyclic prerequisite in the same case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [depends_on]
+              properties:
+                depends_on: {type: string, maxLength: 26}
+      responses:
+        '200': {description: Dependency saved}
+        '409': {description: Cycle or resolved target}
+  /api/v1/tickets/{reference}/dependencies/{required}:
+    parameters:
+      - {$ref: '#/components/parameters/Reference'}
+      - {name: required, in: path, required: true, schema: {type: string, maxLength: 26}}
+    delete:
+      summary: Remove a prerequisite from an unresolved ticket
+      responses:
+        '200': {description: Dependency removed}
+  /api/v1/tickets/{reference}/attachments:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    get:
+      summary: List scoped metadata for available scanned attachments
+      responses:
+        '200': {description: Evidence metadata}
+    post:
+      summary: Scan and save PDF, PNG, JPEG or plain text evidence up to 768 KiB
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '201': {description: Clean evidence stored privately}
+        '422': {description: File rejected}
+        '503': {description: Scanner disabled or unavailable}
+  /api/v1/tickets/{reference}/attachments/{attachment}/link:
+    parameters:
+      - {$ref: '#/components/parameters/Reference'}
+      - {$ref: '#/components/parameters/Attachment'}
+    get:
+      summary: Issue a five-minute signed path for evidence download
+      responses:
+        '200': {description: Signed relative URL}
+  /api/v1/tickets/{reference}/attachments/{attachment}/download:
+    parameters:
+      - {$ref: '#/components/parameters/Reference'}
+      - {$ref: '#/components/parameters/Attachment'}
+      - {name: expires, in: query, required: true, schema: {type: integer}}
+      - {name: signature, in: query, required: true, schema: {type: string}}
+    get:
+      summary: Download private evidence with a valid signature and current ticket scope
+      responses:
+        '200': {description: Evidence binary download}
+        '403': {description: Signature invalid or expired}
+        '404': {description: Evidence unavailable or outside scope}
+  /api/v1/ticket-assignment/{department}:
+    parameters:
+      - {name: department, in: path, required: true, schema: {type: integer}}
+    get:
+      summary: Read an authorised assignment rule and eligible staff
+      responses:
+        '200': {description: Rule and staff choices}
+    put:
+      summary: Save a department's routing strategy and default or backup staff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [strategy]
+              properties:
+                strategy: {type: string, enum: [workload, round_robin]}
+                default_user_id: {type: [integer, 'null']}
+                backup_user_id: {type: [integer, 'null']}
+      responses:
+        '200': {description: Rule saved}
+        '404': {description: Department missing or outside scope}
+components:
+  parameters:
+    Reference: {name: reference, in: path, required: true, schema: {type: string, minLength: 26, maxLength: 26}}
+    Attachment: {name: attachment, in: path, required: true, schema: {type: string, minLength: 26, maxLength: 26}}
+  requestBodies:
+    Reason:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: {type: string, maxLength: 1000}
+  schemas:
+    Priority: {type: string, enum: [low, normal, high, urgent]}
+    TicketStatus: {type: string, enum: [open, acknowledged, in_progress, action_in_progress, pending_verification, resolved]}
+    Assignment:
+      type: object
+      required: [department_id, assignment]
+      properties:
+        department_id: {type: integer}
+        category_id: {type: [integer, 'null']}
+        assignment: {type: string, enum: [automatic, manual, unassigned]}
+        assignee_id: {type: [integer, 'null']}
+    InitialTicket:
+      allOf:
+        - {$ref: '#/components/schemas/TicketInput'}
+        - type: object
+          properties:
+            source_aspect_index: {type: [integer, 'null'], minimum: 0, maximum: 7, description: Zero-based aspect index in the supplied current source review}
+    TicketInput:
+      allOf:
+        - {$ref: '#/components/schemas/Assignment'}
+        - type: object
+          required: [title, priority, mandatory]
+          properties:
+            title: {type: string, maxLength: 140}
+            priority: {$ref: '#/components/schemas/Priority'}
+            mandatory: {type: boolean}
+  securitySchemes:
+    staffSession:
+      type: apiKey
+      in: cookie
+      name: yaandu-cx-session
+      description: MFA-verified Sanctum session. Mutations require an XSRF token.

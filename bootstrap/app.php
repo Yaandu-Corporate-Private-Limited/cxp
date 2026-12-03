@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CheckEnterpriseSsoChallenge;
 use App\Http\Middleware\GenericPasswordResetLink;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -10,13 +11,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
+        channels: __DIR__.'/../routes/channels.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: fn () => require __DIR__.'/../routes/health.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
-        $middleware->appendToGroup('web', GenericPasswordResetLink::class);
+        $middleware->appendToGroup('web', [GenericPasswordResetLink::class, CheckEnterpriseSsoChallenge::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

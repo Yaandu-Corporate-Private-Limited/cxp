@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: Yaandu CX Improvement Plans
+  version: 0.12.0
+security: [{staffSession: []}]
+paths:
+  /api/v1/improvement-plans:
+    get:
+      summary: List scoped plans
+      parameters:
+        - {name: state, in: query, schema: {enum: [open, monitoring, reviewed]}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: A page of plans and editable service categories}
+    post:
+      summary: Create a plan for a service category with linked tickets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Plan'
+                - type: object
+                  required: [category_id, ticket_references]
+                  properties:
+                    category_id: {type: integer}
+                    ticket_references: {type: array, minItems: 1, maxItems: 25, uniqueItems: true, items: {$ref: '#/components/schemas/Reference'}}
+      responses:
+        '201': {description: Plan reference}
+        '404': {description: Category unavailable in caller scope}
+        '422': {description: Tickets do not match the category or are inaccessible}
+  /api/v1/improvement-plans/{reference}:
+    parameters: [{$ref: '#/components/parameters/PlanReference'}]
+    get:
+      summary: View a scoped plan, related tickets, actions and recorded review
+      responses:
+        '200': {description: Plan details and caller permissions}
+        '404': {description: Plan unavailable in caller scope}
+    put:
+      summary: Revise the title, root cause and window while the plan is open
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Plan'}
+      responses:
+        '200': {description: Plan updated}
+        '409': {description: Plan is locked}
+  /api/v1/improvement-plans/{reference}/tickets:
+    parameters: [{$ref: '#/components/parameters/PlanReference'}]
+    post:
+      summary: Link another accessible ticket from the same service category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket_reference]
+              properties:
+                ticket_reference: {$ref: '#/components/schemas/Reference'}
+      responses:
+        '200': {description: Ticket linked}
+  /api/v1/improvement-plans/{reference}/actions:
+    parameters: [{$ref: '#/components/parameters/PlanReference'}]
+    post:
+      summary: Add a corrective or preventive action
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, description]
+              properties:
+                kind: {enum: [corrective, preventive]}
+                description: {type: string, maxLength: 2000}
+      responses:
+        '201': {description: Action created}
+  /api/v1/improvement-plans/{reference}/actions/{action}:
+    parameters:
+      - $ref: '#/components/parameters/PlanReference'
+      - {name: action, in: path, required: true, schema: {type: integer}}
+    put:
+      summary: Complete an action once
+      requestBody: {$ref: '#/components/requestBodies/Note'}
+      responses:
+        '200': {description: Action completed}
+        '409': {description: Action already completed or plan locked}
+  /api/v1/improvement-plans/{reference}/monitor:
+    parameters: [{$ref: '#/components/parameters/PlanReference'}]
+    post:
+      summary: Lock the plan and start monitoring after both action types are complete
+      responses:
+        '200': {description: Monitoring start recorded}
+        '409': {description: Required actions incomplete or state has changed}
+  /api/v1/improvement-plans/{reference}/review:
+    parameters: [{$ref: '#/components/parameters/PlanReference'}]
+    post:
+      summary: Record an independent review and freeze the pre and post measurements
+      requestBody: {$ref: '#/components/requestBodies/Note'}
+      responses:
+        '200': {description: Effectiveness review recorded}
+        '403': {description: Independent scoped reviewer required}
+        '409': {description: Monitoring window has not ended or review already recorded}
+components:
+  parameters:
+    PlanReference:
+      name: reference
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Reference'}
+  schemas:
+    Reference: {type: string, pattern: '^[0-9A-Z]{26}$'}
+    Plan:
+      type: object
+      required: [title, root_cause, window_days]
+      properties:
+        title: {type: string, maxLength: 140}
+        root_cause: {type: string, maxLength: 4000}
+        window_days: {type: integer, minimum: 7, maximum: 90}
+  requestBodies:
+    Note:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [note]
+            properties:
+              note: {type: string, maxLength: 2000}
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: yaandu-cx-session}

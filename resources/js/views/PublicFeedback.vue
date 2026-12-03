@@ -1,0 +1,221 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { api, errorMessage } from '../session'
+
+type Locale = 'en' | 'ta'
+
+type Form = {
+  organisation: string
+  branches: { id: number; name: string }[]
+  channel: { name: string; kind: string } | null
+  consent_version: string
+  email_verification?: boolean
+  attachments_enabled?: boolean
+  questions_version: string | null
+  questions: { id: string; required: boolean; label: Record<Locale, string>; options: Record<string, Record<Locale, string>> }[]
+}
+const route = useRoute()
+const endpoint = '/api/v1/public/feedback' + (route.params.key ? '/' + encodeURIComponent(String(route.params.key)) : '')
+const form = ref<Form | null>(null)
+const branch = ref<number | null>(null)
+const language = ref<Locale>('en')
+const answers = ref<Record<string, string>>({})
+const message = ref('')
+const attachment = ref<File>()
+let attachmentRevision = 0
+const contact = ref('')
+const contactField = ref<HTMLInputElement>()
+const emailChallenge = ref('')
+const emailCode = ref('')
+const sendingCode = ref(false)
+const codeNotice = ref('')
+const needsEmailCode = computed(() => Boolean(form.value?.email_verification && contact.value.trim()))
+watch(contact, () => {
+  emailChallenge.value = ''
+  emailCode.value = ''
+  codeNotice.value = ''
+})
+const rating = ref<number | null>(null)
+const consent = ref(false)
+const reference = ref('')
+const tracking = ref('')
+const busy = ref(false)
+const error = ref('')
+let previousPayload = ''
+let submissionKey = ''
+const text = computed(() => language.value === 'ta' ? {
+  title: 'கருத்தைப் பகிரவும்', branch: 'கிளை', select: 'கிளையைத் தேர்ந்தெடுக்கவும்', message: 'உங்கள் கருத்து',
+  contact: 'மின்னஞ்சல் (விருப்பம்)', rating: 'மதிப்பீடு (விருப்பம்)', noRating: 'மதிப்பீடு இல்லை',
+  consent: 'எனது கருத்தை மதிப்பாய்வு செய்யவும், மின்னஞ்சல் கொடுத்திருந்தால் என்னைத் தொடர்புகொள்ளவும் சம்மதிக்கிறேன்.',
+  submit: 'கருத்தை அனுப்பவும்', submitted: 'உங்கள் கருத்து பெறப்பட்டது.', reference: 'குறிப்பு எண்',
+  requestCode: 'மின்னஞ்சல் குறியீட்டை அனுப்பவும்', emailCode: 'மின்னஞ்சல் சரிபார்ப்புக் குறியீடு',
+  codeSent: 'ஆறு இலக்கக் குறியீட்டிற்கு உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.',
+  codeFailed: 'குறியீட்டை அனுப்ப முடியவில்லை. மீண்டும் முயலவும்.',
+  attachment: 'இணைப்பு (விருப்பம்)', attachmentHelp: 'PDF, PNG அல்லது JPEG, அதிகபட்சம் 512 KB.',
+  attachmentInvalid: '512 KB அல்லது அதற்குக் குறைவான கோப்பைத் தேர்ந்தெடுக்கவும்.',
+  option: 'ஒரு பதிலைத் தேர்ந்தெடுக்கவும்',
+  instruction: 'உங்கள் அனுபவத்தைப் பகிரவும். மருத்துவ விவரங்கள் அல்லது அடையாள எண்களைச் சேர்க்க வேண்டாம்.',
+} : {
+  title: 'Share feedback', branch: 'Branch', select: 'Select a branch', message: 'Your feedback',
+  contact: 'Email (optional)', rating: 'Rating (optional)', noRating: 'No rating',
+  consent: 'I agree that this organisation may review my feedback and contact me if I provide an email address.',
+  submit: 'Send feedback', submitted: 'Your feedback has been received.', reference: 'Reference',
+  requestCode: 'Send email code', emailCode: 'Email verification code',
+  codeSent: 'Check your email for a six-digit code.',
+  codeFailed: 'Could not send a verification code. Try again.',
+  attachment: 'Attachment (optional)', attachmentHelp: 'PDF, PNG or JPEG, up to 512 KB.',
+  attachmentInvalid: 'Choose a file of 512 KB or less.',
+  option: 'Select an answer',
+  instruction: 'Tell us about your experience. Leave out medical details and identity numbers.',
+})
+
+onMounted(async () => {
+  try {
+    form.value = (await api.get<Form>(endpoint)).data
+    answers.value = Object.fromEntries(form.value.questions.map(question => [question.id, '']))
+    if (form.value.branches.length === 1) branch.value = form.value.branches[0].id
+  } catch (failure) {
+    error.value = errorMessage(failure, 'This feedback form is unavailable.')
+  }
+})
+
+async function requestEmailCode() {
+  if (!needsEmailCode.value || sendingCode.value || !contactField.value?.reportValidity()) return
+  sendingCode.value = true
+  error.value = ''
+  codeNotice.value = ''
+  const email = contact.value
+  try {
+    const { data } = await api.post<{ challenge: string }>('/api/v1/public/feedback/email-code', { contact_email: email })
+    if (contact.value === email) {
+      emailChallenge.value = data.challenge
+      emailCode.value = ''
+      codeNotice.value = text.value.codeSent
+    }
+  } catch (failure) {
+    error.value = errorMessage(failure, text.value.codeFailed)
+  } finally {
+    sendingCode.value = false
+  }
+}
+
+function chooseAttachment(event: Event) {
+  const field = event.target as HTMLInputElement
+  attachment.value = field.files?.[0]
+  attachmentRevision++
+  field.setCustomValidity((attachment.value?.size ?? 0) > 512 * 1024 ? text.value.attachmentInvalid : '')
+  field.reportValidity()
+}
+
+function withAttachment(payload: Record<string, unknown>, file: File) {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(payload)) {
+    if (value === null || value === undefined) continue
+    if (key === 'answers') {
+      for (const [id, answer] of Object.entries(value as Record<string, string>)) body.append('answers[' + id + ']', answer)
+    } else {
+      body.append(key, value === true ? '1' : String(value))
+    }
+  }
+  body.append('attachment', file)
+  return body
+}
+
+async function submit() {
+  if (!form.value || busy.value || sendingCode.value || (needsEmailCode.value && !emailChallenge.value)) return
+  busy.value = true
+  error.value = ''
+  const payload = {
+    branch_id: branch.value, message: message.value, contact_email: contact.value || null,
+    language: language.value, rating: rating.value, consent: consent.value,
+    consent_version: form.value.consent_version,
+    ...(needsEmailCode.value ? { email_challenge: emailChallenge.value, email_code: emailCode.value } : {}),
+    ...(form.value.questions_version ? { questions_version: form.value.questions_version, answers: answers.value } : {}),
+  }
+  const serialized = JSON.stringify(attachment.value ? { ...payload, attachmentRevision } : payload)
+  if (serialized !== previousPayload) {
+    previousPayload = serialized
+    submissionKey = crypto.randomUUID()
+  }
+  try {
+    const { data } = await api.post<{ reference: string; tracking_code?: string }>(endpoint, attachment.value ? withAttachment(payload, attachment.value) : payload, { headers: { 'Idempotency-Key': submissionKey } })
+    reference.value = data.reference
+    tracking.value = data.tracking_code ?? ''
+    message.value = ''
+    attachment.value = undefined
+    answers.value = {}
+    contact.value = ''
+    previousPayload = ''
+    submissionKey = ''
+  } catch (failure) {
+    error.value = errorMessage(failure, 'We could not send your feedback. Try again.')
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <main class="entry customer-entry" :class="{ 'embedded-feedback': route.path.startsWith('/feedback/widget/') }" :lang="language">
+    <div class="entry-panel feedback-public">
+      <p v-if="form" class="brand">{{ form.organisation }}</p>
+      <h1>{{ text.title }}</h1>
+      <p v-if="form?.channel">{{ form.channel.name }}</p>
+      <p v-if="!form && !error" role="status">Loading feedback form…</p>
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <section v-if="reference" class="feedback-receipt" role="status">
+        <h2>{{ text.submitted }}</h2>
+        <p>{{ text.reference }} <code>{{ reference }}</code></p>
+        <template v-if="tracking">
+          <p>{{ language === 'ta' ? 'இந்த கண்காணிப்பு குறியீட்டைப் பாதுகாப்பாகச் சேமிக்கவும்.' : 'Save this private tracking code.' }} <code>{{ tracking }}</code></p>
+        </template>
+        <a href="/track" :target="route.path.startsWith('/feedback/widget/') ? '_blank' : undefined" rel="noopener noreferrer">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track feedback' }}</a>
+      </section>
+      <template v-else-if="form">
+        <p v-if="!form.branches.length" role="status">Feedback is currently unavailable.</p>
+        <form v-else @submit.prevent="submit">
+          <label>Language / மொழி
+            <select v-model="language"><option value="en">English</option><option value="ta">தமிழ்</option></select>
+          </label>
+          <p class="form-help">{{ text.instruction }}</p>
+          <div class="public-fields">
+            <label>{{ text.branch }}
+              <select v-model="branch" required :disabled="!!form.channel">
+                <option :value="null" disabled>{{ text.select }}</option>
+                <option v-for="item in form.branches" :key="item.id" :value="item.id">{{ item.name }}</option>
+              </select>
+            </label>
+            <label>{{ text.rating }}
+              <select v-model="rating"><option :value="null">{{ text.noRating }}</option><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select>
+            </label>
+          </div>
+          <label>{{ text.message }} <textarea v-model="message" rows="5" minlength="5" maxlength="4000" required></textarea></label>
+          <label v-for="question in form.questions" :key="question.id">{{ question.label[language] }}
+            <select v-model="answers[question.id]" :required="question.required">
+              <option value="">{{ text.option }}</option>
+              <option v-for="(label, choice) in question.options" :key="choice" :value="choice">{{ label[language] }}</option>
+            </select>
+          </label>
+          <template v-if="form.attachments_enabled">
+            <label>{{ text.attachment }}
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg" aria-describedby="attachment-help" @change="chooseAttachment">
+            </label>
+            <p id="attachment-help" class="form-help">{{ text.attachmentHelp }}</p>
+          </template>
+          <label>{{ text.contact }} <input ref="contactField" v-model.trim="contact" type="email" autocomplete="email" maxlength="254"></label>
+          <template v-if="needsEmailCode">
+            <button class="secondary" type="button" :disabled="busy || sendingCode" @click="requestEmailCode">{{ text.requestCode }}</button>
+            <p v-if="codeNotice" role="status">{{ codeNotice }}</p>
+            <label v-if="emailChallenge">{{ text.emailCode }}
+              <input v-model="emailCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+            </label>
+          </template>
+          <label class="check-label"><input v-model="consent" type="checkbox" required> {{ text.consent }}</label>
+          <button class="primary" :disabled="busy || sendingCode || (needsEmailCode && !emailChallenge)">{{ text.submit }}</button>
+        </form>
+      </template>
+      <a v-if="!reference && !route.path.startsWith('/feedback/widget/')" class="entry-footer" href="/track">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track existing feedback' }}</a>
+    </div>
+  </main>
+</template>

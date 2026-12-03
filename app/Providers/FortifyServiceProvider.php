@@ -18,6 +18,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetStaffPassword::class);
 
         Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, function ($event): void {
+            request()->session()->forget('sso.factor');
             request()->session()->put('staff.mfa_fingerprint', $event->user->mfaFingerprint());
         });
 

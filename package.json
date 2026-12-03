@@ -12,6 +12,8 @@
   "dependencies": {
     "axios": "^1.13.0",
     "pinia": "^3.0.0",
+    "pusher-js": "^8.6.0",
+    "qrcode": "^1.5.4",
     "vue": "^3.5.0",
     "vue-router": "^4.5.0"
   },
@@ -19,6 +21,7 @@
     "@playwright/test": "^1.55.0",
     "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^24.0.0",
+    "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6.0.0",
     "laravel-vite-plugin": "^3.1.0",
     "tailwindcss": "^4.1.0",
