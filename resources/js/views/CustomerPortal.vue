@@ -24,6 +24,20 @@ const loading = ref(true)
 const error = ref('')
 const notice = ref('')
 const validation = computed(() => record.value?.validation)
+const timeline = computed(() => [
+  ...(record.value?.messages ?? []).map(item => ({ key: 'message-' + item.version, from: 'Organisation', text: item.message, date: item.published_at })),
+  ...(record.value?.replies ?? []).map(item => ({ key: 'reply-' + item.id, from: 'You', text: item.message, date: item.created_at })),
+].sort((first, second) => Date.parse(first.date) - Date.parse(second.date)))
+const copyStatus = ref('')
+async function copyReference() {
+  if (!record.value) return
+  try {
+    await navigator.clipboard.writeText(record.value.reference)
+    copyStatus.value = 'Reference copied.'
+  } catch {
+    copyStatus.value = 'Select the reference above to copy it.'
+  }
+}
 let previousMessage = ''
 let requestKey = ''
 
@@ -33,6 +47,7 @@ async function load() {
   } catch (failure) {
     if (!axios.isAxiosError(failure) || failure.response?.status !== 401) throw failure
     record.value = undefined
+    copyStatus.value = ''
   }
 }
 
@@ -51,6 +66,7 @@ async function run(task: () => Promise<unknown>, success: string) {
   } catch (failure) {
     if (axios.isAxiosError(failure) && failure.response?.status === 401) {
       record.value = undefined
+    copyStatus.value = ''
       error.value = 'Your case session expired. Verify your access again.'
     } else if (axios.isAxiosError(failure) && failure.response?.status === 409) {
       error.value = failure.response.data.message
@@ -106,6 +122,7 @@ function signOut() {
   return run(async () => {
     await api.delete(base + '/session')
     record.value = undefined
+    copyStatus.value = ''
     reference.value = ''
     message.value = ''
     reason.value = ''
@@ -145,14 +162,17 @@ function signOut() {
       </template>
       <template v-else-if="record">
         <div class="section-heading customer-case-summary">
-          <div><span class="case-state">{{ label(record.status) }}</span><strong class="case-reference">{{ record.reference }}</strong></div>
+          <div><span class="case-state">{{ label(record.status) }}</span><strong class="case-reference">{{ record.reference }}</strong><button type="button" class="text-button" @click="copyReference">Copy reference</button><span v-if="copyStatus" role="status">{{ copyStatus }}</span></div>
           <button class="secondary" :disabled="busy" @click="signOut">Sign out</button>
         </div>
-        <h2>Messages from the organisation</h2>
-        <p v-if="!record.messages.length">There are no released messages yet.</p>
-        <ul v-else class="record-list customer-messages">
-          <li v-for="item in record.messages" :key="item.version"><p class="feedback-message">{{ item.message }}</p></li>
-        </ul>
+        <h2>Conversation</h2>
+        <p v-if="!timeline.length">There are no messages yet.</p>
+        <ol v-else class="customer-timeline">
+          <li v-for="item in timeline" :key="item.key" :class="{ 'customer-own-message': item.from === 'You' }">
+            <header><strong>{{ item.from }}</strong><time :datetime="item.date">{{ new Date(item.date).toLocaleDateString() }}</time></header>
+            <p class="feedback-message">{{ item.text }}</p>
+          </li>
+        </ol>
         <section v-if="validation" class="customer-decision" aria-labelledby="validation-title">
           <h2 id="validation-title">Resolution decision</h2>
           <p v-if="validation.state === 'unverified_closed'">Closed without your confirmation. You can still request reopening.</p>
@@ -179,10 +199,7 @@ function signOut() {
           </form>
         </section>
         <section class="customer-replies" aria-labelledby="reply-title">
-          <h2 id="reply-title">Your replies</h2>
-          <ul v-if="record.replies.length" class="record-list customer-messages">
-            <li v-for="item in record.replies" :key="item.id"><p class="feedback-message">{{ item.message }}</p></li>
-          </ul>
+          <h2 id="reply-title">Send a private reply</h2>
           <form class="structure-editor" @submit.prevent="reply">
             <label>Private reply <textarea v-model="message" rows="3" maxlength="4000" required></textarea></label>
             <button class="secondary" :disabled="busy">Send reply</button>

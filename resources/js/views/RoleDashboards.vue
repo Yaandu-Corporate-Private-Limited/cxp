@@ -14,9 +14,8 @@ const busy = ref(false)
 const error = ref('')
 const title = computed(() => dashboard.value?.roles.find(role => role.key === dashboard.value?.selected)?.label)
 const attentionMetrics = new Set(['feedback_critical', 'tickets_overdue', 'tickets_verification', 'cases_reopened'])
-const metrics = computed(() => [...(dashboard.value?.metrics ?? [])].sort((first, second) =>
-  Number(requiresAttention(second)) - Number(requiresAttention(first)),
-))
+const metrics = computed(() => dashboard.value?.metrics ?? [])
+const exceptions = computed(() => metrics.value.filter(requiresAttention))
 
 function requiresAttention(metric: Dashboard['metrics'][number]) {
   return metric.count > 0 && attentionMetrics.has(metric.key)
@@ -57,8 +56,15 @@ onMounted(() => load())
           </select>
         </label>
       </section>
+      <section class="panel workday-panel structure-editor" aria-labelledby="dashboard-attention">
+        <h2 id="dashboard-attention">Needs attention</h2>
+        <p v-if="!exceptions.length">No exceptions in these measures for this period.</p>
+        <RouterLink v-for="metric in exceptions" :key="metric.key" class="workday-link" :to="{ path: '/reports', query: { ...dashboard.filters, metric: metric.key } }">
+          <strong>{{ metric.label }}</strong><span class="queue-status queue-urgent">{{ metric.count }}</span>
+        </RouterLink>
+      </section>
       <ul class="role-metrics" aria-label="Dashboard metrics">
-        <li v-for="metric in metrics" :key="metric.key" class="panel" :class="{ 'attention-metric': requiresAttention(metric) }">
+        <li v-for="metric in metrics.filter(item => !requiresAttention(item))" :key="metric.key" class="panel" :class="{ 'attention-metric': requiresAttention(metric) }">
           <h3><RouterLink :to="{ path: '/reports', query: { ...dashboard.filters, metric: metric.key } }">{{ metric.label }}</RouterLink></h3>
           <p class="report-value">{{ metric.count }}</p>
           <p class="metric-definition">{{ metric.definition }}</p>

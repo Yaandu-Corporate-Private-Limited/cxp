@@ -70,20 +70,28 @@ function update() {
     await load()
   })
 }
+const createOpen = ref(false)
 </script>
 
 <template>
-  <h1>Integration connections</h1>
+  <div class="queue-heading"><h1>Integration connections</h1><button type="button" class="primary" :aria-expanded="createOpen" @click="createOpen = !createOpen">Add connection</button></div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
+  <section class="panel feedback-detail" aria-labelledby="google-business-profile">
+    <div class="section-heading">
+      <h2 id="google-business-profile">Google Business Profile</h2>
+      <span class="queue-status">Unavailable</span>
+    </div>
+    <p>Google review access is pending. Once available, you can connect by signing in with the Google account that manages your locations.</p>
+  </section>
   <section v-if="issued" class="panel structure-editor" aria-label="New signing secret">
     <h2>New signing secret</h2>
     <p>Save this secret securely. It is shown once.</p>
     <label>Signing secret <input :value="issued.secret" type="text" readonly autocomplete="off" spellcheck="false"></label>
     <button type="button" class="secondary" @click="issued = undefined">Hide signing secret</button>
   </section>
-  <form class="panel structure-editor" @submit.prevent="create">
-    <h2>Add a feedback connection</h2>
+  <form v-if="createOpen" class="panel structure-editor" @submit.prevent="create">
+    <h2>Add a feedback webhook</h2>
     <label>Connection name <input v-model="name" required maxlength="120" :disabled="busy"></label>
     <label>Branch
       <select v-model="branch" required :disabled="busy">

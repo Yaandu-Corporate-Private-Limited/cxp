@@ -32,3 +32,19 @@ Public forms use a single reading column with a full-width primary button. Pair 
 The staff shell uses a dark desktop rail with line icons and a high-contrast selected state. On smaller screens it retains the menu disclosure and grouped navigation. The workspace leads with a route to the feedback inbox and role-appropriate shortcuts. The sign-in view pairs a branded desktop panel with the existing form and reduces to a compact brand header on mobile. Artwork is decorative and local to the stylesheet. It adds no external asset requests.
 
 Inbox and ticket board lanes use a muted background, white cards, and counts scoped to the loaded page. Empty lanes explain that no records are present on that page. Report actions with nonzero counts use a visible tint while retaining their numeric labels and existing drill-downs.
+
+## Staff work and record detail
+
+Lead staff landing pages with scoped work. Queue shortcuts carry the starting filter into the destination. Keep search visible and group less frequent filters behind a disclosure. Display applied filters as removable controls and keep them distinguishable from unapplied inputs.
+
+In a complex case, place the title, status, owner and closure blockers above the section navigation. Keep the queue out of the detail view and restore focus to the originating row when the user closes the case. Separate case overview, departmental tickets, resolution and activity. Use textual labels alongside semantic status colours.
+
+Place account actions behind the avatar, with the navigation and account controls on one header row at small sizes. Use flat white panels for everyday work. Use elevation for menus and overlays.
+
+Customer tracking presents organisation messages and customer replies in chronological order. Keep the resolution decision and private reply form distinct. Make the reference easy to identify and copy.
+
+## Light console and reporting hierarchy
+
+Use a white navigation rail and a pale neutral canvas. Deep teal marks navigation selection, primary actions and data-focused feature panels. Reserve amber for work that needs attention. Use a dark feature panel for a single focal point within a view, with supporting measures on white surfaces.
+
+Compare period counts against one shared scale. Keep both values visible as text, including zero. Render the comparison only when the current scope and edition support it. Present related rates and satisfaction below the feature without giving each metric its own accent.

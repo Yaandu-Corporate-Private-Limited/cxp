@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api } from '../session'
 import { caseError, label } from '../casework/types'
 
@@ -17,6 +17,10 @@ const draft = ref({ branch_id: undefined as number | undefined, metric: '', freq
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
+const requestOpen = ref(false)
+const scheduleViews = [{ key: 'pending', title: 'Pending approval' }, { key: 'approved', title: 'Active' }, { key: 'disabled', title: 'Disabled' }, { key: 'runs', title: 'Run history' }] as const
+const scheduleView = ref<(typeof scheduleViews)[number]['key']>('pending')
+const visibleSchedules = computed(() => data.value?.schedules.filter(schedule => schedule.state === scheduleView.value) ?? [])
 
 async function load() {
   data.value = (await api.get<Data>(path)).data
@@ -46,11 +50,18 @@ onMounted(async () => {
 })
 
 function create() {
-  return perform(() => api.post(path, draft.value), 'Schedule submitted for approval.')
+  return perform(async () => {
+    await api.post(path, draft.value)
+    requestOpen.value = false
+    scheduleView.value = 'pending'
+  }, 'Schedule submitted for approval.')
 }
 
 function decide(id: number, action: 'approve' | 'disable') {
-  return perform(() => api.put(path + '/' + id, { action }), action === 'approve' ? 'Schedule approved.' : 'Schedule disabled.')
+  return perform(async () => {
+    await api.put(path + '/' + id, { action })
+    scheduleView.value = action === 'approve' ? 'approved' : 'disabled'
+  }, action === 'approve' ? 'Schedule approved.' : 'Schedule disabled.')
 }
 </script>
 
@@ -63,7 +74,8 @@ function decide(id: number, action: 'approve' | 'disable') {
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="!data && busy" role="status">Loading report schedules…</p>
   <template v-if="data">
-    <form v-if="data.branches.length" class="panel structure-editor" @submit.prevent="create">
+    <button v-if="data.branches.length" type="button" class="primary" :aria-expanded="requestOpen" @click="requestOpen = !requestOpen">New schedule</button>
+    <form v-if="requestOpen" class="panel structure-editor" @submit.prevent="create">
       <h2>Request a schedule</h2>
       <label>Branch
         <select v-model="draft.branch_id" required :disabled="busy">
@@ -89,11 +101,14 @@ function decide(id: number, action: 'approve' | 'disable') {
       <p class="form-help">An independent approver must approve the schedule. Runs are scheduled for 08:00 UTC.</p>
       <button class="primary" :disabled="busy">Request report schedule</button>
     </form>
-    <section class="panel structure-editor" aria-labelledby="report-schedule-heading">
+    <nav class="view-switch structure-editor case-sections" aria-label="Scheduled report views">
+      <button v-for="item in scheduleViews" :key="item.key" type="button" :aria-pressed="scheduleView === item.key" @click="scheduleView = item.key">{{ item.title }}</button>
+    </nav>
+    <section v-if="scheduleView !== 'runs'" class="panel structure-editor" aria-labelledby="report-schedule-heading">
       <h2 id="report-schedule-heading">Report schedules</h2>
-      <p v-if="!data.schedules.length">No schedules in your scope.</p>
+      <p v-if="!visibleSchedules.length">No schedules in this view.</p>
       <ul v-else class="record-list">
-        <li v-for="schedule in data.schedules" :key="schedule.id">
+        <li v-for="schedule in visibleSchedules" :key="schedule.id">
           <div>
             <strong>{{ data.metrics[schedule.metric] }}</strong>
             <p>{{ schedule.branch }} · {{ schedule.owner }}</p>
@@ -107,7 +122,7 @@ function decide(id: number, action: 'approve' | 'disable') {
         </li>
       </ul>
     </section>
-    <section class="panel structure-editor" aria-labelledby="report-runs-heading">
+    <section v-else class="panel structure-editor" aria-labelledby="report-runs-heading">
       <h2 id="report-runs-heading">My report runs</h2>
       <p v-if="!data.runs.length">No completed runs yet.</p>
       <ul v-else class="record-list">

@@ -54,7 +54,9 @@ Set `CUSTOMER_OTP_ENABLED=true` when the installation has an approved mail trans
 
 ## Sprint 9 reports and actions
 
-Open **Reports and actions** and apply a date range, branch or department. Select a metric or a quick action to see the records it counts. A record reference opens its case, ticket or feedback detail when you have the corresponding staff permission.
+Open **Reports and actions** for a summary of feedback, service outcomes and work that needs attention. Use **Work queues** to find items to act on, **Outcomes** for rates and satisfaction, **Trends** for charts, or **All metrics** to search the full list.
+
+Use **Change filters** to set a date range, branch or department. The active scope stays visible as you move between views. Select a metric or queue to open its **Records** view. A record reference opens its case, ticket or feedback detail when you have the corresponding staff permission. Open **Report tools** to find role dashboards and the reporting tools available in your edition.
 
 **Response coverage** compares customer decisions with cases offered validation. **Customer satisfaction** averages explicit survey scores. Closed cases with no customer confirmation contribute to eligible cases and have no satisfaction score. Use **Export CSV** to download authorised rows from the selected metric. Database updates between report requests can change live counts.
 
@@ -64,7 +66,7 @@ Assign branch managers to approve recognition within their branches and quality 
 
 ## Scheduled reports
 
-From **Reports and actions**, open **Scheduled reports**. Choose a branch, metric and cadence. Another authorised staff member approves the schedule. The owner receives a notice when a run completes and can open the count under **My report runs**.
+From **Reports and actions**, open **Report tools → Scheduled reports**. Choose a branch, metric and cadence. Another authorised staff member approves the schedule. The owner receives a notice when a run completes and can open the count under **My report runs**.
 
 Set `SCHEDULED_REPORT_EMAIL_ENABLED=true` only with an approved mail transport. Accounts need a verified address and enabled email notifications. Email contains a generic sign-in link. Operators can inspect the delivery state in the report run history.
 
@@ -126,7 +128,7 @@ The review checks for an active branch, an active department and a published def
 
 ## Sentiment and action queues
 
-In **Reports and actions**, apply the date, branch and department filters. **Sentiment distribution** shows the share of visible unexpired feedback in each classification, including unclassified feedback in the denominator. Select a classification to open its scoped records. **Quick actions** includes critical feedback and pending customer validation. Critical feedback includes urgent records and unreviewed critical safety flags. Dismissed feedback is excluded. Pending validation counts the latest eligible pending invitation for each case.
+In **Reports and actions**, apply the date, branch and department filters. **Sentiment distribution** shows the share of visible unexpired feedback in each classification, including unclassified feedback in the denominator. Select a classification to open its scoped records. **Work queues** includes critical feedback and pending customer validation. Critical feedback includes urgent records and unreviewed critical safety flags. Dismissed feedback is excluded. Pending validation counts the latest eligible pending invitation for each case.
 
 ## Notification templates
 
@@ -146,7 +148,7 @@ The installation operator can enable `FEEDBACK_INTAKE_OTP_ENABLED` after configu
 
 ## Role dashboards
 
-Open **Role dashboards** from **Reports and actions**. The role layouts cover executive management, branch management, customer experience, department management, department executives and quality assurance. Staff see layouts for their active grants. Installation administrators can inspect all six. Each layout uses the caller's current reporting permissions and the last 30 UTC calendar days. Select a metric to open the normal report, where date, branch and department filters and permitted exports are available.
+Open **Report tools → Role dashboards** from **Reports and actions**. The role layouts cover executive management, branch management, customer experience, department management, department executives and quality assurance. Staff see layouts for their active grants. Installation administrators can inspect all six. Each layout uses the caller's current reporting permissions and the last 30 UTC calendar days. Select a metric to open the normal report, where date, branch and department filters and permitted exports are available.
 
 ## Managed webhook delivery history
 
@@ -162,7 +164,7 @@ Files and names are encrypted in PostgreSQL with the feedback record. Only staff
 
 ## Outcome measures
 
-**Reports and actions → Outcome measures** calculates rates and averages from the selected UTC cohort and reporting scope. Business response rate counts cases with a released private response out of cases created. Customer-confirmed resolution counts confirmed decisions out of the latest eligible validations. Feedback ratings and customer satisfaction remain separate averages.
+**Reports and actions → Outcomes** calculates rates and averages from the selected UTC cohort and reporting scope. Business response rate counts cases with a released private response out of cases created. Customer-confirmed resolution counts confirmed decisions out of the latest eligible validations. Feedback ratings and customer satisfaction remain separate averages.
 
 SLA compliance counts measured first-cycle resolutions that met the recorded effective deadline. The average acknowledgement and resolution times are elapsed calendar minutes from ticket creation to the first-cycle milestone. The resolution average uses the same measured resolutions as the SLA rate. Reopened cycles are outside these first-cycle measures. Each card links to its records and percentage cards also link to the denominator.
 
@@ -174,7 +176,7 @@ In **Resolution responses**, **Suggest model wording** generates an editable ack
 
 ## Operational reporting queues
 
-Reports include actionable grievances, reopened cases, escalated tickets and approved recognition. **Quick actions** includes recurring complaints and plans with pending corrective actions. Recurrence groups visible negative and mixed feedback by branch and mapped service category. A group qualifies when two or more records occur within the applied period. Recognition and corrective-action detail still requires access to the source workspace. The new counts open the records that made up the measure.
+Reports include actionable grievances, reopened cases, escalated tickets and approved recognition. **Work queues** includes recurring complaints and plans with pending corrective actions. Recurrence groups visible negative and mixed feedback by branch and mapped service category. A group qualifies when two or more records occur within the applied period. Recognition and corrective-action detail still requires access to the source workspace. The new counts open the records that made up the measure.
 
 ## Sender-side webhook retries
 
@@ -192,8 +194,16 @@ The command signs each attempt with the current timestamp. It retries temporary 
 
 ## Trends and breakdowns
 
-Open **Reports and actions → Trends and breakdowns**. Select a chart and apply the usual reporting date and scope filters. Time charts show UTC days for periods up to 31 days and calendar months for longer periods. Dates follow the underlying report's cohort. Feedback trends use receipt dates, ticket/SLA trends use ticket creation dates, and satisfaction uses the response release cohort. The recurrence chart measures recurring complaints within each displayed day or month.
+Open **Reports and actions → Trends**. Select a chart and apply the usual reporting date and scope filters. Time charts show UTC days for periods up to 31 days and calendar months for longer periods. Dates follow the underlying report's cohort. Feedback trends use receipt dates, ticket/SLA trends use ticket creation dates, and satisfaction uses the response release cohort. The recurrence chart measures recurring complaints within each displayed day or month.
 
 Branch performance measures private response coverage. Department performance measures first-resolution SLA compliance. Workload counts open departmental tickets. Complaint categories group actionable feedback with a mapped category. Grouped charts show up to 20 entries. Select a group to open its records. Percentage charts also open the eligible records used as the denominator.
 
 Aspect charts count positive and negative topics from accepted or corrected staff reviews. Run `php artisan reports:backfill-reviewed-aspects` after the upgrade to include historical reviews. It is repeatable and prints aggregate counts only.
+
+## Daily work and case navigation
+
+From **Staff workspace**, use **My tickets** for assigned tickets or **New feedback** for the unreviewed queue. In the inbox, open **Filters** for branch, date, priority and other criteria. Remove an applied filter using its chip.
+
+Open a case to see the owner, priority and any required tickets blocking closure. Use **Departmental tickets** to work through those tickets, **Resolution** for responses and customer validation, and **Activity** for the history. Choose **Close case detail** to return to the queue. Account settings and sign-out are available from the avatar.
+
+In **Scheduled reports**, use **New schedule** to request a schedule. **Pending approval**, **Active**, **Disabled**, and **Run history** show their respective schedules or runs.

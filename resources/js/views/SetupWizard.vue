@@ -41,6 +41,15 @@ const missing = computed(() => {
   ] as const).filter(([complete]) => !complete).map(([, instruction]) => instruction)
 })
 
+const stepStatus = computed<Record<string, string | undefined>>(() => setup.value ? {
+  administrator: setup.value.administrator_verified ? 'Complete' : 'Action needed',
+  structure: setup.value.active_branches > 0 && setup.value.active_departments > 0 ? 'Complete' : 'Action needed',
+  channels: setup.value.active_channels > 0 ? 'Configured' : 'Optional',
+  workflow: setup.value.default_workflow ? 'Complete' : 'Action needed',
+  review: missing.value.length ? 'Action needed' : 'Ready to review',
+} : {})
+const nextRequiredStep = computed(() => steps.find(item => item.id !== 'review' && stepStatus.value[item.id] === 'Action needed'))
+
 async function load() {
   if (busy.value) return
   busy.value = true
@@ -67,10 +76,13 @@ watch(index, async () => {
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <button v-if="error" class="secondary" type="button" :disabled="busy" @click="load">Retry setup check</button>
   <template v-if="setup">
+    <p v-if="nextRequiredStep && nextRequiredStep.id !== step.id">
+      <RouterLink class="secondary" :to="{ path: '/setup', query: { step: nextRequiredStep.id } }">Continue setup</RouterLink>
+    </p>
     <nav aria-label="Setup steps">
       <ol class="setup-steps">
         <li v-for="item in steps" :key="item.id">
-          <RouterLink :to="{ path: '/setup', query: { step: item.id } }" :aria-current="item.id === step.id ? 'step' : undefined">{{ item.title }}</RouterLink>
+          <RouterLink :to="{ path: '/setup', query: { step: item.id } }" :aria-current="item.id === step.id ? 'step' : undefined">{{ item.title }}<span v-if="stepStatus[item.id]" class="setup-step-status">{{ stepStatus[item.id] }}</span></RouterLink>
         </li>
       </ol>
     </nav>
@@ -116,7 +128,10 @@ watch(index, async () => {
 </template>
 
 <style scoped>
-.setup-steps { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; padding-inline-start: 1.5rem; }
+.setup-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .5rem; padding: 0; margin-bottom: 1rem; }
+.setup-steps a { display: grid; gap: .25rem; text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; padding: .625rem .75rem; }
+.setup-steps [aria-current=step] { background: var(--accent-soft); }
+.setup-step-status { font-size: .8125rem; color: var(--muted); }
 .setup-steps [aria-current=step] { font-weight: 700; }
 .setup-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
 </style>

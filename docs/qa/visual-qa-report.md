@@ -94,3 +94,21 @@ Spot-checked contrast on the shared palette. Body text, muted text, primary acti
 ## Modern workspace refresh
 
 Reviewed the branded sign-in, staff workspace, feedback inbox, ticket board and reporting surfaces in Chromium at 1440×900, 768×1024 and 390×844. The reduced mobile layout preserves the sign-in form and menu disclosure. Board counts reflect the current page. Report action cues use existing permission-scoped counts. The screen inventory and workflow suite passed 22 checks with five edition or viewport-specific skips. TypeScript, both frontend unit tests, and the Vite build passed. The rebuilt local Docker application passed readiness. Final screenshots are under `test-results/modern-ui-final`.
+
+## Workflow-focused UI refresh
+
+The workspace now opens assigned tickets and unreviewed feedback directly. At tablet and mobile widths, the avatar and navigation sit in one header. The inbox shows applied search and filter chips. Case detail gives closure blockers prominence and separates overview, departmental tickets, resolution and activity. Closing a case opened from the queue returns focus to its row.
+
+Role dashboards and Reports surface exceptions ahead of the general metrics. Reports shows the prior feedback count when period comparison is available. Staff and integration creation forms open on demand. Guided setup shows progress for steps with measurable requirements. Scheduled reporting separates pending, active, disabled, and completed runs. The customer portal presents both sides of the conversation in chronological order.
+
+The visual baseline is `test-results/report-navigation-final`. Updated captures are in `test-results/workflow-ux-verified` at 1440×900, 768×1024, and 390×844. The fixtures are synthetic. Follow-up coverage includes production-volume queue density, physical device and assistive-technology checks, and further chart, improvement-plan and recognition refinements.
+
+The main Chromium suite passed 22 checks with five edition or viewport-specific skips. The separate Standard run passed all three checks. SQLite passed 73 tests with one PostgreSQL-only skip. TypeScript, both frontend unit tests, the Vite build, and `git diff --check` passed. The local Compose readiness endpoint returned HTTP 200 and the workspace served the rebuilt assets.
+
+## Light console redesign
+
+The white navigation rail and teal palette apply across the staff console. The workspace performance panel uses the authenticated role dashboard API and links each displayed metric to its underlying report records. Reports compares feedback counts against a common scale and places actionable queues alongside the comparison on wide displays. Narrow displays keep the queue before the comparison. Standard edition shows current feedback without a period comparison.
+
+Spot-checked the new palette. Teal buttons and links against white measured 7.04:1, sidebar text against white 9.19:1, muted canvas text 5.83:1, comparison annotations against deep teal 9.47:1, and amber action labels 7.47:1. Control borders against white measured 3.33:1.
+
+Focused Chromium checks passed at 1440×900, 768×1024, and 390×844. They covered the workspace snapshot, metric link to underlying records, return to overview, period comparison, and document width. Captures are under `test-results/console-focused`. TypeScript, both frontend unit tests, the production build, `git diff --check`, and local Compose readiness passed. The broader browser rerun encountered timeouts and was stopped.

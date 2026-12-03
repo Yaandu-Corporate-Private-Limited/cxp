@@ -87,6 +87,7 @@ async function validateDraft() {
   <h1>Workflow policies</h1>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
+  <p v-if="!catalogue && !error" role="status">Loading workflow policies…</p>
   <template v-if="catalogue">
     <section class="panel structure-editor workflow-panel" aria-labelledby="published-policies">
       <h2 id="published-policies">Published versions</h2>

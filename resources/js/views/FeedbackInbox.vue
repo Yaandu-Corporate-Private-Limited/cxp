@@ -28,6 +28,18 @@ const directory = ref<{ branches: Branch[]; departments: Department[]; categorie
 const feedback = ref<Feedback[]>([])
 const lanes = computed(() => statuses.map(status => ({ status, rows: feedback.value.filter(item => item.status === status) })))
 const filters = ref({ q: '', branch_id: '', department_id: '', source: '', status: '', sentiment: '', priority: '', from: '', to: '' })
+const appliedFilters = ref({ ...filters.value })
+const advancedFiltersOpen = ref(false)
+type FilterKey = keyof typeof filters.value
+const filterNames: Record<FilterKey, string> = { q: 'Search', branch_id: 'Branch', department_id: 'Department', source: 'Source', status: 'Status', sentiment: 'Sentiment', priority: 'Priority', from: 'From', to: 'To' }
+const chips = computed(() => (Object.keys(filterNames) as FilterKey[]).flatMap(key => {
+  const value = appliedFilters.value[key]
+  if (!value) return []
+  const display = key === 'branch_id' ? branchName(Number(value))
+    : key === 'department_id' ? directory.value.departments.find(item => item.id === Number(value))?.name ?? value
+    : ['source', 'status', 'sentiment', 'priority'].includes(key) ? label(value) : value
+  return [{ key, text: filterNames[key] + ': ' + display }]
+}))
 const page = ref(1)
 const hasMore = ref(false)
 const loading = ref(true)
@@ -70,8 +82,10 @@ async function load(targetPage = 1) {
   loading.value = true
   error.value = ''
   try {
-    const params = { ...Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value !== '')), page: targetPage }
+    const requested = { ...filters.value }
+    const params = { ...Object.fromEntries(Object.entries(requested).filter(([, value]) => value !== '')), page: targetPage }
     const { data } = await api.get<{ data: Feedback[]; has_more: boolean; intake_branches: number[]; can_bulk_triage: boolean; can_manage_channels: boolean }>('/api/v1/feedback', { params })
+    appliedFilters.value = requested
     feedback.value = data.data
     hasMore.value = data.has_more
     intakeBranchIds.value = data.intake_branches
@@ -86,9 +100,16 @@ async function load(targetPage = 1) {
   }
 }
 
+function removeFilter(key: FilterKey) {
+  filters.value = { ...appliedFilters.value, [key]: '' }
+  if (key === 'branch_id') filters.value.department_id = ''
+  void load()
+}
+
 onMounted(async () => {
   try {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
+    if (typeof route.query.status === 'string' && statuses.includes(route.query.status)) filters.value.status = route.query.status
     await load()
     if (typeof route.query.record === 'string' && /^[0-9A-Z]{26}$/.test(route.query.record)) await open(route.query.record)
   } catch (failure) {
@@ -282,17 +303,27 @@ async function translate(reference: string) {
     </form>
   </section>
 
-  <form class="panel feedback-filters structure-editor" @submit.prevent="load()">
+  <form class="panel inbox-toolbar structure-editor" @submit.prevent="load(); advancedFiltersOpen = false">
+    <div class="inbox-search">
     <label>Search feedback <input v-model="filters.q" type="search" maxlength="120" placeholder="Keywords or reference"></label>
-    <label>Branch<select v-model="filters.branch_id" @change="filters.department_id = ''"><option value="">All branches</option><option v-for="item in directory.branches" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-    <label>Department<select v-model="filters.department_id"><option value="">All departments</option><option v-for="item in filterDepartments" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-    <label>Source<select v-model="filters.source"><option value="">All sources</option><option v-for="value in sources" :key="value" :value="value">{{ label(value) }}</option></select></label>
-    <label>Status<select v-model="filters.status"><option value="">All statuses</option><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
-    <label>Sentiment<select v-model="filters.sentiment"><option value="">All sentiments</option><option v-for="value in sentiments" :key="value" :value="value">{{ label(value) }}</option></select></label>
-    <label>Priority<select v-model="filters.priority"><option value="">All priorities</option><option v-for="value in priorities" :key="value" :value="value">{{ label(value) }}</option></select></label>
-    <label>From<input v-model="filters.from" type="date"></label>
-    <label>To<input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
-    <button class="secondary" :disabled="loading">Apply filters</button>
+      <button type="submit" class="secondary" :disabled="loading">Apply filters</button>
+      <button type="button" class="secondary" :aria-expanded="advancedFiltersOpen" aria-controls="feedback-filters" @click="advancedFiltersOpen = !advancedFiltersOpen">Filters</button>
+    </div>
+    <div v-show="advancedFiltersOpen" id="feedback-filters" class="feedback-filters">
+      <label>Branch<select v-model="filters.branch_id" @change="filters.department_id = ''"><option value="">All branches</option><option v-for="item in directory.branches" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
+      <label>Department<select v-model="filters.department_id"><option value="">All departments</option><option v-for="item in filterDepartments" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
+      <label>Source<select v-model="filters.source"><option value="">All sources</option><option v-for="value in sources" :key="value" :value="value">{{ label(value) }}</option></select></label>
+      <label>Status<select v-model="filters.status"><option value="">All statuses</option><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
+      <label>Sentiment<select v-model="filters.sentiment"><option value="">All sentiments</option><option v-for="value in sentiments" :key="value" :value="value">{{ label(value) }}</option></select></label>
+      <label>Priority<select v-model="filters.priority"><option value="">All priorities</option><option v-for="value in priorities" :key="value" :value="value">{{ label(value) }}</option></select></label>
+      <label>From<input v-model="filters.from" type="date"></label>
+      <label>To<input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
+    </div>
+    <ul v-if="chips.length" class="queue-chips" aria-label="Active feedback filters">
+      <li v-for="chip in chips" :key="chip.key">
+        <button type="button" :aria-label="'Remove filter ' + chip.text" :disabled="loading" @click="removeFilter(chip.key)">{{ chip.text }} <span aria-hidden="true">×</span></button>
+      </li>
+    </ul>
   </form>
 
   <div class="view-switch structure-editor" role="group" aria-label="Feedback view">

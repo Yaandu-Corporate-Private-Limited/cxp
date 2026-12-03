@@ -26,18 +26,30 @@ import WorkflowNotices from './WorkflowNotices.vue'
 type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
 type SettingsResponse = { data: Settings; options: SettingsOptions }
+type WorkdayPerformance = {
+  filters: { from: string; to: string }
+  metrics: { key: string; label: string; count: number }[]
+}
 const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
-const shortcuts = [
-  { path: '/feedback-inbox', icon: 'inbox', title: 'Feedback inbox', description: 'Review and triage incoming feedback.' },
-  { path: '/casework', icon: 'case', title: 'Cases and tickets', description: 'Manage assignments and resolutions.' },
-  { path: '/workflow-notices', icon: 'bell', title: 'Workflow notices', description: 'Review escalations and decisions.' },
-  { path: '/dashboards', icon: 'chart', title: 'Role dashboards', description: 'Explore measures and queues for your role.' },
+const workLinks = [
+  { path: '/casework', query: { view: 'tickets', mine: '1' }, icon: 'case', title: 'My tickets', description: 'Open the queue assigned to you.' },
+  { path: '/feedback-inbox', query: { status: 'new' }, icon: 'inbox', title: 'New feedback', description: 'Review feedback awaiting triage.' },
+  { path: '/workflow-notices', query: {}, icon: 'bell', title: 'Workflow notices', description: 'Check escalations, reviews and decisions.' },
 ]
+const unreadNotices = ref<number>()
+const performance = ref<WorkdayPerformance>()
+const performanceKeys = ['tickets_overdue', 'feedback_critical', 'cases_reopened']
+const performanceMetrics = computed(() => {
+  const metrics = performance.value?.metrics ?? []
+  const attention = metrics.filter(metric => performanceKeys.includes(metric.key) && metric.count > 0)
+  return [...attention, ...metrics.filter(metric => !attention.includes(metric))].slice(0, 2)
+})
+const today = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
 const page = computed(() => route.path)
 const error = ref('')
 const notice = ref('')
@@ -53,6 +65,16 @@ const recovery = ref<string[]>([])
 onMounted(async () => {
   try {
     await session.load()
+    if (page.value === '/' && session.staff?.verified) {
+      void api.get<{ data: { read_at: string | null }[] }>('/api/v1/workflow-notices')
+        .then(({ data }) => { unreadNotices.value = data.data.filter(item => !item.read_at).length })
+        .catch(() => { unreadNotices.value = undefined })
+      if (session.staff.canViewReports) {
+        void api.get<WorkdayPerformance>('/api/v1/role-dashboards')
+          .then(({ data }) => { performance.value = data })
+          .catch(() => { performance.value = undefined })
+      }
+    }
     if (page.value === '/settings' && session.staff?.canManageOrganisation) {
       const { data } = await api.get<SettingsResponse>('/api/v1/organisation/settings')
       settings.value = data.data
@@ -151,7 +173,6 @@ function revoke() {
       <nav v-if="session.staff" v-show="navigationOpen" id="staff-navigation" aria-label="Staff navigation">
         <div class="nav-group">
           <RouterLink to="/" exact-active-class="selected"><WorkspaceIcon name="home" /><span>Workspace</span></RouterLink>
-          <RouterLink to="/account" exact-active-class="selected"><WorkspaceIcon name="user" /><span>My account</span></RouterLink>
         </div>
         <div v-if="session.staff.verified" class="nav-group">
           <p class="nav-heading">Service operations</p>
@@ -182,9 +203,14 @@ function revoke() {
     </aside>
     <div class="main-column">
       <header v-if="session.staff" class="workspace-header">
-        <span class="workspace-brand">{{ session.staff.branding?.display_name ?? 'Yaandu CX' }}</span>
-        <span class="workspace-identity"><span class="staff-avatar" aria-hidden="true">{{ initials }}</span>{{ session.staff.name }}</span>
-        <button class="secondary" :disabled="busy" @click="perform(async () => { await session.signOut(); await router.push('/login') })">Sign out</button>
+        <span class="workspace-brand">Staff console</span>
+        <details class="account-menu">
+          <summary aria-label="Account menu"><span class="staff-avatar" aria-hidden="true">{{ initials }}</span><span class="account-name">{{ session.staff.name }}</span></summary>
+          <div class="account-menu-items">
+            <RouterLink to="/account">My account</RouterLink>
+            <button type="button" :disabled="busy" @click="perform(async () => { await session.signOut(); await router.push('/login') })">Sign out</button>
+          </div>
+        </details>
       </header>
       <main id="content" ref="mainContent" tabindex="-1">
         <p v-if="!loaded" role="status">Loading workspace…</p>
@@ -283,32 +309,37 @@ function revoke() {
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
             <template v-else>
-              <section class="workspace-hero" aria-labelledby="workspace-title">
-                <div class="workspace-hero-content">
-                  <h1 id="workspace-title">Staff workspace</h1>
-                  <p>Review feedback, coordinate casework, and track how your team responds.</p>
-                  <RouterLink class="primary hero-action" to="/feedback-inbox">Open feedback inbox <WorkspaceIcon name="arrow" /></RouterLink>
-                </div>
-                <div class="workspace-hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-              </section>
-              <section class="quick-access" aria-labelledby="quick-access-title">
-                <h2 id="quick-access-title">Quick access</h2>
-                <div class="workspace-shortcuts">
-                  <template v-for="item in shortcuts" :key="item.path">
-                    <RouterLink v-if="item.path !== '/dashboards' || session.staff.canViewReports" class="panel shortcut-card" :to="item.path">
-                      <span class="shortcut-icon"><WorkspaceIcon :name="item.icon" /></span>
-                      <span class="shortcut-text"><strong>{{ item.title }}</strong><span>{{ item.description }}</span></span>
-                      <WorkspaceIcon class="shortcut-arrow" name="arrow" />
-                    </RouterLink>
+              <div class="workday-heading">
+                <h1>Staff workspace</h1>
+                <p>{{ today }}</p>
+              </div>
+              <div class="workday-grid">
+                <section class="panel workday-panel" aria-labelledby="daily-work">
+                  <h2 id="daily-work">My work</h2>
+                  <RouterLink v-for="item in workLinks" :key="item.path" class="workday-link" :to="{ path: item.path, query: item.query }">
+                    <span class="workday-icon"><WorkspaceIcon :name="item.icon" /></span>
+                    <span><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
+                    <span v-if="item.icon === 'bell' && unreadNotices" class="queue-status">{{ unreadNotices }} unread</span>
+                    <WorkspaceIcon name="arrow" />
+                  </RouterLink>
+                </section>
+                <section v-if="session.staff.canViewReports" class="panel workday-panel performance-brief" aria-labelledby="performance-work">
+                  <div class="brief-heading"><h2 id="performance-work">Performance</h2><WorkspaceIcon class="brief-icon" name="chart" /></div>
+                  <template v-if="performance && performanceMetrics.length">
+                    <p class="brief-period"><time :datetime="performance.filters.from">{{ performance.filters.from }}</time> – <time :datetime="performance.filters.to">{{ performance.filters.to }}</time> UTC</p>
+                    <ul class="brief-metrics" aria-label="Performance snapshot">
+                      <li v-for="metric in performanceMetrics" :key="metric.key">
+                        <RouterLink :to="{ path: '/reports', query: { ...performance.filters, metric: metric.key } }">
+                          <strong>{{ metric.count }}</strong><span>{{ metric.label }}</span>
+                        </RouterLink>
+                      </li>
+                    </ul>
                   </template>
-                </div>
-              </section>
+                  <RouterLink class="workday-link" to="/dashboards"><span class="workday-icon"><WorkspaceIcon name="chart" /></span><span><strong>Role dashboards</strong><small>See performance for your role.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
+                  <RouterLink class="workday-link" to="/reports"><span class="workday-icon"><WorkspaceIcon name="operations" /></span><span><strong>Reports and actions</strong><small>Investigate trends and work queues.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
+                </section>
+              </div>
             </template>
-            <section v-if="session.staff.verified && session.staff.canManageOrganisation" class="panel structure-editor workspace-setup">
-              <h2>Configure this installation</h2>
-              <p>Set the organisation name, industry, time zone and default locale.</p>
-              <RouterLink to="/settings">Open organisation settings</RouterLink>
-            </section>
           </template>
         </template>
       </main>

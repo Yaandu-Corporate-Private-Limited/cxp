@@ -136,6 +136,9 @@ async function retry() {
       <button class="secondary" @click="detail = null">Close review</button>
     </div>
     <p><code>{{ detail.reference }}</code> · {{ label(detail.state) }}</p>
+    <div class="analysis-review-layout">
+    <div class="analysis-source">
+    <h3>Customer feedback</h3>
     <p class="feedback-message">{{ detail.message }}</p>
     <template v-if="detail.recommendation">
       <h3>Original recommendation</h3>
@@ -154,6 +157,7 @@ async function retry() {
     </template>
     <button v-if="detail.can_retry" class="secondary" :disabled="busy" @click="retry">Retry classification</button>
 
+    </div>
     <form v-if="detail.can_review && edit" class="analysis-review-form" @submit.prevent="save">
       <h3>Review decision</h3>
       <label>Decision
@@ -191,6 +195,7 @@ async function retry() {
       <label v-if="decision !== 'accepted'">Reason <textarea v-model="reason" maxlength="1000" rows="3" required></textarea></label>
       <button class="primary" :disabled="busy">Save review</button>
     </form>
+    </div>
 
     <template v-if="detail.history.length">
       <h3>Review history</h3>

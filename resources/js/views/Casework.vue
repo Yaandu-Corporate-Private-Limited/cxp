@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isAxiosError } from 'axios'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../session'
 import ActivityList from '../casework/ActivityList.vue'
@@ -23,6 +23,9 @@ const ticketRows = ref<TicketRow[]>([])
 const ticketLanes = computed(() => ticketStates.map(status => ({ status, rows: ticketRows.value.filter(ticket => ticket.status === status) })))
 const createBranches = ref<number[]>([])
 const detail = ref<Detail>()
+const caseSections = ['Overview', 'Departmental tickets', 'Resolution', 'Activity'] as const
+const caseSection = ref<(typeof caseSections)[number]>('Overview')
+const blockers = computed(() => detail.value?.tickets.filter(ticket => ticket.mandatory && ticket.status !== 'resolved').length ?? 0)
 const selectedTicket = ref('')
 const owners = ref<Option[]>([])
 const view = ref<'cases' | 'tickets' | 'kanban'>('cases')
@@ -99,6 +102,7 @@ async function changeBranch() {
 }
 
 async function openCase(reference: string) {
+  if (detail.value?.reference !== reference) caseSection.value = 'Overview'
   openingCase.value = true
   detail.value = undefined
   selectedTicket.value = ''
@@ -171,7 +175,8 @@ onMounted(async () => {
   try {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
     await load()
-    if (!createBranches.value.length && !caseRows.value.length) await setView('tickets')
+    if (route.query.view === 'tickets') filter.value.mine = route.query.mine === '1'
+    if (route.query.view === 'tickets' || (!createBranches.value.length && !caseRows.value.length)) await setView('tickets')
     if (typeof route.query.ticket === 'string' && /^[0-9A-Z]{26}$/.test(route.query.ticket)) {
       await setView('tickets')
       openTicket(route.query.ticket)
@@ -242,6 +247,25 @@ function returnedAssignment() {
   notice.value = 'Assignment returned to the department.'
 }
 
+const caseHeading = ref<HTMLElement>()
+const queueHeading = ref<HTMLElement>()
+let returnToRow: HTMLElement | undefined
+
+async function openQueuedCase(reference: string, event: MouseEvent) {
+  returnToRow = event.currentTarget as HTMLElement
+  await openCase(reference)
+  await nextTick()
+  caseHeading.value?.focus()
+}
+
+async function closeCase() {
+  detail.value = undefined
+  await nextTick()
+  const target = returnToRow?.isConnected ? returnToRow : queueHeading.value
+  target?.focus()
+  returnToRow = undefined
+}
+
 function closeTicket() {
   selectedTicket.value = ''
   if (detail.value) void openCase(detail.value.reference)
@@ -250,7 +274,7 @@ function closeTicket() {
 
 <template>
   <div class="queue-heading">
-    <h1>Cases and tickets</h1>
+    <h1 ref="queueHeading" tabindex="-1">Cases and tickets</h1>
     <button v-if="visibleBranches.length" class="primary" @click="startCase">Create case</button>
   </div>
   <div class="view-switch" role="group" aria-label="Casework view">
@@ -287,9 +311,15 @@ function closeTicket() {
     @close="closeTicket" @open-case="openCase" @open-ticket="openTicket" @updated="load(page)" @returned="returnedAssignment" />
   <p v-else-if="openingCase" role="status">Loading case…</p>
   <section v-else-if="detail" class="panel feedback-detail structure-editor" aria-labelledby="case-heading">
-    <div class="section-heading"><h2 id="case-heading">{{ detail.title }}</h2><button class="secondary" @click="detail = undefined">Close case detail</button></div>
-    <p><code>{{ detail.reference }}</code> · {{ label(detail.status) }} · {{ label(detail.priority) }} priority</p>
-    <p>Case owner {{ detail.owner }}</p>
+    <div class="section-heading"><h2 id="case-heading" ref="caseHeading" tabindex="-1">{{ detail.title }}</h2><button class="secondary" @click="closeCase">Close case detail</button></div>
+    <div class="case-summary"><span class="case-state">{{ label(detail.status) }}</span><span>{{ label(detail.priority) }} priority</span><span>Owner <strong>{{ detail.owner }}</strong></span><code>{{ detail.reference }}</code></div>
+    <button v-if="blockers" type="button" class="case-blockers" @click="caseSection = 'Departmental tickets'">
+      {{ blockers }} {{ blockers === 1 ? 'required ticket blocks' : 'required tickets block' }} closure
+    </button>
+    <nav class="view-switch case-sections" aria-label="Case sections">
+      <button v-for="item in caseSections" :key="item" type="button" :aria-pressed="caseSection === item" @click="caseSection = item">{{ item }}</button>
+    </nav>
+    <div v-show="caseSection === 'Overview'">
     <p v-if="detail.feedback_reference">Source feedback {{ detail.feedback_reference }}</p>
     <form v-if="detail.can_manage" class="feedback-filters" @submit.prevent="updateCase">
       <label>Case status<select v-model="caseStatus"><option value="open">Open</option><option value="closed">Closed</option></select></label>
@@ -297,6 +327,8 @@ function closeTicket() {
       <label>Change reason<input v-model="caseReason" maxlength="1000" required></label>
       <button class="secondary" :disabled="busy">Save case changes</button>
     </form>
+    </div>
+    <section v-show="caseSection === 'Departmental tickets'">
     <h3>Departmental tickets</h3>
     <p v-if="!detail.tickets.length">This case has no departmental tickets.</p>
     <ul v-else class="record-list">
@@ -312,11 +344,15 @@ function closeTicket() {
       <RouterLink to="/recognition">Open recognition workspace</RouterLink>
       <ul class="record-list"><li v-for="(item, index) in detail.recognition" :key="index">{{ label(item.topic) }}<span>{{ directory.departments.find(dept => dept.id === item.department_id)?.name }}</span></li></ul>
     </template>
-    <CaseResponses :key="detail.reference" :reference="detail.reference" />
-    <CustomerConversation :key="detail.reference" :reference="detail.reference" />
-    <ActivityList :items="detail.activity" />
+    </section>
+    <div v-show="caseSection === 'Resolution'">
+      <CaseResponses :key="detail.reference" :reference="detail.reference" />
+      <CustomerConversation :key="detail.reference" :reference="detail.reference" />
+    </div>
+    <div v-show="caseSection === 'Activity'"><ActivityList :items="detail.activity" /></div>
   </section>
 
+  <div v-show="!detail && !selectedTicket && !creating && !openingCase" class="case-queue">
   <form class="panel feedback-filters structure-editor" @submit.prevent="load()">
     <label>Filter by branch<select v-model="filter.branch_id" @change="filter.department_id = ''"><option value="">All branches</option><option v-for="branch in directory.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option></select></label>
     <label v-if="view !== 'cases'">Filter by department<select v-model="filter.department_id"><option value="">All departments</option><option v-for="dept in filterDepartments" :key="dept.id" :value="String(dept.id)">{{ dept.name }}</option></select></label>
@@ -328,7 +364,7 @@ function closeTicket() {
   <p v-if="loading" role="status">Loading cases and tickets…</p>
   <template v-else-if="view === 'cases'">
     <p v-if="!caseRows.length">No cases match the current filters.</p>
-    <ul v-else class="record-list feedback-records"><li v-for="item in caseRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openCase(item.reference)">{{ item.title }}</button><p>{{ item.owner }}</p></div><span class="queue-status" :class="{ 'queue-urgent': item.priority === 'urgent' || item.priority === 'high' }">{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
+    <ul v-else class="record-list feedback-records"><li v-for="item in caseRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openQueuedCase(item.reference, $event)">{{ item.title }}</button><p>{{ item.owner }}</p></div><span class="queue-status" :class="{ 'queue-urgent': item.priority === 'urgent' || item.priority === 'high' }">{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
   </template>
   <template v-else>
     <p v-if="!ticketRows.length">No tickets match the current filters.</p>
@@ -347,4 +383,5 @@ function closeTicket() {
     </div>
   </template>
   <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Cases and tickets pages"><button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button><span>Page {{ page }}</span><button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button></nav>
+  </div>
 </template>

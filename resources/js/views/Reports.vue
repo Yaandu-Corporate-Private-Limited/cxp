@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, useSession } from '../session'
 import ReportCharts from './ReportCharts.vue'
+import WorkspaceIcon from '../components/WorkspaceIcon.vue'
 import { caseError, label } from '../casework/types'
 
 const session = useSession()
@@ -31,8 +32,25 @@ type Detail = { data: Row[]; total: number; page: number; has_more: boolean; exp
 type Period = { filters: Filters; count: number; daily: { date: string; count: number }[] }
 type Comparison = { current: Period; previous: Period; difference: number; change_percent: number | null }
 const comparison = ref<Comparison>()
+const previousVolume = ref<number>()
 const comparing = ref(false)
 const route = useRoute()
+const router = useRouter()
+const reportSections = [
+  { key: 'overview', title: 'Overview' },
+  { key: 'queues', title: 'Work queues' },
+  { key: 'outcomes', title: 'Outcomes' },
+  { key: 'trends', title: 'Trends' },
+  { key: 'metrics', title: 'All metrics' },
+] as const
+type Section = (typeof reportSections)[number]['key'] | 'records'
+const section = computed<Section>(() => route.query.metric ? 'records'
+  : reportSections.find(item => item.key === route.query.view)?.key ?? 'overview')
+const filtersOpen = ref(false)
+const sectionHeading = ref<HTMLElement>()
+const metricSearch = ref('')
+const selectedChart = ref('feedback_trend')
+
 const filters = ref<Filters>({ from: '', to: '' })
 const summary = ref<Summary>()
 const active = ref<Metric>()
@@ -47,8 +65,21 @@ const error = ref('')
 const departments = computed(() => summary.value?.departments.filter(item => !filters.value.branch_id || item.branch_id === filters.value.branch_id) ?? [])
 const actions = computed(() => summary.value?.actions.map(key => summary.value?.metrics.find(metric => metric.key === key)).filter((metric): metric is Metric => Boolean(metric)) ?? [])
 const sentiment = computed(() => summary.value?.metrics.filter(metric => summary.value?.sentiment_distribution.metrics.includes(metric.key)) ?? [])
-const metrics = computed(() => summary.value?.metrics.filter(metric =>
-  !summary.value?.actions.includes(metric.key) && !summary.value?.sentiment_distribution.metrics.includes(metric.key)) ?? [])
+const visibleMetrics = computed(() => (summary.value?.metrics ?? []).filter(metric =>
+  (metric.label + ' ' + metric.definition).toLocaleLowerCase().includes(metricSearch.value.trim().toLocaleLowerCase())))
+const feedbackReceived = computed(() => summary.value?.metrics.find(metric => metric.key === 'feedback_received'))
+const slaOutcome = computed(() => summary.value?.outcomes.find(outcome => outcome.metric === 'tickets_sla_met'))
+const attention = computed(() => actions.value.filter(metric => metric.count > 0))
+const displayQueues = computed(() => [...actions.value].sort((a, b) => Number(b.count > 0) - Number(a.count > 0)))
+const activeScope = computed(() => {
+  const applied = summary.value?.filters
+  if (!applied) return []
+  return [
+    applied.from + ' – ' + applied.to + ' UTC',
+    summary.value?.branches.find(branch => branch.id === applied.branch_id)?.name ?? 'All branches',
+    summary.value?.departments.find(dept => dept.id === applied.department_id)?.name ?? 'All departments',
+  ]
+})
 
 function sentimentShare(count: number) {
   const total = summary.value?.sentiment_distribution.total ?? 0
@@ -56,71 +87,139 @@ function sentimentShare(count: number) {
 }
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 
-function params() {
-  return Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value))
+function baseQuery(values: Partial<Filters> = routeFilters()): LocationQueryRaw {
+  return { from: values.from || undefined, to: values.to || undefined, branch_id: values.branch_id, department_id: values.department_id }
 }
 
-async function load() {
-  loading.value = true
+function sectionLink(view: Section) {
+  return { path: '/reports', query: { ...baseQuery(), view: view === 'overview' ? undefined : view } }
+}
+
+function routeFilters(prefix = ''): Partial<Filters> {
+  const values: Partial<Filters> = {}
+  for (const key of ['from', 'to'] as const) {
+    const value = route.query[prefix + key]
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) values[key] = value
+  }
+  for (const key of ['branch_id', 'department_id', 'category_id'] as const) {
+    const value = route.query[prefix + key]
+    if (typeof value === 'string' && /^[1-9]\d{0,14}$/.test(value)) values[key] = Number(value)
+  }
+  const topic = route.query[prefix + 'aspect_topic']
+  if (prefix && typeof topic === 'string' && /^[a-z_]{1,32}$/.test(topic)) values.aspect_topic = topic
+  if (!prefix) delete values.category_id
+  return values
+}
+
+let requestVersion = 0
+let lastScope: string | undefined
+let lastSection: Section | undefined
+
+async function syncReport() {
+  const version = ++requestVersion
+  const scope = routeFilters()
+  const scopeKey = JSON.stringify(scope)
+  const view = section.value
+  const viewChanged = lastSection !== undefined && view !== lastSection
+  lastSection = view
+  const metricKey = route.query.metric
+  const context = typeof route.query.group === 'string' ? route.query.group.slice(0, 150) : ''
+  const overrides = routeFilters('record_')
+  const pageValue = route.query.page
+  const page = typeof pageValue === 'string' && /^[1-9]\d{0,5}$/.test(pageValue) ? Number(pageValue) : 1
   error.value = ''
-  try {
-    const result = await api.get<Summary>('/api/v1/reports', { params: params() })
-    summary.value = result.data
-    filters.value = { ...result.data.filters }
+  loadingRows.value = false
+  loading.value = false
+  if (viewChanged) filtersOpen.value = false
+
+  if (!summary.value || scopeKey !== lastScope) {
+    loading.value = true
+    try {
+      const { data } = await api.get<Summary>('/api/v1/reports', { params: scope })
+      if (version !== requestVersion) return
+      const applied = { ...data.filters }
+      for (const key of ['branch_id', 'department_id'] as const) {
+        if (applied[key] != null) applied[key] = Number(applied[key])
+      }
+      summary.value = { ...data, filters: applied }
+      filters.value = { ...applied }
+      lastScope = scopeKey
+    } catch (failure) {
+      if (version === requestVersion) error.value = caseError(failure, 'Reports could not be loaded.')
+      return
+    } finally {
+      if (version === requestVersion) loading.value = false
+    }
+  }
+
+  if (view === 'overview') {
+    previousVolume.value = undefined
+    if (session.staff?.features.report_comparisons && summary.value && feedbackReceived.value) {
+      void api.get<Comparison>('/api/v1/reports/comparison/feedback_received', { params: summary.value.filters })
+        .then(({ data }) => { if (version === requestVersion) previousVolume.value = data.previous.count })
+        .catch(() => { if (version === requestVersion) previousVolume.value = undefined })
+    }
+  }
+  if (view !== 'records') {
     active.value = undefined
     details.value = undefined
     comparison.value = undefined
-    return true
-  } catch (failure) {
-    error.value = caseError(failure, 'Reports could not be loaded.')
-    return false
-  } finally {
-    loading.value = false
+    if (viewChanged) {
+      await nextTick()
+      if (version === requestVersion) {
+        window.scrollTo({ top: 0 })
+        sectionHeading.value?.focus({ preventScroll: true })
+      }
+    }
+    return
   }
-}
-onMounted(async () => {
-  for (const key of ['from', 'to'] as const) {
-    const value = route.query[key]
-    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) filters.value[key] = value
-  }
-  for (const key of ['branch_id', 'department_id'] as const) {
-    const value = route.query[key]
-    if (typeof value === 'string' && /^\d{1,15}$/.test(value)) filters.value[key] = Number(value)
-  }
-  await load()
-  const cited = summary.value?.metrics.find(metric => metric.key === route.query.metric)
-  if (cited) await drill(cited)
-})
 
-async function drill(metric: Metric, page = 1, focus = true, scope?: Partial<Filters>, context = '') {
-  if (!summary.value) return
-  loadingRows.value = true
-  const applied = { ...summary.value.filters, ...scope }
-  if (active.value?.key !== metric.key || JSON.stringify(applied) !== JSON.stringify(detailFilters.value)) {
-    comparison.value = undefined
-  }
-  detailFilters.value = applied
-  detailContext.value = context
+  const metric = summary.value?.metrics.find(item => item.key === metricKey)
   active.value = metric
   details.value = undefined
-  error.value = ''
+  if (!metric || !summary.value) return
+  const applied = { ...summary.value.filters, ...overrides }
+  if (JSON.stringify(applied) !== JSON.stringify(detailFilters.value) || metric.key !== comparisonMetric) comparison.value = undefined
+  detailFilters.value = applied
+  detailContext.value = context
+  loadingRows.value = true
+  await nextTick()
+  if (version !== requestVersion) return
+  window.scrollTo({ top: 0 })
+  detailHeading.value?.focus({ preventScroll: true })
   try {
-    const { data } = await api.get<Detail>('/api/v1/reports/' + metric.key, { params: { ...detailFilters.value, page } })
-    details.value = data
-    if (focus) {
-      await nextTick()
-      detailHeading.value?.focus()
-    }
+    const { data } = await api.get<Detail>('/api/v1/reports/' + metric.key, { params: { ...applied, page } })
+    if (version === requestVersion) details.value = data
   } catch (failure) {
-    error.value = caseError(failure, 'Matching records could not be loaded.')
+    if (version === requestVersion) error.value = caseError(failure, 'Matching records could not be loaded.')
   } finally {
-    loadingRows.value = false
+    if (version === requestVersion) loadingRows.value = false
   }
+}
+
+let comparisonMetric: string | undefined
+watch(() => route.fullPath, () => { if (route.path === '/reports') void syncReport() }, { immediate: true })
+
+async function applyFilters() {
+  const view = section.value === 'records' ? 'overview' : section.value
+  const target = { path: '/reports', query: { ...baseQuery(filters.value), view: view === 'overview' ? undefined : view } }
+  const unchanged = router.resolve(target).fullPath === route.fullPath
+  await router.push(target)
+  filtersOpen.value = false
+  if (unchanged) {
+    lastScope = undefined
+    await syncReport()
+  }
+}
+
+function drill(metric: Metric, page = 1, scope?: Partial<Filters>, context = '') {
+  const overrides = Object.fromEntries(Object.entries(scope ?? {}).map(([key, value]) => ['record_' + key, value]))
+  return router.push({ path: '/reports', query: { ...baseQuery(summary.value?.filters), ...overrides, metric: metric.key, group: context || undefined, page: page > 1 ? page : undefined } })
 }
 
 function openChart(key: string, scope: Partial<Filters>, context: string) {
   const metric = summary.value?.metrics.find(item => item.key === key)
-  if (metric) return drill(metric, 1, true, scope, context)
+  if (metric) return drill(metric, 1, scope, context)
 }
 
 function openOutcome(key: string) {
@@ -137,25 +236,24 @@ function outcomeValue(outcome: Outcome) {
 async function compare() {
   if (!summary.value || !active.value) return
   comparing.value = true
+  const version = requestVersion
+  const metric = active.value.key
   error.value = ''
   try {
-    comparison.value = (await api.get<Comparison>('/api/v1/reports/comparison/' + active.value.key, {
-      params: detailFilters.value,
-    })).data
+    const { data } = await api.get<Comparison>('/api/v1/reports/comparison/' + metric, { params: detailFilters.value })
+    if (version === requestVersion) {
+      comparison.value = data
+      comparisonMetric = metric
+    }
   } catch (failure) {
-    error.value = caseError(failure, 'The period comparison could not be loaded.')
+    if (version === requestVersion) error.value = caseError(failure, 'The period comparison could not be loaded.')
   } finally {
     comparing.value = false
   }
 }
 
-async function openPeriod(period: Period) {
-  const metric = active.value
-  if (!metric) return
-  filters.value = { ...period.filters }
-  delete filters.value.category_id
-  delete filters.value.aspect_topic
-  if (await load()) await drill(metric, 1, true, period.filters)
+function openPeriod(period: Period) {
+  if (active.value) return drill(active.value, 1, period.filters, detailContext.value)
 }
 
 function periodWidth(value: number, comparison: Comparison) {
@@ -191,13 +289,27 @@ async function exportRows() {
   <div class="reports-page" :aria-busy="loading">
     <div class="report-heading">
       <h1>Reports and actions</h1>
-      <div class="button-row">
-        <RouterLink class="secondary" to="/dashboards">Role dashboards</RouterLink>
-        <RouterLink v-if="session.staff?.features.report_builder" class="secondary" to="/report-builder">Report builder</RouterLink>
-        <RouterLink v-if="session.staff?.features.scheduled_reports" class="secondary" to="/scheduled-reports">Scheduled reports</RouterLink>
-      </div>
+      <details class="report-tools">
+        <summary class="secondary">Report tools</summary>
+        <div class="report-tool-list">
+          <RouterLink to="/dashboards">Role dashboards</RouterLink>
+          <RouterLink v-if="session.staff?.features.report_builder" to="/report-builder">Report builder</RouterLink>
+          <RouterLink v-if="session.staff?.features.scheduled_reports" to="/scheduled-reports">Scheduled reports</RouterLink>
+        </div>
+      </details>
     </div>
-    <form class="panel report-filters" aria-label="Report filters" @submit.prevent="load">
+    <nav class="reports-navigation" aria-label="Report sections">
+      <RouterLink v-for="item in reportSections" :key="item.key" :to="sectionLink(item.key)" custom v-slot="{ href, navigate }">
+        <a :href="href" :aria-current="section === item.key ? 'page' : undefined" @click="navigate">{{ item.title }}</a>
+      </RouterLink>
+      <span v-if="section === 'records'" aria-current="page">Records</span>
+    </nav>
+    <div v-if="summary" class="report-scope">
+      <ul aria-label="Applied report filters"><li v-for="scope in activeScope" :key="scope">{{ scope }}</li></ul>
+      <button type="button" class="secondary" :aria-expanded="filtersOpen" aria-controls="report-filters"
+        @click="filtersOpen = !filtersOpen">{{ filtersOpen ? 'Hide filters' : 'Change filters' }}</button>
+    </div>
+    <form v-show="filtersOpen" id="report-filters" class="panel report-filters" aria-label="Report filters" @submit.prevent="applyFilters">
       <label>From (UTC) <input v-model="filters.from" type="date" :max="filters.to || undefined"></label>
       <label>To (UTC) <input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
       <label>Branch
@@ -219,10 +331,60 @@ async function exportRows() {
     <p v-if="loading" role="status">Loading reports…</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="summary">
-      <section class="panel report-queue" aria-labelledby="quick-actions-heading">
-        <h2 id="quick-actions-heading">Quick actions</h2>
+      <section v-if="section === 'overview'" class="report-overview" aria-labelledby="report-overview-title">
+        <h2 id="report-overview-title" ref="sectionHeading" tabindex="-1">Overview</h2>
+        <section class="panel report-attention" aria-labelledby="report-attention-title">
+          <div class="section-heading">
+            <h3 id="report-attention-title">Needs attention</h3>
+            <RouterLink :to="sectionLink('queues')">View all work queues</RouterLink>
+          </div>
+          <p v-if="!attention.length">No work queues have pending records in this scope.</p>
+          <ul v-else class="action-metrics">
+            <li v-for="metric in attention.slice(0, 3)" :key="metric.key">
+              <button class="metric-action metric-action-active" :disabled="loading" @click="drill(metric)">
+                <span>{{ metric.label }}</span><strong>{{ metric.count }}</strong>
+              </button>
+            </li>
+          </ul>
+        </section>
+        <section v-if="feedbackReceived" class="volume-brief" aria-labelledby="volume-heading">
+          <div>
+            <WorkspaceIcon name="inbox" />
+            <h3 id="volume-heading">Feedback received</h3>
+            <p class="volume-number">{{ feedbackReceived.count }}</p>
+            <p v-if="previousVolume !== undefined" class="volume-note">{{ previousVolume }} in the previous period</p>
+            <button class="text-button" type="button" @click="openOutcome('feedback_received')">View feedback records <WorkspaceIcon name="arrow" /></button>
+          </div>
+          <div v-if="previousVolume !== undefined" class="volume-chart" aria-label="Feedback counts by period">
+            <div v-for="item in [{ label: 'Current period', value: feedbackReceived.count }, { label: 'Previous period', value: previousVolume }]" :key="item.label">
+              <p><span>{{ item.label }}</span><strong>{{ item.value }}</strong></p>
+              <div class="volume-track" aria-hidden="true"><span :style="{ width: item.value / Math.max(feedbackReceived.count, previousVolume, 1) * 100 + '%' }"></span></div>
+            </div>
+          </div>
+        </section>
+        <div class="report-cards report-headlines">
+          <section class="panel">
+            <h3>Response coverage</h3>
+            <p class="report-value">{{ summary.response_coverage.percentage === null ? '—' : summary.response_coverage.percentage + '%' }}</p>
+            <p>{{ summary.response_coverage.decided }} of {{ summary.response_coverage.eligible }} eligible {{ summary.response_coverage.eligible === 1 ? 'case' : 'cases' }} with a customer decision</p>
+          </section>
+          <section v-if="slaOutcome && slaOutcome.unit === 'percent'" class="panel">
+            <h3>First-resolution SLA</h3>
+            <p class="report-value">{{ outcomeValue(slaOutcome) }}</p>
+            <p>{{ slaOutcome.numerator }} of {{ slaOutcome.denominator }} eligible records</p>
+          </section>
+          <section class="panel">
+            <h3>Customer satisfaction</h3>
+            <p class="report-value">{{ summary.satisfaction.average === null ? '—' : summary.satisfaction.average + ' / ' + summary.satisfaction.scale }}</p>
+            <p>{{ summary.satisfaction.rated ? summary.satisfaction.rated + ' rated responses' : 'No ratings in this period' }}</p>
+          </section>
+        </div>
+
+      </section>
+      <section v-else-if="section === 'queues'" class="panel report-queue" aria-labelledby="quick-actions-heading">
+        <h2 id="quick-actions-heading" ref="sectionHeading" tabindex="-1">Work queues</h2>
         <ul class="action-metrics">
-          <li v-for="metric in actions" :key="metric.key">
+          <li v-for="metric in displayQueues" :key="metric.key">
             <button class="metric-action" :class="{ 'metric-action-active': metric.count > 0 }" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
               <span :id="'action-label-' + metric.key">{{ metric.label }}</span>
               <strong :id="'action-count-' + metric.key">{{ metric.count }}</strong>
@@ -230,20 +392,8 @@ async function exportRows() {
           </li>
         </ul>
       </section>
-      <div class="report-cards report-headlines">
-        <section class="panel">
-          <h2>Response coverage</h2>
-          <p class="report-value">{{ summary.response_coverage.percentage === null ? '—' : summary.response_coverage.percentage + '%' }}</p>
-          <p>{{ summary.response_coverage.decided }} of {{ summary.response_coverage.eligible }} eligible {{ summary.response_coverage.eligible === 1 ? 'case' : 'cases' }} responded</p>
-        </section>
-        <section class="panel">
-          <h2>Customer satisfaction</h2>
-          <p class="report-value">{{ summary.satisfaction.average === null ? '—' : summary.satisfaction.average + ' / ' + summary.satisfaction.scale }}</p>
-          <p>{{ summary.satisfaction.rated }} rated responses</p>
-        </section>
-      </div>
-      <section aria-labelledby="outcomes-heading">
-        <h2 id="outcomes-heading">Outcome measures</h2>
+      <section v-else-if="section === 'outcomes'" aria-labelledby="outcomes-heading">
+        <h2 id="outcomes-heading" ref="sectionHeading" tabindex="-1">Outcome measures</h2>
         <div class="report-cards">
           <section v-for="outcome in summary.outcomes" :key="outcome.label" class="panel">
             <h3>{{ outcome.label }}</h3>
@@ -257,37 +407,46 @@ async function exportRows() {
           </section>
         </div>
       </section>
-      <section class="panel" aria-labelledby="sentiment-heading">
-        <h2 id="sentiment-heading">Sentiment distribution</h2>
-        <p v-if="summary.sentiment_distribution.total === 0">No feedback in this period.</p>
-        <p v-else>Share of {{ summary.sentiment_distribution.total }} feedback {{ summary.sentiment_distribution.total === 1 ? 'record' : 'records' }} in scope, including unclassified feedback.</p>
-        <ul class="record-list reports-metrics">
-          <li v-for="metric in sentiment" :key="metric.key">
-            <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
-            <strong>{{ metric.count }}<template v-if="summary.sentiment_distribution.total"> · {{ sentimentShare(metric.count) }}%</template></strong>
-            <div v-if="summary.sentiment_distribution.total" class="period-track" aria-hidden="true">
-              <span :style="{ width: sentimentShare(metric.count) + '%' }"></span>
-            </div>
-          </li>
-        </ul>
+      <section v-else-if="section === 'trends'" aria-labelledby="report-trends-heading">
+        <h2 id="report-trends-heading" ref="sectionHeading" tabindex="-1">Trends</h2>
+        <div class="report-trends">
+          <ReportCharts v-model="selectedChart" :filters="summary.filters" :busy="loading || loadingRows || comparing || exporting" @drill="openChart" />
+          <section class="panel" aria-labelledby="sentiment-heading">
+            <h2 id="sentiment-heading">Sentiment distribution</h2>
+            <p v-if="summary.sentiment_distribution.total === 0">No feedback in this period.</p>
+            <p v-else>Share of {{ summary.sentiment_distribution.total }} feedback {{ summary.sentiment_distribution.total === 1 ? 'record' : 'records' }} in scope, including unclassified feedback.</p>
+            <ul class="record-list reports-metrics">
+              <li v-for="metric in sentiment" :key="metric.key">
+                <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
+                <strong>{{ metric.count }}<template v-if="summary.sentiment_distribution.total"> · {{ sentimentShare(metric.count) }}%</template></strong>
+                <div v-if="summary.sentiment_distribution.total" class="period-track" aria-hidden="true">
+                  <span :style="{ width: sentimentShare(metric.count) + '%' }"></span>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
       </section>
-      <ReportCharts :filters="summary.filters" :busy="loading || loadingRows || comparing || exporting" @drill="openChart" />
-      <section class="panel" aria-labelledby="report-metrics-heading">
-        <h2 id="report-metrics-heading">Report metrics</h2>
-        <ul class="record-list reports-metrics">
-          <li v-for="metric in metrics" :key="metric.key">
+      <section v-else-if="section === 'metrics'" class="panel" aria-labelledby="report-metrics-heading">
+        <h2 id="report-metrics-heading" ref="sectionHeading" tabindex="-1">All metrics</h2>
+        <label class="metric-search">Search metrics <input v-model="metricSearch" type="search" placeholder="Metric name or definition"></label>
+        <p v-if="!visibleMetrics.length">No metrics match your search.</p>
+        <ul v-else class="record-list reports-metrics metric-results">
+          <li v-for="metric in visibleMetrics" :key="metric.key">
             <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
             <strong>{{ metric.count }}</strong>
           </li>
         </ul>
       </section>
-      <section v-if="active" class="panel" aria-labelledby="report-detail-heading">
+      <section v-else-if="active" class="panel report-detail" aria-labelledby="report-detail-heading">
         <div class="section-heading">
           <h2 id="report-detail-heading" ref="detailHeading" tabindex="-1">{{ active.label }}</h2>
           <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
         </div>
         <p>{{ active.definition }}</p>
-        <p v-if="detailContext">Chart group {{ detailContext }}</p>
+        <p v-if="detailFilters && (detailContext || detailFilters.from !== summary.filters.from || detailFilters.to !== summary.filters.to)" class="record-scope">
+          <strong v-if="detailContext">{{ detailContext }} · </strong>{{ detailFilters.from }} – {{ detailFilters.to }} UTC
+        </p>
         <button v-if="session.staff?.features.report_comparisons" type="button" class="secondary" :disabled="comparing || loading || loadingRows" @click="compare">Compare with previous period</button>
         <p v-if="comparing" role="status">Loading period comparison…</p>
         <section v-if="comparison" class="structure-editor" aria-label="Period comparison">
@@ -326,12 +485,13 @@ async function exportRows() {
             </li>
           </ul>
           <nav v-if="details.page > 1 || details.has_more" class="button-row" aria-label="Report pages">
-            <button class="secondary" :disabled="details.page === 1 || exporting" @click="drill(active, details.page - 1, true, detailFilters, detailContext)">Previous</button>
+            <button class="secondary" :disabled="details.page === 1 || exporting" @click="drill(active, details.page - 1, detailFilters, detailContext)">Previous</button>
             <span>Page {{ details.page }}</span>
-            <button class="secondary" :disabled="!details.has_more || exporting" @click="drill(active, details.page + 1, true, detailFilters, detailContext)">Next</button>
+            <button class="secondary" :disabled="!details.has_more || exporting" @click="drill(active, details.page + 1, detailFilters, detailContext)">Next</button>
           </nav>
         </template>
       </section>
+      <p v-else-if="!loading">This metric is unavailable in the current scope. <RouterLink :to="sectionLink('metrics')">Browse available metrics</RouterLink></p>
     </template>
   </div>
 </template>
@@ -339,4 +499,45 @@ async function exportRows() {
 <style scoped>
 [aria-labelledby="sentiment-heading"] .reports-metrics li { flex-wrap: wrap; }
 [aria-labelledby="sentiment-heading"] .period-track { flex: 0 0 100%; }
+.reports-navigation { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--border); }
+.reports-navigation > * { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .375rem .75rem; border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; font-weight: 650; font-size: .875rem; }
+.reports-navigation > a:hover { background: var(--accent-soft); }
+.reports-navigation > [aria-current="page"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); border-radius: .375rem .375rem 0 0; }
+.report-scope { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .625rem; }
+.report-scope ul { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; font-size: .8125rem; }
+.report-scope li, .record-scope { background: #e9f0ee; border-radius: .375rem; padding: .25rem .5rem; }
+.report-tools { position: relative; }
+.report-tools > summary { cursor: pointer; }
+.report-tool-list {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + .25rem) 0 auto auto;
+  min-width: 11rem;
+  display: grid;
+  gap: .25rem;
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.report-tool-list a { padding: .625rem; border-radius: .375rem; text-decoration: none; }
+.report-tool-list a:hover, .report-tool-list a:focus-visible { background: var(--accent-soft); }
+.report-overview { display: grid; gap: .75rem; }
+.report-headlines h3 { font-size: 1rem; }
+.report-attention h3 { font-size: 1.05rem; }
+.report-attention p { margin-bottom: 0; }
+.report-trends { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: .875rem; margin-top: .75rem; align-items: start; }
+.metric-search { margin-top: .75rem; max-width: 24rem; }
+.metric-results { margin-bottom: 0; }
+@media (max-width: 810px) { .report-trends { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 540px) {
+  .reports-navigation > * { padding-inline: .5rem; }
+  .report-headlines .panel { padding-block: .75rem; }
+  .report-headlines .panel p:last-child { margin-bottom: 0; }
+  .report-headlines { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
+  .report-headlines .panel { min-width: 0; }
+  .report-headlines h3 { font-size: .875rem; }
+}
+
 </style>

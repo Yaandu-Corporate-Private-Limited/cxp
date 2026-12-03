@@ -11,7 +11,7 @@ type Chart = {
 }
 const props = defineProps<{ filters: Filters; busy: boolean }>()
 const emit = defineEmits<{ drill: [metric: string, filters: Partial<Filters>, label: string] }>()
-const selections = {
+const selections: Record<string, string> = {
   feedback_trend: 'Feedback trend',
   branch_performance: 'Branch response performance',
   department_performance: 'Department SLA performance',
@@ -25,7 +25,7 @@ const selections = {
   department_workload: 'Department workload',
   recurrence_trend: 'Recurring complaint trend',
 }
-const selected = ref<keyof typeof selections>('feedback_trend')
+const selected = defineModel<string>({ required: true })
 const chart = ref<Chart>()
 const busy = ref(false)
 const error = ref('')

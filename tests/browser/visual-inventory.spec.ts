@@ -41,7 +41,7 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
     await page.goto(path)
     const main = page.getByRole('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(main.getByRole('status').filter({ hasText: /^(Loading|Checking)/ })).toHaveCount(0)
+    await expect(main.getByRole('status').filter({ hasText: /^(Loading|Checking|Working on)/ })).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath(name + '.png'), fullPage: true })
     expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true)
   }

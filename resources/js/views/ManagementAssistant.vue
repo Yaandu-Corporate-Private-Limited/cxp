@@ -60,6 +60,12 @@ async function ask() {
   <p v-if="!catalogue && !error" role="status">Loading supported questions…</p>
   <template v-if="catalogue">
     <form class="panel structure-editor" @submit.prevent="ask">
+      <div class="assistant-prompts">
+        <h2>Start with a question</h2>
+        <div class="button-row">
+          <button v-for="example in Object.values(catalogue.questions).slice(0, 3)" :key="example" type="button" class="secondary" :aria-pressed="question === example" :disabled="busy" @click="question = example">{{ example }}</button>
+        </div>
+      </div>
       <label>Suggested question
         <select :value="Object.values(catalogue.questions).includes(question) ? question : ''" :disabled="busy" @change="question = ($event.target as HTMLSelectElement).value">
           <option value="">Choose a supported question</option>
