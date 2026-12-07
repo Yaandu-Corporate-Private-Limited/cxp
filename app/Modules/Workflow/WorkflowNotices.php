@@ -118,11 +118,15 @@ class WorkflowNotices
 
     public function executiveEscalation(): \Closure
     {
+        $eventKey = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
+            ? "concat('sla-', escalation.id)"
+            : "('sla-' || escalation.id)";
+
         return fn (Builder $notice) => $notice->where('workflow_notices.template', 'sla_breached')
             ->whereExists(fn (Builder $event) => $event->from('ticket_sla_events as escalation')
                 ->join('ticket_sla_timers as timer', 'timer.id', '=', 'escalation.timer_id')
                 ->whereColumn('timer.ticket_id', 'workflow_notices.ticket_id')
-                ->whereRaw("workflow_notices.event_key = ('sla-' || escalation.id)")
+                ->whereRaw("workflow_notices.event_key = $eventKey")
                 ->where('escalation.kind', 'breach')->where('escalation.level', 4));
     }
 

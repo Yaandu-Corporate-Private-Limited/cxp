@@ -80,7 +80,7 @@ class ReportCharts
     private function buckets(Builder $records, string $dimension, bool $monthly, string $unit)
     {
         if ($dimension === 'date') {
-            $bucket = $monthly ? 'substr(cast(date(event_time) as varchar), 1, 7)' : 'date(event_time)';
+            $bucket = $monthly ? $this->monthBucket('event_time') : 'date(event_time)';
 
             return DB::query()->fromSub($records, 'chart_records')
                 ->selectRaw($bucket.' as bucket, count(*) as total'.($unit === 'rating' ? ', avg(rating) as mean' : ''))
@@ -101,7 +101,7 @@ class ReportCharts
 
     private function recurrenceBuckets(Request $request, array $filters, bool $monthly)
     {
-        $bucket = $monthly ? 'substr(cast(date(feedback.created_at) as varchar), 1, 7)' : 'date(feedback.created_at)';
+        $bucket = $monthly ? $this->monthBucket('feedback.created_at') : 'date(feedback.created_at)';
         $repeated = $this->reports->rows($request, $filters, 'actionable_grievances')
             ->whereIn('feedback.sentiment', ['negative', 'mixed'])->whereNotNull('feedback.service_category_id')
             ->select([])->selectRaw($bucket.' as bucket, count(*) as total')
@@ -123,5 +123,12 @@ class ReportCharts
         };
 
         return compact('label', 'value', 'records', 'eligible', 'filters');
+    }
+
+    private function monthBucket(string $column): string
+    {
+        return in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
+            ? "date_format($column, '%Y-%m')"
+            : "substr(cast(date($column) as varchar), 1, 7)";
     }
 }

@@ -38,9 +38,11 @@ class ReportQueries
     public function completionMinutes(Request $request, array $filters, string $metric, string $milestone): ?float
     {
         $records = $this->rows($request, $filters, $metric);
-        $minutes = DB::getDriverName() === 'sqlite'
-            ? '(julianday(completion.completed_at) - julianday(records.event_time)) * 1440.0'
-            : 'extract(epoch from (completion.completed_at - records.event_time)) / 60.0';
+        $minutes = match (DB::getDriverName()) {
+            'sqlite' => '(julianday(completion.completed_at) - julianday(records.event_time)) * 1440.0',
+            'mysql', 'mariadb' => 'timestampdiff(microsecond, records.event_time, completion.completed_at) / 60000000.0',
+            default => 'extract(epoch from (completion.completed_at - records.event_time)) / 60.0',
+        };
         $average = DB::query()->fromSub($records, 'records')
             ->join('ticket_sla_timers as completion', 'completion.ticket_id', '=', 'records.record_id')
             ->where('completion.cycle', 1)->where('completion.milestone', $milestone)
@@ -173,7 +175,8 @@ class ReportQueries
         }
 
         $identity = $kind === 'recognition'
-            ? ['suggestion.id as record_id', DB::raw('cast(suggestion.id as varchar) as reference')]
+            ? ['suggestion.id as record_id', DB::raw(in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
+                ? 'cast(suggestion.id as char) as reference' : 'cast(suggestion.id as varchar) as reference')]
             : [$table.'.id as record_id', $table.'.reference'];
 
         return $query->select([

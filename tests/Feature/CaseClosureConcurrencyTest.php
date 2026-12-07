@@ -16,8 +16,8 @@ class CaseClosureConcurrencyTest extends TestCase
 
     protected function beforeRefreshingDatabase(): void
     {
-        if (DB::getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('Case closure concurrency requires PostgreSQL.');
+        if (! in_array(DB::getDriverName(), ['pgsql', 'mysql', 'mariadb'], true)) {
+            $this->markTestSkipped('Case closure concurrency requires PostgreSQL or MySQL.');
         }
     }
 
@@ -38,35 +38,38 @@ class CaseClosureConcurrencyTest extends TestCase
 
         $primary = DB::connection();
         $other = DB::build([...$primary->getConfig(), 'name' => 'case_closure_contender']);
-        $other->statement("SET lock_timeout = '250ms'");
+        $postgres = $primary->getDriverName() === 'pgsql';
+        $other->statement($postgres ? "SET lock_timeout = '250ms'" : 'SET SESSION innodb_lock_wait_timeout = 1');
+        $lockState = $postgres ? '55P03' : 'HY000';
+        $constraintState = $postgres ? '23514' : '45000';
         try {
             $primary->beginTransaction();
             $close($primary);
-            $this->assertSqlState('55P03', fn () => $add($other));
+            $this->assertSqlState($lockState, fn () => $add($other));
             $primary->commit();
-            $this->assertSqlState('23514', fn () => $add($other));
+            $this->assertSqlState($constraintState, fn () => $add($other));
 
             $primary->table('cases')->where('id', $case)->update(['status' => 'open']);
             $primary->beginTransaction();
             $ticket = $add($primary);
-            $this->assertSqlState('55P03', fn () => $close($other));
+            $this->assertSqlState($lockState, fn () => $close($other));
             $primary->commit();
-            $this->assertSqlState('23514', fn () => $close($other));
+            $this->assertSqlState($constraintState, fn () => $close($other));
 
             $primary->table('tickets')->where('id', $ticket)->update(['status' => 'resolved']);
             $reopen = fn (Connection $db) => $db->table('tickets')->where('id', $ticket)->update(['status' => 'in_progress']);
             $primary->beginTransaction();
             $close($primary);
-            $this->assertSqlState('55P03', fn () => $reopen($other));
+            $this->assertSqlState($lockState, fn () => $reopen($other));
             $primary->commit();
-            $this->assertSqlState('23514', fn () => $reopen($other));
+            $this->assertSqlState($constraintState, fn () => $reopen($other));
 
-            $primary->transaction(function () use ($primary, $other, $case, $close, $reopen): void {
+            $primary->transaction(function () use ($primary, $other, $case, $close, $reopen, $lockState): void {
                 $primary->table('cases')->where('id', $case)->update(['status' => 'open']);
                 $reopen($primary);
-                $this->assertSqlState('55P03', fn () => $close($other));
+                $this->assertSqlState($lockState, fn () => $close($other));
             });
-            $this->assertSqlState('23514', fn () => $close($other));
+            $this->assertSqlState($constraintState, fn () => $close($other));
             $this->assertDatabaseHas('cases', ['id' => $case, 'status' => 'open']);
             $this->assertDatabaseHas('tickets', ['id' => $ticket, 'status' => 'in_progress']);
         } finally {
