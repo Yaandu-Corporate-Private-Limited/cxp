@@ -103,18 +103,8 @@ function decide(action: 'verify' | 'approve' | 'reject') {
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="loading" role="status">Loading recognition…</p>
-  <section v-if="!loading" class="panel structure-editor" aria-labelledby="my-recognition">
-    <h2 id="my-recognition">My recognition</h2>
-    <p v-if="!mine.length">No approved recognition yet.</p>
-    <ul v-else class="record-list">
-      <li v-for="(award, index) in mine" :key="index">
-        <strong>{{ label(award.topic) }}</strong>
-        <time :datetime="award.created_at">{{ new Date(award.created_at).toLocaleDateString() }}</time>
-      </li>
-    </ul>
-  </section>
-
-  <section v-if="detail" class="panel structure-editor" aria-labelledby="recognition-detail">
+  <div class="workspace-columns recognition-layout">
+  <section v-if="detail" class="panel workspace-surface recognition-detail workspace-reveal" aria-labelledby="recognition-detail">
     <div class="section-heading">
       <h2 id="recognition-detail" ref="heading" tabindex="-1">{{ label(detail.topic) }} recognition</h2>
       <button class="secondary" @click="detail = undefined">Close recognition</button>
@@ -158,7 +148,7 @@ function decide(action: 'verify' | 'approve' | 'reject') {
     <p v-else-if="detail.can_nominate && detail.source_available">There are no eligible recipients in this scope.</p>
   </section>
 
-  <section v-if="!loading" class="panel structure-editor" aria-labelledby="recognition-queue">
+  <section v-if="!loading" class="panel workspace-surface" aria-labelledby="recognition-queue">
     <h2 id="recognition-queue">Recognition recommendations</h2>
     <p v-if="!rows.length">No recommendations in your scope.</p>
     <ul v-else class="record-list">
@@ -175,4 +165,16 @@ function decide(action: 'verify' | 'approve' | 'reject') {
       <button class="secondary" :disabled="busy || !hasMore" @click="perform(() => load(page + 1))">Next</button>
     </nav>
   </section>
+  <section v-if="!loading" class="panel workspace-surface" aria-labelledby="my-recognition">
+    <h2 id="my-recognition">My recognition</h2>
+    <p v-if="!mine.length">No approved recognition yet.</p>
+    <ul v-else class="record-list">
+      <li v-for="(award, index) in mine" :key="index">
+        <strong>{{ label(award.topic) }}</strong>
+        <time :datetime="award.created_at">{{ new Date(award.created_at).toLocaleDateString() }}</time>
+      </li>
+    </ul>
+  </section>
+
+  </div>
 </template>

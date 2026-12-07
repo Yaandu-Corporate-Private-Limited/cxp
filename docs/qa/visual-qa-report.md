@@ -112,3 +112,21 @@ The white navigation rail and teal palette apply across the staff console. The w
 Spot-checked the new palette. Teal buttons and links against white measured 7.04:1, sidebar text against white 9.19:1, muted canvas text 5.83:1, comparison annotations against deep teal 9.47:1, and amber action labels 7.47:1. Control borders against white measured 3.33:1.
 
 Focused Chromium checks passed at 1440×900, 768×1024, and 390×844. They covered the workspace snapshot, metric link to underlying records, return to overview, period comparison, and document width. Captures are under `test-results/console-focused`. TypeScript, both frontend unit tests, the production build, `git diff --check`, and local Compose readiness passed. The broader browser rerun encountered timeouts and was stopped.
+
+## Staff administration workspace
+
+The previous Staff screen placed the role catalogue and editor below the directory. The revised screen gives the directory the full width by default and opens staff details beside it on desktop or above it on smaller screens. Roles and permissions has its own view with one selected role and a filterable custom-role editor. The permission checklist scrolls independently so Save and Cancel remain below the checklist. The application continues to use the existing staff, grants and custom-role endpoints.
+
+Compare the previous Staff capture in `test-results/staff-access-final` with `staff-directory.png`, `staff-administration.png` and `custom-role-editor.png` under `test-results/staff-workspace-verified`. The Chromium projects use synthetic records at 1440×900, 768×1024 and 390×844.
+
+The rebuilt frontend passed all nine cases in `npm run test:e2e -- tests/browser/staff.spec.ts`. The scenarios included keyboard access to sign-in and recovery, staff search and status filtering, custom role creation and staff role grants. Visual review covered the desktop directory, tablet staff details and mobile staff details and role editor. The local Docker readiness endpoint returned OK after the final rebuild.
+
+## Shared UI density and motion
+
+The inventory covers 22 staff destinations, public entry and authentication screens, and the embedded feedback widget. The shared CSS tightens spacing, widens record collections where needed, and defines consistent surfaces, controls and short transitions. Motion runs only when the browser reports no reduced-motion preference.
+
+Organisation structure uses a branch toolbar, separate department and service category tables, and eight rows per page. Search covers both names and codes for departments and service, category and department names for categories. Add and edit actions use a native modal with keyboard dismissal and focus restoration. Operations, Recognition, Organisation settings and Report Builder make better use of desktop width and stack on narrower screens. Report Builder caps the height of the metric picker so the Run and Save controls remain close to the form.
+
+The five Chromium inventory projects cover 390×844, 768×1024, 1280×800, 1440×900 and 1920×1080. Screen captures from synthetic fixtures are under `test-results/ui-redesign-final`. Staff workflow captures show populated organisation tables under `test-results/ui-redesign-verified`. The user-provided Organisation structure screenshot served as the reference for the previous layout.
+
+The visual inventory passed all five Playwright projects and captured 160 images. The staff suite passed all nine cases across desktop, tablet and mobile. TypeScript, two Vitest cases, the Vite build and Git whitespace checks passed. A Chromium check on the local sign-in verified that the entrance animation is disabled with reduced motion and enabled with the default motion preference. The local Docker readiness endpoint returned OK and Organisation structure returned HTTP 200 after rebuilding.

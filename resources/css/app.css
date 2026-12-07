@@ -473,3 +473,92 @@ button[aria-pressed="true"].secondary { border-color: var(--accent); background:
   .report-overview .volume-brief { padding-block: 1.125rem; }
 }
 .reports-page .metric-action-active strong { color: #704719; }
+
+/* Shared surfaces, controls and motion across staff and public screens. */
+:root {
+  --surface-raised: #f8fafb;
+  --card-shadow: 0 1px 2px rgb(18 37 49 / 4%), 0 5px 18px rgb(18 37 49 / 4%);
+  --motion-ease: cubic-bezier(.2, .7, .25, 1);
+}
+body { background: #f3f6f8; }
+.workspace-header { background: var(--surface); }
+#content { padding: clamp(.875rem, 2vw, 1.75rem); }
+#content h1 { font-weight: 720; }
+#content > .queue-heading { margin-bottom: .875rem; }
+#content .panel, .entry-panel { border-radius: .75rem; }
+#content .panel { padding: clamp(.875rem, 1.5vw, 1.25rem); }
+.primary { box-shadow: 0 1px 2px rgb(16 45 42 / 16%); }
+.secondary { border-color: #849694; }
+:where(input, select, textarea):hover { border-color: var(--accent); }
+:where(input, select, textarea):focus-visible { border-color: var(--accent); }
+:where(.record-list > li, .workspace-table > tbody > tr):hover { background: var(--surface-raised); }
+#content .workspace-surface { max-width: none; }
+#content .structure-workspace { padding: 0; }
+.workspace-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .375rem .75rem;
+  border-block: 1px solid var(--border);
+}
+.workspace-segments button {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  border-radius: .45rem;
+  padding: .5rem .625rem;
+  min-height: 2.5rem;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 680;
+}
+.workspace-segments button:hover { background: var(--surface-raised); }
+.workspace-segments button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
+.workspace-segments span { background: var(--surface); border-radius: 2rem; padding-inline: .4rem; font-variant-numeric: tabular-nums; }
+.workspace-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.workspace-table th, .workspace-table td { padding: .45rem 1rem; text-align: start; overflow-wrap: anywhere; }
+.workspace-table th { background: var(--surface-raised); color: var(--muted); font-size: .8125rem; }
+.workspace-table td { border-top: 1px solid var(--border); }
+.workspace-table small { display: block; color: var(--muted); }
+.workspace-table th:first-child { width: 65%; }
+.workspace-table th:last-child:has(.sr-only), .workspace-table td:last-child:has(button) { width: 4.5rem; text-align: end; }
+.workspace-table td > button { min-height: 2rem; }
+.settings-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.settings-fields > button { grid-column: 1 / -1; }
+@media (max-width: 480px) {
+  .workspace-table th, .workspace-table td { padding-inline: .625rem; }
+  .workspace-table th:first-child { width: auto; }
+  .workspace-table th:not(:first-child) { width: 5.25rem; }
+  .workspace-table th:last-child:has(.sr-only), .workspace-table td:last-child:has(button) { width: 3rem; }
+}
+@keyframes workspace-appear {
+  from { opacity: .72; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-reveal, .entry-panel, #content > .queue-heading { animation: workspace-appear 170ms var(--motion-ease) both; }
+  .primary, .secondary, .workspace-segments button, .rail nav a { transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
+  .primary:active:not(:disabled), .secondary:active:not(:disabled) { box-shadow: inset 0 1px 3px rgb(18 37 49 / 22%); }
+}
+
+.workspace-columns { display: grid; gap: .875rem; align-items: start; }
+.workspace-action { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.recognition-detail { grid-column: 1 / -1; }
+.recognition-layout .record-list li p { margin: .2rem 0 0; color: var(--muted); font-size: .875rem; }
+@media (min-width: 1000px) {
+  .workspace-columns { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+}
+@keyframes workspace-screen-appear {
+  from { opacity: .85; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  main#content { animation: workspace-screen-appear 160ms var(--motion-ease) both; }
+}
+
+/* Record collections should use the available column; keep narrow editors readable. */
+#content > section.panel:has(> :is(.record-list, .operations-history)),
+#content > div > section.panel:has(> :is(.record-list, .operations-history)) { max-width: none; }
+#content :where(.record-list) { gap: 0; margin-block: .625rem .875rem; }
+#content :where(.record-list > li) { padding-block: .55rem; }
+#content :where(.record-list > li > div > p:last-child) { margin-bottom: 0; }

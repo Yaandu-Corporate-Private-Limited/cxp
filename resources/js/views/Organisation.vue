@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api, errorMessage, useSession } from '../session'
 
 type Hours = Record<string, { opens: string; closes: string }>
@@ -23,7 +23,7 @@ const error = ref('')
 const notice = ref('')
 const editor = ref<'branch' | 'department' | 'category' | 'template' | null>(null)
 const recordId = ref<number | null>(null)
-const editorForm = ref<HTMLFormElement | null>(null)
+const editorDialog = ref<HTMLDialogElement | null>(null)
 const name = ref('')
 const code = ref('')
 const timezone = ref('UTC')
@@ -61,6 +61,23 @@ function hierarchy<T extends { id: number; parent_id: number | null }>(records: 
 
 const branchRows = computed(() => view.value === 'hierarchy' ? hierarchy(branches.value) : branches.value.map(record => ({ record, depth: 0 })))
 const departmentRows = computed(() => view.value === 'hierarchy' ? hierarchy(visibleDepartments.value) : visibleDepartments.value.map(record => ({ record, depth: 0 })))
+
+const tab = ref<'departments' | 'categories'>('departments')
+const search = ref('')
+const page = ref(1)
+const pageSize = 8
+const departmentNames = computed(() => new Map(visibleDepartments.value.map(item => [item.id, item.name])))
+const query = computed(() => search.value.trim().toLocaleLowerCase())
+const matchingDepartments = computed(() => departmentRows.value.filter(({ record }) =>
+  [record.name, record.code].some(value => value.toLocaleLowerCase().includes(query.value))))
+const matchingCategories = computed(() => visibleCategories.value.filter(item =>
+  [item.service, item.category, departmentNames.value.get(item.department_id) ?? ''].some(value => value.toLocaleLowerCase().includes(query.value))))
+const total = computed(() => tab.value === 'departments' ? matchingDepartments.value.length : matchingCategories.value.length)
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+const offset = computed(() => (page.value - 1) * pageSize)
+watch([search, tab, branchId, view], () => { page.value = 1 })
+watch(pageCount, count => { page.value = Math.min(page.value, count) })
+watch([tab, branchId], () => { search.value = '' })
 
 async function load() {
   const { data } = await api.get<{ branches: Branch[]; departments: Department[]; categories: Category[]; editable_branches: number[]; timezones: string[]; can_export: boolean }>('/api/v1/organisation/structure')
@@ -101,7 +118,15 @@ function open(kind: 'branch' | 'department' | 'category' | 'template', record?: 
   template.value = ''
   error.value = ''
   notice.value = ''
-  void nextTick(() => editorForm.value?.querySelector<HTMLElement>('input, select')?.focus())
+  void nextTick(() => {
+    editorDialog.value?.showModal()
+    editorDialog.value?.querySelector<HTMLElement>('input, select')?.focus()
+  })
+}
+
+function closeEditor() {
+  editorDialog.value?.close()
+  editor.value = null
 }
 
 function selectBranch(id: number) {
@@ -159,7 +184,7 @@ async function save() {
     }
     if (recordId.value === null) await api.post(path, payload)
     else await api.put(path + '/' + recordId.value, payload)
-    editor.value = null
+    closeEditor()
     await load()
     notice.value = 'Organisation structure saved.'
   } catch (failure) {
@@ -171,14 +196,20 @@ async function save() {
 </script>
 
 <template>
-  <h1>Organisation structure</h1>
+  <header class="queue-heading">
+    <h1>Organisation structure</h1>
+    <div class="button-row">
+      <button v-if="canExport" class="secondary" type="button" aria-label="Download branch and department list" @click="download">Export CSV</button>
+      <button v-if="manager" class="primary" type="button" @click="open('branch')">Add branch</button>
+    </div>
+  </header>
   <p v-if="loading" role="status">Loading organisation structure…</p>
   <p v-if="error && !editor" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-  <p v-if="canExport"><button class="text-button" type="button" @click="download">Download branch and department list</button></p>
-  <form v-if="editor" ref="editorForm" class="panel structure-editor before-structure" @submit.prevent="save">
-    <h2>{{ editor === 'template' ? 'Apply industry template' : (recordId === null ? 'Add ' : 'Edit ') + editor }}</h2>
+  <dialog v-if="editor" ref="editorDialog" class="structure-dialog" aria-labelledby="structure-editor-title" @cancel.prevent="!busy && closeEditor()">
+  <form class="structure-editor-form" @submit.prevent="save">
+    <h2 id="structure-editor-title">{{ editor === 'template' ? 'Apply industry template' : (recordId === null ? 'Add ' : 'Edit ') + editor }}</h2>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="editor === 'branch' || editor === 'department'">
       <label>Name <input v-model="name" maxlength="120" required></label>
@@ -228,58 +259,133 @@ async function save() {
     </label>
     <div class="button-row">
       <button class="primary" :disabled="busy">{{ editor === 'template' ? 'Apply template' : 'Save' }}</button>
-      <button type="button" class="secondary" :disabled="busy" @click="editor = null">Cancel</button>
+      <button type="button" class="secondary" :disabled="busy" @click="closeEditor">Cancel</button>
     </div>
   </form>
+  </dialog>
 
-  <div v-if="!loading" class="organisation-grid">
-    <section class="panel">
-      <div class="section-heading">
-        <h2>Branches</h2>
-        <button v-if="manager" class="secondary" @click="open('branch')">Add branch</button>
-      </div>
+  <section v-if="!loading" class="panel workspace-surface structure-workspace" aria-label="Branches and services">
+    <div v-if="branches.length" class="structure-context">
+      <label>Branch
+        <select :value="branchId" @change="selectBranch(Number(($event.target as HTMLSelectElement).value))">
+          <option v-for="item in branches" :key="item.id" :value="item.id">{{ item.name }}{{ item.active ? '' : ' (inactive)' }}</option>
+        </select>
+      </label>
       <label>Display
         <select v-model="view"><option value="list">List</option><option value="hierarchy">Hierarchy</option></select>
       </label>
-      <p v-if="!branches.length">No branches are available.</p>
+      <div v-if="branch" class="structure-branch-meta">
+        <strong>{{ branch.code }}</strong>
+        <span>{{ branch.timezone }}<template v-if="branch.address"> · {{ branch.address }}</template></span>
+      </div>
+      <div v-if="branch" class="button-row">
+        <button v-if="mayEdit" class="secondary" @click="open('branch', branch)">Edit branch</button>
+        <button v-if="manager && templates.length" class="secondary" @click="open('template')">Apply industry template</button>
+      </div>
+    </div>
+    <p v-else class="structure-empty">No branches are available.</p>
+    <details v-if="view === 'hierarchy' && branches.length > 1" open class="structure-tree">
+      <summary>Branch hierarchy</summary>
       <ul class="record-list">
-        <li v-for="{ record, depth } in branchRows" :key="record.id" :style="{ paddingInlineStart: Math.min(depth, 6) + 'rem' }">
+        <li v-for="{ record, depth } in branchRows" :key="record.id" :style="{ paddingInlineStart: Math.min(depth, 4) + 'rem' }">
           <button type="button" class="text-button" :aria-pressed="record.id === branchId" @click="selectBranch(record.id)">{{ record.name }}</button>
           <span v-if="!record.active">Inactive</span>
         </li>
       </ul>
-    </section>
-
-    <section v-if="branch" class="panel">
-      <div class="section-heading">
-        <h2>{{ branch.name }}</h2>
-        <button v-if="mayEdit" class="secondary" @click="open('branch', branch)">Edit branch</button>
+    </details>
+    <template v-if="branch">
+      <nav class="workspace-segments" aria-label="Branch records">
+        <button type="button" :aria-pressed="tab === 'departments'" @click="tab = 'departments'">Departments <span>{{ visibleDepartments.length }}</span></button>
+        <button type="button" :aria-pressed="tab === 'categories'" @click="tab = 'categories'">Service categories <span>{{ visibleCategories.length }}</span></button>
+      </nav>
+      <div :key="tab" class="workspace-reveal">
+        <div class="structure-toolbar">
+          <label><span class="sr-only">Search {{ tab === 'departments' ? 'departments' : 'service categories' }}</span>
+            <input v-model="search" type="search" :placeholder="tab === 'departments' ? 'Find a department' : 'Find a category'">
+          </label>
+          <button v-if="tab === 'departments' && mayEdit" class="primary" @click="open('department')">Add department</button>
+          <button v-if="tab === 'categories' && mayEdit && visibleDepartments.length" class="primary" @click="open('category')">Add category</button>
+        </div>
+        <p v-if="!total" class="structure-empty">{{ search.trim() ? 'No records match your search.' : tab === 'departments' ? 'No departments are available.' : 'No service categories are available.' }}</p>
+        <table v-else-if="tab === 'departments'" class="workspace-table">
+          <caption class="sr-only">Departments</caption>
+          <thead><tr><th scope="col">Department</th><th scope="col">Status</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            <tr v-for="{ record, depth } in matchingDepartments.slice(offset, offset + pageSize)" :key="record.id">
+              <td><div :style="{ paddingInlineStart: Math.min(depth, 3) * .5 + 'rem' }"><strong>{{ record.name }}</strong><small>{{ record.code }}</small></div></td>
+              <td><span class="queue-status" :class="{ 'structure-active': record.active }">{{ record.active ? 'Active' : 'Inactive' }}</span></td>
+              <td v-if="mayEdit"><button class="text-button" @click="open('department', record)">Edit<span class="sr-only"> department {{ record.name }}</span></button></td>
+            </tr>
+          </tbody>
+        </table>
+        <table v-else class="workspace-table">
+          <caption class="sr-only">Service categories</caption>
+          <thead><tr><th scope="col">Service and category</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            <tr v-for="item in matchingCategories.slice(offset, offset + pageSize)" :key="item.id">
+              <td><strong>{{ item.category }}</strong><small>{{ item.service }}<template v-if="departmentNames.get(item.department_id) && departmentNames.get(item.department_id) !== item.service"> · {{ departmentNames.get(item.department_id) }}</template></small></td>
+              <td v-if="mayEdit"><button class="text-button" @click="open('category', item)">Edit<span class="sr-only"> category {{ item.category }}</span></button></td>
+            </tr>
+          </tbody>
+        </table>
+        <footer v-if="total" class="structure-pagination">
+          <span aria-live="polite">{{ offset + 1 }}–{{ Math.min(offset + pageSize, total) }} of {{ total }}</span>
+          <div v-if="pageCount > 1" class="button-row">
+            <button type="button" class="secondary" :disabled="page === 1" @click="page--">Previous</button>
+            <button type="button" class="secondary" :disabled="page === pageCount" @click="page++">Next</button>
+          </div>
+        </footer>
       </div>
-      <p>{{ branch.code }} · {{ branch.timezone }}</p>
-      <p v-if="branch.address">{{ branch.address }}</p>
-      <div class="section-heading">
-        <h3>Departments</h3>
-        <button v-if="mayEdit" class="secondary" @click="open('department')">Add department</button>
-      </div>
-      <p v-if="!departmentRows.length">No departments are available.</p>
-      <ul class="record-list">
-        <li v-for="{ record, depth } in departmentRows" :key="record.id" :style="{ paddingInlineStart: Math.min(depth, 6) + 'rem' }">
-          <span>{{ record.name }}<template v-if="!record.active"> · Inactive</template></span>
-          <button v-if="mayEdit" class="text-button" @click="open('department', record)">Edit<span class="sr-only"> department {{ record.name }}</span></button>
-        </li>
-      </ul>
-      <div class="section-heading">
-        <h3>Service categories</h3>
-        <button v-if="mayEdit && visibleDepartments.length" class="secondary" @click="open('category')">Add category</button>
-      </div>
-      <p v-if="!visibleCategories.length">No service categories are available.</p>
-      <ul class="record-list">
-        <li v-for="item in visibleCategories" :key="item.id">
-          <span>{{ item.service }} · {{ item.category }}</span>
-          <button v-if="mayEdit" class="text-button" @click="open('category', item)">Edit<span class="sr-only"> category {{ item.category }}</span></button>
-        </li>
-      </ul>
-      <button v-if="manager && templates.length" class="secondary" @click="open('template')">Apply industry template</button>
-    </section>
-  </div>
+    </template>
+  </section>
 </template>
+
+<style scoped>
+.structure-dialog {
+  width: min(36rem, calc(100% - 1.5rem));
+  max-height: min(90dvh, 48rem);
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: .875rem;
+  background: var(--surface);
+  color: inherit;
+  box-shadow: 0 16px 48px rgb(18 37 49 / 20%);
+}
+.structure-dialog::backdrop { background: rgb(18 37 49 / 40%); }
+.structure-editor-form { padding: 1rem; }
+.structure-editor-form .button-row {
+  position: sticky;
+  bottom: 0;
+  padding-block: .625rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .structure-dialog[open] { animation: workspace-appear 170ms var(--motion-ease) both; }
+}
+.structure-context, .structure-toolbar, .structure-pagination {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .625rem;
+  padding: .75rem 1rem;
+}
+.structure-context { align-items: end; background: var(--surface-raised); border-radius: inherit; }
+.structure-context label:first-child { flex: 1 1 11rem; max-width: 22rem; }
+.structure-context label select { width: 100%; }
+.structure-branch-meta { flex: 1 1 9rem; align-self: center; overflow-wrap: anywhere; }
+.structure-branch-meta span { display: block; color: var(--muted); font-size: .8125rem; }
+.structure-toolbar, .structure-pagination { justify-content: space-between; align-items: center; }
+.structure-toolbar input { width: 100%; }
+.structure-pagination { border-top: 1px solid var(--border); color: var(--muted); font-size: .8125rem; }
+.structure-pagination .secondary { min-height: 2.25rem; }
+.structure-tree, .structure-empty { padding: .75rem 1rem; }
+.structure-tree summary { cursor: pointer; }
+.structure-active { background: var(--accent-soft); color: var(--accent-hover); }
+@media (max-width: 480px) {
+  .workspace-segments button { padding-inline: .45rem; gap: .25rem; font-size: .8125rem; }
+  .structure-context .button-row { width: 100%; }
+  .structure-context label:first-child { max-width: none; }
+  .structure-toolbar label { flex: 1 1 8rem; }
+}
+</style>

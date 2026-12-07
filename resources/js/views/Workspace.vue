@@ -254,7 +254,7 @@ function revoke() {
           <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
           <template v-else-if="page === '/settings'">
             <h1>Organisation settings</h1>
-            <form v-if="settings && settingsOptions" class="panel" @submit.prevent="saveSettings">
+            <form v-if="settings && settingsOptions" class="panel workspace-surface settings-fields" @submit.prevent="saveSettings">
               <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
               <label>Industry
                 <select v-model="settings.industry" required>

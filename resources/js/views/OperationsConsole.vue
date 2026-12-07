@@ -59,11 +59,16 @@ onMounted(refresh)
 </script>
 
 <template>
-  <h1>Operations</h1>
-  <p><RouterLink to="/notification-templates">Notification templates</RouterLink></p>
-  <p><button type="button" class="secondary" :disabled="Object.values(busy).some(Boolean)" @click="refresh">Refresh operations</button></p>
+  <header class="queue-heading">
+    <h1>Operations</h1>
+    <div class="button-row">
+      <RouterLink class="secondary workspace-action" to="/notification-templates">Notification templates</RouterLink>
+      <button type="button" class="secondary" :disabled="Object.values(busy).some(Boolean)" @click="refresh">Refresh operations</button>
+    </div>
+  </header>
+  <div class="workspace-columns operations-layout">
 
-  <section class="panel" aria-labelledby="operations-health">
+  <section class="panel workspace-surface" aria-labelledby="operations-health">
     <h2 id="operations-health">System health</h2>
     <p v-if="errors.status" class="error" role="alert">{{ errors.status }}</p>
     <p v-if="busy.status" role="status">Checking system health…</p>
@@ -79,7 +84,7 @@ onMounted(refresh)
     </dl>
   </section>
 
-  <section class="panel" aria-labelledby="operations-retention">
+  <section class="panel workspace-surface" aria-labelledby="operations-retention">
     <h2 id="operations-retention">Feedback retention</h2>
     <p v-if="errors.retention" class="error" role="alert">{{ errors.retention }}</p>
     <p v-if="busy.retention" role="status">Checking retention…</p>
@@ -101,7 +106,7 @@ onMounted(refresh)
     </template>
   </section>
 
-  <section class="panel" aria-labelledby="operations-audit">
+  <section class="panel workspace-surface" aria-labelledby="operations-audit">
     <h2 id="operations-audit">Audit history</h2>
     <form class="operations-filter" @submit.prevent="filterAudit">
       <label>Audit action
@@ -128,11 +133,13 @@ onMounted(refresh)
       </button>
     </template>
   </section>
+  </div>
 </template>
 
 <style scoped>
-section { margin-bottom: 1rem; }
-.operations-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; }
+[aria-labelledby="operations-audit"] { grid-column: 1 / -1; }
+.operations-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; margin-top: .75rem; }
+.operations-metrics > div { padding: .625rem; background: var(--surface-raised); border: 1px solid var(--border); border-radius: .5rem; overflow-wrap: anywhere; }
 .operations-metrics dt { font-size: .875rem; }
 .operations-metrics dd { font-weight: 650; margin: .25rem 0 0; }
 .operations-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }

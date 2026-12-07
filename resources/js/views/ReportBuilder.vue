@@ -91,15 +91,17 @@ function remove() {
 </script>
 
 <template>
-  <h1>Report builder</h1>
-  <p><RouterLink to="/reports">Back to reports and actions</RouterLink></p>
+  <header class="queue-heading">
+    <h1>Report builder</h1>
+    <RouterLink class="secondary workspace-action" to="/reports">Back to reports and actions</RouterLink>
+  </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="busy" role="status">Working on report…</p>
   <button v-if="!catalogue && error" type="button" class="secondary" :disabled="busy" @click="perform(load)">Reload report builder</button>
 
-  <template v-if="catalogue">
-    <section class="panel" aria-labelledby="saved-reports-heading">
+  <div v-if="catalogue" class="workspace-columns builder-layout">
+    <section class="panel workspace-surface" aria-labelledby="saved-reports-heading">
       <h2 id="saved-reports-heading">Saved reports</h2>
       <p v-if="!catalogue.data.length">No saved reports on this page.</p>
       <ul v-else class="record-list">
@@ -114,31 +116,35 @@ function remove() {
       </div>
     </section>
 
-    <form class="panel" aria-labelledby="report-definition" @submit.prevent="save">
+    <form class="panel workspace-surface" aria-labelledby="report-definition" @submit.prevent="save">
       <h2 id="report-definition">Report definition</h2>
-      <label>Report name <input v-model.trim="name" maxlength="100" required :disabled="busy"></label>
-      <label>Days including today (UTC) <input v-model.number="draft.days" type="number" min="1" max="366" required :disabled="busy"></label>
-      <label>Branch
-        <select v-model="draft.branch_id" :disabled="busy" @change="draft.department_id = null">
-          <option :value="null">All permitted branches</option>
-          <option v-for="branch in catalogue.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
-        </select>
-      </label>
-      <label>Department
-        <select v-model="draft.department_id" :disabled="busy">
-          <option :value="null">All permitted departments</option>
-          <option v-for="department in departments" :key="department.id" :value="department.id">
-            {{ !draft.branch_id ? (catalogue.branches.find(branch => branch.id === department.branch_id)?.name ?? 'Branch') + ' · ' : '' }}{{ department.name }}
-          </option>
-        </select>
-      </label>
+      <div class="settings-fields builder-fields">
+        <label>Report name <input v-model.trim="name" maxlength="100" required :disabled="busy"></label>
+        <label>Days including today (UTC) <input v-model.number="draft.days" type="number" min="1" max="366" required :disabled="busy"></label>
+        <label>Branch
+          <select v-model="draft.branch_id" :disabled="busy" @change="draft.department_id = null">
+            <option :value="null">All permitted branches</option>
+            <option v-for="branch in catalogue.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
+          </select>
+        </label>
+        <label>Department
+          <select v-model="draft.department_id" :disabled="busy">
+            <option :value="null">All permitted departments</option>
+            <option v-for="department in departments" :key="department.id" :value="department.id">
+              {{ !draft.branch_id ? (catalogue.branches.find(branch => branch.id === department.branch_id)?.name ?? 'Branch') + ' · ' : '' }}{{ department.name }}
+            </option>
+          </select>
+        </label>
+      </div>
       <fieldset :disabled="busy">
         <legend>Metrics</legend>
-        <p>Choose up to 12 metrics.</p>
-        <label v-for="metric in catalogue.metrics" :key="metric.key" class="check-label">
-          <input v-model="draft.metrics" type="checkbox" :value="metric.key" :disabled="draft.metrics.length >= 12 && !draft.metrics.includes(metric.key)">
-          {{ metric.label }}
-        </label>
+        <p class="builder-counter">{{ draft.metrics.length }} of 12 selected</p>
+        <div class="builder-metrics">
+          <label v-for="metric in catalogue.metrics" :key="metric.key" class="check-label">
+            <input v-model="draft.metrics" type="checkbox" :value="metric.key" :disabled="draft.metrics.length >= 12 && !draft.metrics.includes(metric.key)">
+            {{ metric.label }}
+          </label>
+        </div>
       </fieldset>
       <div class="button-row">
         <button type="button" class="secondary" :disabled="busy || !draft.metrics.length" @click="run">Run report</button>
@@ -152,7 +158,7 @@ function remove() {
       </div>
     </form>
 
-    <section v-if="preview" class="panel" aria-labelledby="report-output">
+    <section v-if="preview" class="panel workspace-surface report-output workspace-reveal" aria-labelledby="report-output">
       <h2 id="report-output">Report results</h2>
       <p>{{ preview.filters.from }} through {{ preview.filters.to }} UTC</p>
       <ul class="record-list">
@@ -165,10 +171,28 @@ function remove() {
         </li>
       </ul>
     </section>
-  </template>
+  </div>
 </template>
 
 <style scoped>
-section, form { margin-bottom: 1rem; }
 fieldset { min-width: 0; }
+.builder-fields { display: grid; gap: .625rem; }
+.builder-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .375rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  padding: .5rem;
+}
+.builder-metrics label { padding: .25rem; min-height: 2rem; }
+.builder-counter { margin-block: .25rem .5rem; color: var(--muted); font-size: .875rem; }
+.report-output { grid-column: 1 / -1; }
+.report-output li strong { color: var(--accent-hover); font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+@media (min-width: 1000px) {
+  .builder-layout { grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.4fr); }
+}
 </style>
