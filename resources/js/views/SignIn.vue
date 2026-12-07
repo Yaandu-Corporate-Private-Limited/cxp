@@ -14,7 +14,7 @@ const challenge = ref(props.mode === 'sso')
 const enterpriseSso = document.getElementById('app')?.dataset.enterpriseSso === 'enabled'
 const recovery = ref(false)
 const busy = ref(false)
-const message = ref('')
+const message = ref(route.query.password === 'changed' ? 'Password changed. Sign in with your new password.' : '')
 const error = ref(route.query.sso === 'failed' ? 'Enterprise sign-in could not be completed. Try again or use your staff password.' : '')
 
 async function submit() {
@@ -52,7 +52,9 @@ async function submit() {
     }
     await router.push('/')
   } catch (failure) {
-    error.value = errorMessage(failure, 'The request could not be completed. Try again.')
+    const unavailable = props.mode === 'forgot' && (failure as { response?: { status?: number } }).response?.status === 503
+    error.value = unavailable ? 'Password reset email is unavailable. Contact your organisation administrator.'
+      : errorMessage(failure, 'The request could not be completed. Try again.')
   } finally {
     busy.value = false
   }

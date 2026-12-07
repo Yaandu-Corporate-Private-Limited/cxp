@@ -16,14 +16,20 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class StaffController
 {
-    public function index(): JsonResponse
+    public function index(Request $request, StaffRoleCatalogue $catalogue): JsonResponse
     {
+        $roles = collect($catalogue->definitions());
+
         return response()->json([
             'data' => User::query()->select(['id', 'name', 'email', 'active', 'is_administrator'])
                 ->selectRaw('exists (select 1 from staff_invitations where staff_invitations.user_id = users.id) as invitation_pending')
                 ->withCasts(['invitation_pending' => 'boolean'])->orderBy('name')->get(),
-            'roles' => collect(config('staff_roles'))->map(fn (array $role) => $role['scope']),
-            'permissions' => collect(config('staff_roles'))->map(fn (array $role) => $role['permissions']),
+            'roles' => $roles->map(fn (array $role) => $role['scope']),
+            'permissions' => $roles->map(fn (array $role) => $role['permissions']),
+            'custom_roles' => $roles->filter(fn (array $role): bool => isset($role['name'])),
+            'assignable_permissions' => $request->user()->is_administrator
+                ? collect(['installation', 'branch', 'department'])->mapWithKeys(fn (string $scope): array => [$scope => $catalogue->assignablePermissions($scope)])
+                : [],
             'grants' => DB::table('staff_grants')->whereNull('revoked_at')->orderBy('id')->get(),
         ]);
     }
@@ -109,17 +115,54 @@ class StaffController
         return response()->json(['message' => 'Staff status saved.']);
     }
 
-    public function grant(Request $request, int $user): JsonResponse
+    public function saveRole(Request $request, StaffRoleCatalogue $catalogue, ?string $role = null): JsonResponse
     {
+        abort_unless($request->user()->is_administrator, 403);
+
+        return DB::transaction(function () use ($request, $catalogue, $role): JsonResponse {
+            $existing = $role === null ? null : DB::table('custom_staff_roles')->where('key', $role)->lockForUpdate()->first();
+            abort_if($role !== null && $existing === null, 404);
+            $scope = $existing?->scope ?? $request->input('scope');
+            $values = $request->validate([
+                'name' => ['required', 'string', 'max:80'],
+                'scope' => $existing === null ? ['required', Rule::in(['installation', 'branch', 'department'])] : ['prohibited'],
+                'permissions' => ['required', 'array', 'min:1', 'max:60'],
+                'permissions.*' => ['required', 'string', 'distinct', Rule::in($catalogue->assignablePermissions(is_string($scope) ? $scope : ''))],
+            ]);
+
+            $fields = [
+                'name' => $values['name'],
+                'permissions' => json_encode(array_values($values['permissions']), JSON_THROW_ON_ERROR),
+                'updated_at' => now(),
+            ];
+            if ($existing === null) {
+                $key = 'custom_'.strtolower((string) Str::ulid());
+                $id = DB::table('custom_staff_roles')->insertGetId([
+                    ...$fields, 'key' => $key, 'scope' => $values['scope'], 'created_at' => now(),
+                ]);
+            } else {
+                $key = $existing->key;
+                $id = $existing->id;
+                DB::table('custom_staff_roles')->where('id', $id)->update($fields);
+            }
+            $this->audit($request, $existing === null ? 'staff.role.created' : 'staff.role.updated', $id);
+
+            return response()->json(['key' => $key], $existing === null ? 201 : 200);
+        });
+    }
+
+    public function grant(Request $request, StaffRoleCatalogue $catalogue, int $user): JsonResponse
+    {
+        $roles = $catalogue->definitions();
         $values = $request->validate([
-            'role' => ['required', Rule::in(array_keys(config('staff_roles')))],
+            'role' => ['required', Rule::in(array_keys($roles))],
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')],
             'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('branch_id', (int) $request->input('branch_id'))],
             'expires_at' => ['nullable', 'date', 'after:now', 'before:1 year'],
         ]);
         $branch = $values['branch_id'] ?? null;
         $department = $values['department_id'] ?? null;
-        $scope = config('staff_roles')[$values['role']]['scope'];
+        $scope = $roles[$values['role']]['scope'];
         if (match ($scope) {
             'installation' => $branch !== null || $department !== null,
             'branch' => $branch === null || $department !== null,

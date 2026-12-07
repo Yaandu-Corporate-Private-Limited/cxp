@@ -125,6 +125,63 @@ paths:
       summary: List staff, role definitions and grants for organisation administrators
       responses:
         '200': {description: Staff and grants}
+  /api/v1/staff/password:
+    put:
+      summary: Change a verified staff member's password and revoke their sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: {type: string, format: password}
+                password: {type: string, format: password, minLength: 12}
+                password_confirmation: {type: string, format: password}
+      responses:
+        '200': {description: Password changed and staff sessions revoked}
+        '403': {description: Verified staff session required}
+        '422': {description: Incorrect current password or invalid replacement}
+        '429': {description: Too many attempts}
+  /api/v1/staff/roles:
+    post:
+      summary: Create an installation administrator-defined role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scope, permissions]
+              properties:
+                name: {type: string, maxLength: 80}
+                scope: {type: string, enum: [installation, branch, department]}
+                permissions: {type: array, minItems: 1, uniqueItems: true, items: {type: string}}
+      responses:
+        '201': {description: Custom role created}
+        '403': {description: Installation administrator required}
+        '422': {description: Invalid role or permission for the selected scope}
+  /api/v1/staff/roles/{role}:
+    put:
+      summary: Change a custom role's name and permissions for all of its grants
+      parameters:
+        - {name: role, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, permissions]
+              properties:
+                name: {type: string, maxLength: 80}
+                permissions: {type: array, minItems: 1, uniqueItems: true, items: {type: string}}
+      responses:
+        '200': {description: Custom role updated}
+        '403': {description: Installation administrator required}
+        '404': {description: Custom role missing}
+        '422': {description: Invalid permissions or attempted scope change}
   /api/v1/staff/invitations:
     post:
       summary: Send or reissue a one-time email invitation

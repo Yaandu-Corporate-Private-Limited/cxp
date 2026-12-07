@@ -106,6 +106,16 @@ class FoundationTest extends TestCase
             ->assertOk()->assertExactJson($known->json());
     }
 
+    public function test_production_password_reset_is_explicitly_unavailable_with_array_mail(): void
+    {
+        $this->app->instance('env', 'production');
+        config(['mail.default' => 'array']);
+        $this->withSession(['_token' => 'synthetic-csrf-token'])->withHeader('X-CSRF-TOKEN', 'synthetic-csrf-token')
+            ->postJson('/forgot-password', ['email' => 'synthetic@example.test'])
+            ->assertServiceUnavailable()
+            ->assertJsonPath('message', 'Password reset email is unavailable. Contact your organisation administrator.');
+    }
+
     public function test_reset_changes_password_and_revokes_only_the_affected_staff_sessions(): void
     {
         $staff = User::factory()->create();

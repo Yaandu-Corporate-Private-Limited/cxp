@@ -144,6 +144,46 @@ class OrganisationAccessTest extends TestCase
         $this->getJson('/api/v1/branches/'.$branch)->assertNotFound();
     }
 
+    public function test_administrator_defines_and_updates_a_branch_scoped_role(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $staff = User::factory()->create();
+        $north = DB::table('branches')->insertGetId($this->bareBranch('North'));
+        $south = DB::table('branches')->insertGetId($this->bareBranch('South'));
+        $this->signIn($admin);
+        $role = ['name' => 'Reception reviewer', 'scope' => 'branch', 'permissions' => ['structure.view']];
+        $key = $this->postJson('/api/v1/staff/roles', $role)->assertCreated()->json('key');
+        $this->postJson('/api/v1/staff/roles', [...$role, 'permissions' => ['organisation.manage']])->assertUnprocessable();
+        $this->postJson("/api/v1/staff/{$staff->id}/grants", ['role' => $key, 'branch_id' => $north])->assertCreated();
+        $this->signIn($staff);
+        $this->getJson("/api/v1/branches/$north")->assertOk();
+        $this->getJson("/api/v1/branches/$south")->assertNotFound();
+        $this->postJson('/api/v1/staff/roles', $role)->assertForbidden();
+
+        $this->signIn($admin);
+        $this->putJson("/api/v1/staff/roles/$key", $role)->assertUnprocessable();
+        $this->putJson("/api/v1/staff/roles/$key", ['name' => $role['name'], 'permissions' => ['feedback.view']])->assertOk();
+        $this->signIn($staff);
+        $this->getJson("/api/v1/branches/$north")->assertNotFound();
+    }
+
+    public function test_staff_password_change_requires_the_current_password_and_revokes_sessions(): void
+    {
+        $staff = User::factory()->create(['password' => 'synthetic-old-password']);
+        $this->signIn($staff);
+        DB::table('sessions')->insert(['id' => 'synthetic-other-session', 'user_id' => $staff->id, 'payload' => '', 'last_activity' => time()]);
+        $change = [
+            'current_password' => 'synthetic-old-password',
+            'password' => 'synthetic-new-password',
+            'password_confirmation' => 'synthetic-new-password',
+        ];
+        $this->putJson('/api/v1/staff/password', [...$change, 'current_password' => 'wrong'])->assertUnprocessable();
+        $this->putJson('/api/v1/staff/password', $change)->assertOk();
+        $this->assertTrue(Hash::check($change['password'], $staff->fresh()->password));
+        $this->assertDatabaseMissing('sessions', ['id' => 'synthetic-other-session']);
+        $this->assertGuest('web');
+    }
+
     private function signIn(User $staff): void
     {
         $staff->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();

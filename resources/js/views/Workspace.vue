@@ -145,6 +145,18 @@ function savePreferences() {
   })
 }
 
+const changePasswordOpen = ref(false)
+const passwordChange = ref({ current_password: '', password: '', password_confirmation: '' })
+
+function changePassword() {
+  return perform(async () => {
+    await api.put('/api/v1/staff/password', passwordChange.value)
+    passwordChange.value = { current_password: '', password: '', password_confirmation: '' }
+    session.staff = null
+    await router.replace({ path: '/login', query: { password: 'changed' } })
+  })
+}
+
 function revoke() {
   return perform(async () => {
     await api.delete('/api/v1/staff/other-sessions')
@@ -287,6 +299,19 @@ function revoke() {
                 <button v-if="session.staff.verified" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
               </template>
               <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
+            </section>
+            <section v-if="session.staff.verified" class="panel structure-editor" aria-labelledby="password-section">
+              <div class="section-heading">
+                <h2 id="password-section">Password</h2>
+                <button type="button" class="secondary" :aria-expanded="changePasswordOpen" @click="changePasswordOpen = !changePasswordOpen">Change password</button>
+              </div>
+              <form v-if="changePasswordOpen" @submit.prevent="changePassword">
+                <p>Changing your password signs you out on all devices.</p>
+                <label>Current password <input v-model="passwordChange.current_password" type="password" autocomplete="current-password" required></label>
+                <label>New password <input v-model="passwordChange.password" type="password" autocomplete="new-password" minlength="12" required></label>
+                <label>Confirm new password <input v-model="passwordChange.password_confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
+                <button class="primary" :disabled="busy">Save new password</button>
+              </form>
             </section>
             <form class="panel structure-editor" @submit.prevent="savePreferences">
               <h2>Preferences</h2>

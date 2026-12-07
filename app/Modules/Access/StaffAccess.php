@@ -102,7 +102,7 @@ class StaffAccess
 
     private function grantQuery(string|array $permission): Builder
     {
-        $roles = array_keys(array_filter(config('staff_roles'), fn (array $role): bool => array_intersect((array) $permission, $role['permissions']) !== []));
+        $roles = array_keys(array_filter(app(StaffRoleCatalogue::class)->definitions(), fn (array $role): bool => array_intersect((array) $permission, $role['permissions']) !== []));
 
         return DB::table('staff_grants as grant')
             ->join('users as grantee', 'grantee.id', '=', 'grant.user_id')

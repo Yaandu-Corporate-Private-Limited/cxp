@@ -11,6 +11,11 @@ const members = ref<Member[]>([])
 const grants = ref<Grant[]>([])
 const roles = ref<Record<string, string>>({})
 const permissions = ref<Record<string, string[]>>({})
+type CustomRole = { name: string; scope: string; permissions: string[] }
+const customRoles = ref<Record<string, CustomRole>>({})
+const assignablePermissions = ref<Record<string, string[]>>({})
+const roleDraft = ref<CustomRole>()
+const editingRole = ref('')
 const branches = ref<Branch[]>([])
 const departments = ref<Department[]>([])
 const current = ref<Member | null>(null)
@@ -32,7 +37,7 @@ const branchDepartments = computed(() => departments.value.filter(item => item.b
 const currentGrants = computed(() => grants.value.filter(item => item.user_id === current.value?.id))
 
 function roleLabel(value: string) {
-  return value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
+  return customRoles.value[value]?.name ?? value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
 }
 
 async function load() {
@@ -41,6 +46,8 @@ async function load() {
   roles.value = staff.data.roles
   permissions.value = staff.data.permissions
   grants.value = staff.data.grants
+  customRoles.value = staff.data.custom_roles
+  assignablePermissions.value = staff.data.assignable_permissions
   branches.value = structure.data.branches
   departments.value = structure.data.departments
   current.value = members.value.find(item => item.id === current.value?.id) ?? null
@@ -88,6 +95,25 @@ function assign() {
     branch.value = null
     department.value = null
   }, 'Role granted.')
+}
+
+function editRole(key = '') {
+  editingRole.value = key
+  const existing = customRoles.value[key]
+  roleDraft.value = existing
+    ? { ...existing, permissions: [...existing.permissions] }
+    : { name: '', scope: 'department', permissions: [] }
+}
+
+function saveRole() {
+  const draft = roleDraft.value
+  if (!draft) return
+  return perform(async () => {
+    const fields = { name: draft.name, permissions: draft.permissions }
+    if (editingRole.value) await api.put('/api/v1/staff/roles/' + editingRole.value, fields)
+    else await api.post('/api/v1/staff/roles', { ...fields, scope: draft.scope })
+    roleDraft.value = undefined
+  }, 'Custom role saved.')
 }
 
 function changeStatus(member: Member) {
@@ -159,6 +185,44 @@ const visibleMembers = computed(() => members.value.filter(member => member.name
       <button class="primary" :disabled="busy">Send invitation</button>
     </form>
   </div>
+
+  <section v-if="!loading && session.staff?.administrator" class="panel feedback-detail structure-editor" aria-labelledby="custom-roles">
+    <div class="section-heading">
+      <h2 id="custom-roles">Custom roles</h2>
+      <button type="button" class="secondary" @click="editRole()">Create role</button>
+    </div>
+    <p>Administrators have access to all modules available in this installation. Use custom roles to give other staff access to the work they need.</p>
+    <ul v-if="Object.keys(customRoles).length" class="record-list">
+      <li v-for="(definition, key) in customRoles" :key="key">
+        <span>{{ definition.name }} · {{ definition.scope }}</span>
+        <button type="button" class="text-button" @click="editRole(key)">Edit {{ definition.name }}</button>
+      </li>
+    </ul>
+    <form v-if="roleDraft" class="structure-editor" @submit.prevent="saveRole">
+      <label>Role name <input v-model="roleDraft.name" maxlength="80" required></label>
+      <label>Role scope
+        <select v-model="roleDraft.scope" :disabled="Boolean(editingRole)" @change="roleDraft.permissions = []">
+          <option value="installation">Entire organisation</option>
+          <option value="branch">One branch</option>
+          <option value="department">One department</option>
+        </select>
+      </label>
+      <fieldset>
+        <legend>Permissions</legend>
+        <p v-if="editingRole">Changing permissions also affects staff who already have this role.</p>
+        <div class="role-permission-options">
+          <label v-for="permission in assignablePermissions[roleDraft.scope]" :key="permission" class="check-label">
+            <input v-model="roleDraft.permissions" type="checkbox" :value="permission">
+            {{ permission.replaceAll('.', ' / ').replaceAll('_', ' ') }}
+          </label>
+        </div>
+      </fieldset>
+      <div class="button-row">
+        <button class="primary" :disabled="busy || !roleDraft.permissions.length">Save role</button>
+        <button type="button" class="secondary" @click="roleDraft = undefined">Cancel</button>
+      </div>
+    </form>
+  </section>
 
   <section v-if="current" class="panel structure-editor">
     <h2>{{ current.name }}</h2>
@@ -233,3 +297,7 @@ const visibleMembers = computed(() => members.value.filter(member => member.name
     </div>
   </section>
 </template>
+
+<style scoped>
+.role-permission-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem; margin-block: .5rem; }
+</style>

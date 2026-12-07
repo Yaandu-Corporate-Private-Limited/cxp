@@ -207,3 +207,9 @@ From **Staff workspace**, use **My tickets** for assigned tickets or **New feedb
 Open a case to see the owner, priority and any required tickets blocking closure. Use **Departmental tickets** to work through those tickets, **Resolution** for responses and customer validation, and **Activity** for the history. Choose **Close case detail** to return to the queue. Account settings and sign-out are available from the avatar.
 
 In **Scheduled reports**, use **New schedule** to request a schedule. **Pending approval**, **Active**, **Disabled**, and **Run history** show their respective schedules or runs.
+
+## Passwords and custom roles
+
+After verifying your authenticator, open **My account → Change password**. Enter the current password and a new password of at least 12 characters. A successful change signs you out on all devices. **Forgot password** on the sign-in page sends a reset link when the installation has a working mail transport. Configure an approved SMTP transport before relying on password reset email.
+
+The installation administrator has access to all modules available in the edition after MFA verification. From **Staff → Custom roles**, create a role with the permissions required for your organisation. Choose whether it applies to the entire organisation, a branch, or a department. Assign it from the staff member’s record, selecting the actual branch or department where required. Custom role permission edits apply to current grants. To change scope, create a new role, move the staff grants, and revoke the old grants.

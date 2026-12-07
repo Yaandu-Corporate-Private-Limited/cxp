@@ -14,6 +14,7 @@ use App\Modules\Feedback\FeedbackAttachmentController;
 use App\Modules\Feedback\FeedbackTranslationController;
 use App\Modules\Feedback\InboxController;
 use App\Modules\Feedback\IntakeController;
+use App\Modules\Identity\ChangeStaffPassword;
 use App\Modules\Improvement\ImprovementController;
 use App\Modules\Intelligence\ReviewController;
 use App\Modules\Management\ManagementAssistantController;
@@ -221,9 +222,12 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::post('/feedback-channels', [ChannelController::class, 'create']);
     Route::put('/feedback-channels/{id}', [ChannelController::class, 'update'])->whereNumber('id');
 
+    Route::put('/staff/password', ChangeStaffPassword::class)->middleware('throttle:6,1');
     Route::put('/staff/preferences', [StaffController::class, 'preferences']);
     Route::middleware('can:manage-organisation')->group(function (): void {
         Route::get('/staff', [StaffController::class, 'index']);
+        Route::post('/staff/roles', [StaffController::class, 'saveRole']);
+        Route::put('/staff/roles/{role}', [StaffController::class, 'saveRole'])->where('role', 'custom_[0-9a-z]{26}');
         Route::post('/staff/invitations', [StaffController::class, 'invite'])->middleware('throttle:20,1');
         Route::put('/staff/{user}/status', [StaffController::class, 'status'])->whereNumber('user');
         Route::post('/staff/{user}/grants', [StaffController::class, 'grant'])->whereNumber('user');
