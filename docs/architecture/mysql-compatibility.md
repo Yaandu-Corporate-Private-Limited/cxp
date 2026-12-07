@@ -2,7 +2,7 @@
 
 The shared-hosting request adds MySQL-compatible engines as deployment targets. Hostinger Web Hosting uses MariaDB. Configure `DB_CONNECTION=mariadb` there and `DB_CONNECTION=mysql` on MySQL. Existing PostgreSQL installations continue to use the PostgreSQL schema and triggers. MySQL uses InnoDB and database triggers for mandatory ticket closure. Run migrations in a maintenance window with concurrent writes disabled. The database migration account needs trigger creation privileges.
 
-Provision a fresh database, set `DB_CONNECTION=mysql`, and run `php artisan migrate --force`. Configure database credentials on the host. Run application tests against a disposable instance of the same engine and version before deployment. On a shared host, separately verify the PHP version and extensions, the Laravel `public/` document root, background job scheduling, and the required private storage and backup controls.
+Provision a fresh database, set the connection driver for the target engine, and run `php artisan migrate --force`. Configure database credentials on the host. Run application tests against a disposable instance of the same engine and version before deployment. On a shared host, separately verify the PHP version and extensions, the Laravel `public/` document root, background job scheduling, and the required private storage and backup controls.
 
 ## Existing installations
 
@@ -11,3 +11,11 @@ A Laravel migration creates or upgrades the destination schema. It does not copy
 ## Verification
 
 `php artisan test --compact` passed all 74 tests against disposable PostgreSQL 17, MySQL 8.4, and MariaDB 10.11 containers. Each run exercised the case-closure race with two database connections. SQLite passed 73 tests and skipped that engine-specific test. The CI workflow checks both MySQL-family engines on future changes. Host-specific privileges, background execution, and live database transfer are pending.
+
+## Hostinger shared hosting preflight
+
+The locked production dependencies require PHP 8.4.1 or later. Set a supported PHP 8.4 patch release for both web requests and cron, then run `composer check-platform-reqs --no-dev` using that PHP binary.
+
+Use a deployment directory outside the public document root and expose only Laravel's `public/` directory. Build Vite assets from the selected Git revision and keep `.env`, vendor files and private storage outside the web root. Verify HTTPS and readiness before accepting real traffic.
+
+For a deployment without Redis or a persistent worker, configure `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`, and `BROADCAST_CONNECTION=null`. Realtime broadcasting is disabled for this deployment. Verify the scheduled commands and a bounded queue worker under the actual hPanel cron limits. A worker using `--stop-when-empty`, `--max-time`, and a timeout below `retry_after` can run periodically. Prevent overlapping workers and test job completion and recovery from a forced termination before enabling traffic. Verify that the actual database user can create and use the case-closure triggers with synthetic records in an isolated database.
