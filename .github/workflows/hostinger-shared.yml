@@ -1,0 +1,77 @@
+name: Stage Yaandu on Hostinger shared hosting
+
+on:
+  push:
+    branches: [codex/mysql-shared-hosting]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostinger-health-staging
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/codex/mysql-shared-hosting'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, bcmath, intl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build release from GitHub
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          stage=$(mktemp -d)
+          git archive HEAD | tar -xf - -C "$stage"
+          cp -R public/build "$stage/public/build"
+          composer install --working-dir="$stage" --no-dev --prefer-dist --no-interaction --no-scripts --optimize-autoloader
+          umask 077
+          tar -czf "$RUNNER_TEMP/yaandu-release.tar.gz" -C "$stage" .
+      - name: Stage release outside the web root
+        env:
+          HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_HEALTH_SSH_PRIVATE_KEY }}
+          HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_HEALTH_SSH_KNOWN_HOSTS }}
+          HOSTINGER_SSH_TARGET: ${{ vars.HOSTINGER_HEALTH_SSH_TARGET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${HOSTINGER_SSH_PRIVATE_KEY:?Set the Hostinger deployment key secret}"
+          : "${HOSTINGER_SSH_KNOWN_HOSTS:?Set the verified Hostinger host key secret}"
+          : "${HOSTINGER_SSH_TARGET:?Set the shared hosting SSH username and hostname}"
+          [[ "$HOSTINGER_SSH_TARGET" =~ ^[a-zA-Z0-9_]+@[a-zA-Z0-9.-]+$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf -- "$keydir"' EXIT
+          printf '%s\n' "$HOSTINGER_SSH_PRIVATE_KEY" > "$keydir/key"
+          printf '%s\n' "$HOSTINGER_SSH_KNOWN_HOSTS" > "$keydir/known_hosts"
+          options=(-i "$keydir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts")
+          archive=".yaandu-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
+          scp -P 65002 "${options[@]}" "$RUNNER_TEMP/yaandu-release.tar.gz" "$HOSTINGER_SSH_TARGET:$archive"
+          ssh -p 65002 "${options[@]}" "$HOSTINGER_SSH_TARGET" bash -s -- "$GITHUB_SHA" "$archive" <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          archive="$HOME/$2"
+          base="$HOME/domains/health.yaandu.com/yaandu-releases"
+          mkdir -p "$base"
+          stage=$(mktemp -d "$base/.$1.XXXXXX")
+          trap 'rm -f -- "$archive"' EXIT
+          tar -xzf "$archive" -C "$stage"
+          /opt/alt/php84/usr/bin/php "$stage/artisan" --version
+          printf 'Staged release: %s\n' "$stage"
+          REMOTE
