@@ -32,6 +32,7 @@ jobs:
           cache: npm
       - name: Build release from GitHub
         run: |
+          composer audit --locked --no-dev
           npm ci
           npm run typecheck
           npm test
@@ -60,7 +61,7 @@ jobs:
           trap 'rm -rf -- "$keydir"' EXIT
           printf '%s\n' "$HOSTINGER_SSH_PRIVATE_KEY" > "$keydir/key"
           printf '%s\n' "$HOSTINGER_SSH_KNOWN_HOSTS" > "$keydir/known_hosts"
-          options=(-i "$keydir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts")
+          options=(-i "$keydir/key" -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts")
           archive=".yaandu-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
           scp -P 65002 "${options[@]}" "$RUNNER_TEMP/yaandu-release.tar.gz" "$HOSTINGER_SSH_TARGET:$archive"
           stage=$(ssh -p 65002 "${options[@]}" "$HOSTINGER_SSH_TARGET" bash -s -- "$GITHUB_SHA" "$archive" <<'REMOTE'
