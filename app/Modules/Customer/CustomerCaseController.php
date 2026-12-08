@@ -20,9 +20,20 @@ class CustomerCaseController
         $case = $this->authenticated($request);
         $latest = $this->validation->latest($case->id);
 
+        $conversation = $responses->customerProjection($case->id);
+        $progress = match (true) {
+            $latest?->state === 'pending' => 'awaiting_confirmation',
+            $case->status === 'closed' && $latest?->state === 'unverified_closed' => 'closed_unconfirmed',
+            $case->status === 'closed' => 'closed',
+            $latest?->state === 'rejected' => 'reopened',
+            $conversation['messages'] !== [] => 'update_available',
+            DB::table('tickets')->where('case_id', $case->id)->where('status', '<>', 'open')->exists() => 'in_progress',
+            default => 'under_review',
+        };
+
         return $this->json([
-            'reference' => $case->reference, 'status' => $case->status,
-            ...$responses->customerProjection($case->id),
+            'reference' => $case->reference, 'status' => $case->status, 'progress' => $progress,
+            ...$conversation,
             'replies' => $this->messages($case->id),
             'validation' => $latest === null ? null : [
                 'id' => $latest->id, 'state' => $latest->state, 'follow_ups' => $latest->follow_ups,

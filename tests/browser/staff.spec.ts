@@ -4,7 +4,24 @@ async function openStaffScreen(page: Page, name: string) {
   await expect(page.getByLabel('Account menu', { exact: true })).toBeVisible()
   const open = page.getByRole('button', { name: 'Show navigation' })
   if (await open.isVisible()) await open.click()
-  await page.getByRole('navigation', { name: 'Staff navigation' }).getByRole('link', { name, exact: true }).click()
+  const navigation = page.getByRole('navigation', { name: 'Staff navigation' })
+  const destination = navigation.getByRole('link', { name, exact: true })
+  const submenus: Record<string, string> = {
+    'Feedback inbox': 'Feedback',
+    Cases: 'Casework',
+    Tickets: 'Casework',
+    'Reports and actions': 'Reporting',
+    'Organisation structure': 'Organisation',
+    'Organisation settings': 'Organisation',
+    'Guided setup': 'Organisation',
+    Operations: 'System settings',
+    'Integration connections': 'System settings',
+    'Workflow policies': 'System settings',
+  }
+  if (submenus[name] && !await destination.isVisible()) {
+    await navigation.getByText(submenus[name], { exact: true }).click()
+  }
+  await destination.click()
 }
 
 test('staff sign-in and recovery are available by keyboard', async ({ page }, testInfo) => {
@@ -108,7 +125,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await expect(page.getByRole('region', { name: 'Audit history' }).getByRole('listitem')).toHaveCount(auditRows.length)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('operations.png'), fullPage: true })
-  await page.getByRole('link', { name: 'Notification templates', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Notification templates', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Notification templates' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Notification' }).selectOption('sla_reminder')
   await page.getByRole('textbox', { name: 'Message' }).fill('Synthetic deadline reminder')
@@ -172,21 +189,55 @@ test('verified administrator can navigate and persist organisation settings', as
   await customRoles.getByRole('button', { name: 'Save role' }).click()
   await expect(customRoles.getByRole('button', { name: 'Edit ' + customRoleName, exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Directory', exact: true }).click()
-  await page.getByRole('button', { name: 'Invite staff', exact: true }).click()
-  const invitee = 'Synthetic ' + testInfo.project.name + ' invitee'
-  await page.getByLabel('Name', { exact: true }).fill(invitee)
-  await page.getByLabel('Work email').fill('invite-' + testInfo.project.name + '@example.test')
-  await page.getByRole('button', { name: 'Send invitation' }).click()
-  await page.getByLabel('Search staff').fill(invitee)
-  await page.getByLabel('Filter by staff status').selectOption('Invited')
-  await page.getByRole('button', { name: invitee, exact: true }).click()
+  await page.getByRole('button', { name: 'Create staff', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Staff directory' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Create staff account' })).toBeFocused()
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Create staff', exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Create staff', exact: true }).click()
+  const staffName = 'Synthetic ' + testInfo.project.name + ' staff'
+  await page.screenshot({ path: testInfo.outputPath('create-staff.png'), animations: 'disabled' })
+  await page.getByLabel('Name', { exact: true }).fill(staffName)
+  await page.getByLabel('Work email').fill('new-staff-' + testInfo.project.name + '@example.test')
+  await page.getByLabel('Initial password', { exact: true }).fill('synthetic-initial-password')
+  await page.getByLabel('Confirm initial password', { exact: true }).fill('synthetic-initial-password')
   await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('branch_manager')
   await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: branchName })
-  await page.getByRole('button', { name: 'Grant role' }).click()
-  await expect(page.getByRole('status')).toHaveText('Role granted.')
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('Staff account created.')
+  await expect(page.getByRole('heading', { name: staffName, exact: true })).toBeVisible()
+  await expect(page.getByText('Branch manager · ' + branchName, { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Staff directory' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit profile' }).click()
+  await page.getByLabel('Name', { exact: true }).fill(staffName + ' updated')
+  await page.getByRole('button', { name: 'Save profile' }).click()
+  await expect(page.getByRole('heading', { name: staffName + ' updated', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Deactivate account' }).click()
+  await page.getByRole('group', { name: 'Confirm staff action' }).getByRole('button', { name: 'Confirm', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Reactivate account' })).toBeVisible()
+  await page.getByRole('button', { name: 'Reactivate account' }).click()
+  await page.getByRole('group', { name: 'Confirm staff action' }).getByRole('button', { name: 'Confirm', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Deactivate account' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('staff-administration.png') })
+  await page.getByRole('button', { name: 'Back to directory' }).click()
+  await expect(page.getByRole('heading', { name: 'Staff directory' })).toBeFocused()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('staff-directory.png'), animations: 'disabled' })
+  await page.getByRole('searchbox', { name: 'Search staff' }).fill(staffName)
+  await expect(page.getByRole('button', { name: 'Manage ' + staffName + ' updated' })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit ' + staffName + ' updated', exact: true }).click()
+  await expect(page.getByLabel('Name', { exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Back to directory' }).click()
+  await page.getByRole('button', { name: 'Reset password for ' + staffName + ' updated', exact: true }).click()
+  await expect(page.getByLabel('New password', { exact: true })).toBeFocused()
+  await page.screenshot({ path: testInfo.outputPath('staff-admin-password-reset.png'), animations: 'disabled' })
+  await page.getByLabel('New password', { exact: true }).fill('synthetic-admin-reset-password')
+  await page.getByLabel('Confirm new password').fill('synthetic-admin-reset-password')
+  await page.getByRole('button', { name: 'Save new password' }).click()
+  await expect(page.getByRole('status')).toHaveText('Staff password reset. Share the new password privately.')
+
   await openStaffScreen(page, 'Feedback inbox')
-  await page.getByRole('link', { name: 'Feedback channels', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Feedback channels', exact: true }).click()
   await page.getByLabel('Channel name').fill('Synthetic reception ' + testInfo.project.name)
   await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: branchName })
   await page.getByRole('button', { name: 'Create channel' }).click()
@@ -247,20 +298,30 @@ test('verified administrator can navigate and persist organisation settings', as
   } finally {
     await customer.close()
   }
-  await page.getByRole('link', { name: 'AI classification review', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'AI classification review', exact: true }).click()
   const queued = page.getByRole('listitem').filter({ hasText: 'Synthetic analysis ' + testInfo.project.name })
   const reviewButton = queued.getByRole('button', { name: /^Review feedback / })
   const reviewedReference = (await reviewButton.textContent())!.trim().replace(/^Review feedback /, '')
   await reviewButton.click()
   await expect(page.getByText('Original recommendation')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Review feedback', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Refresh queue' })).toHaveCount(0)
+  await expect(page.getByText('Local rules fallback', { exact: false })).toBeHidden()
+  await page.getByText('Technical details', { exact: true }).click()
   await expect(page.getByText('Local rules fallback', { exact: false })).toBeVisible()
+  await page.getByText('Technical details', { exact: true }).click()
   await page.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('corrected')
   await page.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('high')
   await page.getByLabel('Reason', { exact: true }).fill('Synthetic confirmation of higher priority')
   await page.getByRole('button', { name: 'Save review' }).click()
   await expect(page.getByRole('status')).toHaveText('Review saved.')
+  await expect(page.getByRole('heading', { name: 'Saved review' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save review' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('feedback-analysis-review.png'), animations: 'disabled' })
+  await page.getByText('Review history (1)', { exact: true }).click()
   await expect(page.getByText('Synthetic confirmation of higher priority')).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('feedback-analysis-review.png') })
+  await page.getByRole('button', { name: 'Back to queue' }).click()
+  await expect(page.getByRole('button', { name: 'Refresh queue' })).toBeVisible()
   await openStaffScreen(page, 'Integration connections')
   await page.getByRole('button', { name: 'Add connection', exact: true }).click()
   await page.getByLabel('Connection name').fill('Synthetic branch intake')
@@ -308,7 +369,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.screenshot({ path: testInfo.outputPath('workflow-policy.png') })
   await page.getByRole('button', { name: 'Publish workflow version' }).click()
   await expect(page.getByRole('status')).toHaveText('Workflow version published.')
-  await openStaffScreen(page, 'Cases and tickets')
+  await openStaffScreen(page, 'Cases')
   await page.getByRole('button', { name: 'Create case', exact: true }).click()
   const caseTitle = 'Synthetic grievance ' + testInfo.project.name
   await page.getByLabel('Case title', { exact: true }).fill(caseTitle)
@@ -331,6 +392,9 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByRole('button', { name: 'Save case', exact: true }).click()
 
   const caseDetail = page.getByRole('region', { name: caseTitle })
+  await expect(caseDetail.getByRole('region', { name: 'Next action and linked records' })).toBeVisible()
+  await expect(caseDetail.getByRole('link', { name: 'Open source feedback' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('case-progress.png') })
   await expect(caseDetail.getByRole('button', { name: '2 required tickets block closure' })).toBeVisible()
   await caseDetail.getByRole('combobox', { name: 'Case status' }).selectOption('closed')
   await caseDetail.getByLabel('Change reason').fill('Synthetic closure check')
@@ -397,7 +461,7 @@ test('verified administrator can navigate and persist organisation settings', as
     await reviewer.getByRole('button', { name: 'Use a recovery code' }).click()
     await reviewer.getByLabel('Recovery code').fill('synthetic-browser-recovery')
     await reviewer.getByRole('button', { name: 'Verify' }).click()
-    await openStaffScreen(reviewer, 'Cases and tickets')
+    await openStaffScreen(reviewer, 'Cases')
     await reviewer.getByLabel('Responses I can review').check()
     await reviewer.getByRole('button', { name: 'Apply filters' }).click()
     await reviewer.getByRole('button', { name: caseTitle, exact: true }).click()
@@ -434,6 +498,7 @@ test('verified administrator can navigate and persist organisation settings', as
       await portal.getByLabel('Feedback reference').fill(receipt.reference)
       await portal.getByLabel('Anonymous tracking code', { exact: true }).fill(receipt.code)
       await portal.getByRole('button', { name: 'View my case' }).click()
+      await expect(portal.getByRole('heading', { name: 'Your confirmation is needed' })).toBeVisible()
       await expect(portal.getByText('We reviewed your feedback and updated our handover process.')).toBeVisible()
       await expect(portal.getByText('Synthetic handover note.')).toHaveCount(0)
       await portal.getByRole('textbox', { name: 'Private reply', exact: true }).fill('Please review the remaining issue.')
@@ -443,6 +508,7 @@ test('verified administrator can navigate and persist organisation settings', as
       await portal.getByLabel('Reason for reopening').fill('The issue happened again.')
       await portal.getByRole('button', { name: 'Submit decision' }).click()
       await expect(portal.getByText('Your request to reopen the case was recorded.')).toBeVisible()
+      await expect(portal.getByRole('heading', { name: 'Case reopened' })).toBeVisible()
       await portal.screenshot({ path: testInfo.outputPath('customer-portal.png') })
       await portal.getByRole('button', { name: 'Sign out' }).click()
       await expect(portal.getByRole('button', { name: 'View my case' })).toBeVisible()
@@ -458,9 +524,15 @@ test('verified administrator can navigate and persist organisation settings', as
   }
 
   await page.getByRole('button', { name: 'Close case detail' }).click()
-  await page.getByRole('button', { name: 'Ticket Kanban' }).click()
+  await openStaffScreen(page, 'Tickets')
+  await expect(page.getByRole('heading', { name: 'Tickets', exact: true })).toBeVisible()
+  if ((page.viewportSize()?.width ?? 0) <= 800) {
+    await expect(page.getByRole('navigation', { name: 'Staff navigation' })).toBeHidden()
+  }
+  await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Kanban', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Resolved', exact: true })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('ticket-kanban.png') })
+  await page.screenshot({ path: testInfo.outputPath('ticket-kanban.png'), animations: 'disabled' })
   await openStaffScreen(page, 'Reports and actions')
   await expect(page.getByRole('main')).toBeFocused()
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
@@ -484,7 +556,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.screenshot({ path: testInfo.outputPath('report-overview.png') })
 
   await page.getByText('Report tools', { exact: true }).click()
-  await page.getByRole('link', { name: 'Role dashboards', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Role dashboards', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Executive management dashboard' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Dashboard role' }).selectOption('branch_manager')
   await expect(page.getByRole('heading', { name: 'Branch management dashboard' })).toBeVisible()
@@ -494,7 +566,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await roleMetrics.getByRole('link', { name: 'Open cases' }).click()
   await expect(page.getByRole('region', { name: 'Open cases', exact: true })).toBeVisible()
   await page.getByText('Report tools', { exact: true }).click()
-  await page.getByRole('link', { name: 'Report builder', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Report builder', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Report builder' })).toBeVisible()
   const reportName = 'Synthetic weekly report ' + testInfo.project.name
   await page.getByRole('textbox', { name: 'Report name' }).fill(reportName)
@@ -655,7 +727,7 @@ test('verified administrator can navigate and persist organisation settings', as
 
     await openStaffScreen(page, 'Reports and actions')
     await page.getByText('Report tools', { exact: true }).click()
-    await page.getByRole('link', { name: 'Scheduled reports', exact: true }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Scheduled reports', exact: true }).click()
     await page.getByRole('button', { name: 'New schedule', exact: true }).click()
     await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: branchName })
     await page.getByRole('combobox', { name: 'Metric', exact: true }).selectOption('cases_open')

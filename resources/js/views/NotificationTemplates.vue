@@ -66,12 +66,17 @@ onMounted(load)
 </script>
 
 <template>
-  <h1>Notification templates</h1>
-  <p><RouterLink to="/operations">Back to operations</RouterLink></p>
+  <header class="queue-heading">
+    <h1>Notification templates</h1>
+    <div class="button-row">
+      <RouterLink class="secondary workspace-action" to="/operations">Back to operations</RouterLink>
+      <button type="button" class="secondary" :disabled="busy" @click="load">Reload templates</button>
+    </div>
+  </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="busy && !templates.length" role="status">Loading templates…</p>
-  <form v-if="selected" class="panel" @submit.prevent="publish('save')">
+  <form v-if="selected" class="panel task-form" @submit.prevent="publish('save')">
     <label>Notification
       <select v-model="key" :disabled="busy">
         <option v-for="template in templates" :key="template.key" :value="template.key">{{ titles[template.key] || template.key }}</option>
@@ -85,5 +90,4 @@ onMounted(load)
       <button type="button" class="secondary" :disabled="busy || !selected.customised" @click="publish('reset')">Restore default</button>
     </div>
   </form>
-  <p><button type="button" class="secondary" :disabled="busy" @click="load">Reload templates</button></p>
 </template>

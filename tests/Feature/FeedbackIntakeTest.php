@@ -7,6 +7,7 @@ use App\Modules\Cases\EvidenceScanner;
 use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\SendIntakeCode;
 use App\Modules\Feedback\SyntheticGoogleSource;
+use App\Modules\Intelligence\LanguageRules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -169,7 +170,7 @@ class FeedbackIntakeTest extends TestCase
         $payload = ['locale' => 'ta', 'safe_to_process' => true];
         $this->postJson($path, $payload)->assertNotFound();
         config(['feedback_ai.local_writing_enabled' => true]);
-        Http::fake(['http://ai:8000/v1/write' => Http::response(['text' => 'செயற்கை மொழிபெயர்ப்பு'])]);
+        Http::fake(['http://ai:8000/v1/write' => Http::response(['text' => 'செயற்கை மொழிபெயர்ப்பு'], 200, ['X-Yaandu-Rule-Version' => app(LanguageRules::class)->version()])]);
         $this->postJson($path, ['locale' => 'ta'])->assertUnprocessable();
         $this->postJson('/api/v1/feedback/'.$flaggedReference.'/translation', $payload)->assertUnprocessable();
         Http::assertNothingSent();

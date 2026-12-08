@@ -35,7 +35,8 @@ class CustomerPortalTest extends TestCase
         $this->assertSame(self::API, $cookie->getPath());
         $this->withUnencryptedCookie(CustomerAccess::COOKIE, $cookie->getValue());
         $this->getJson(self::API.'/case?reference='.$otherReceipt['reference'])->assertOk()
-            ->assertJsonPath('reference', $receipt['reference'])->assertJsonPath('messages.0.message', 'Visible private update')
+            ->assertJsonPath('reference', $receipt['reference'])->assertJsonPath('progress', 'awaiting_confirmation')
+            ->assertJsonPath('messages.0.message', 'Visible private update')
             ->assertDontSee('Other case update')->assertDontSee('Internal publication draft');
         $reply = ['message' => 'Please check the remaining issue.', 'request_key' => (string) Str::uuid()];
         $this->postJson(self::API.'/replies', $reply, ['Origin' => 'https://unrelated.example'])->assertForbidden();
@@ -52,7 +53,20 @@ class CustomerPortalTest extends TestCase
         $this->postJson(self::API.'/decision', $decision)->assertConflict();
         $this->assertDatabaseHas('cases', ['id' => $case, 'status' => 'open', 'owner_id' => $otherOwner]);
         $this->assertDatabaseHas('customer_validations', ['id' => $validation, 'state' => 'rejected', 'rating' => 2, 'previous_owner_id' => $owner]);
+        $this->getJson(self::API.'/case')->assertOk()->assertJsonPath('progress', 'reopened');
         $this->deleteJson(self::API.'/session')->assertOk();
+        $this->getJson(self::API.'/case')->assertUnauthorized();
+    }
+
+    public function test_tracking_code_can_verify_receipt_before_case_access_is_available(): void
+    {
+        [$case, $receipt] = $this->fixture();
+        DB::table('cases')->where('id', $case)->update(['feedback_id' => null]);
+
+        $this->login($receipt['reference'], str_repeat('x', 32))->assertUnprocessable();
+        $this->login($receipt['reference'], $receipt['tracking_code'])->assertOk()
+            ->assertExactJson(['progress' => 'received', 'reference' => $receipt['reference']]);
+        $this->assertDatabaseCount('customer_sessions', 0);
         $this->getJson(self::API.'/case')->assertUnauthorized();
     }
 

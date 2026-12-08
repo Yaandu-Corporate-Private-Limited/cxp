@@ -7,6 +7,7 @@ import Workspace from './views/Workspace.vue'
 import Invitation from './views/Invitation.vue'
 import CustomerPortal from './views/CustomerPortal.vue'
 import PublicFeedback from './views/PublicFeedback.vue'
+import '@fontsource-variable/montserrat'
 import '../css/app.css'
 
 const router = createRouter({

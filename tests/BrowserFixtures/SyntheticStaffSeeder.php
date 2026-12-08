@@ -75,6 +75,14 @@ class SyntheticStaffSeeder extends Seeder
             $analysis = DB::table('feedback_analyses')->where('feedback_id', $feedback)->value('id');
             app()->call([new AnalyzeFeedback($analysis), 'handle']);
 
+            if (getenv('YAANDU_ROUTING_FIXTURE') === '1') {
+                $automatic = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('direct', 'browser-routing'), [
+                    'branch_id' => $branch, 'message' => 'Billing delay blocked our visit.', 'language' => 'en', 'rating' => 2,
+                ], (string) Str::uuid())['reference'];
+                $feedbackId = DB::table('feedback')->where('reference', $automatic)->value('id');
+                app()->call([new AnalyzeFeedback(DB::table('feedback_analyses')->where('feedback_id', $feedbackId)->value('id')), 'handle']);
+            }
+
             $analysisEnabled = config('feedback_ai.enabled');
             config(['feedback_ai.enabled' => false]);
             $praise = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'browser-recognition'), [

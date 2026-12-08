@@ -49,7 +49,7 @@ class CaseController
         ]);
     }
 
-    public function show(Request $request, string $reference): JsonResponse
+    public function show(Request $request, string $reference, RoutedFeedback $routing): JsonResponse
     {
         $case = $this->scope($request)->where('cases.reference', $reference)
             ->join('users as owner', 'owner.id', '=', 'cases.owner_id')
@@ -58,7 +58,7 @@ class CaseController
         $manager = $this->canManage($request, (int) $case->branch_id);
         $tickets = $this->access->scope($request->user(), DB::table('tickets as ticket'), 'ticket.branch_id', 'ticket.department_id', 'ticket.view')
             ->where('ticket.case_id', $case->id)->join('departments', 'departments.id', '=', 'ticket.department_id')
-            ->orderBy('ticket.id')->get(['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.mandatory', 'departments.name as department'])
+            ->orderBy('ticket.id')->get(['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.mandatory', 'ticket.routing_decision', 'departments.name as department'])
             ->map(fn (object $row): array => [...(array) $row, 'mandatory' => (bool) $row->mandatory]);
         $sourceVisible = $case->feedback_reference !== null && Carbon::parse($case->feedback_expires_at, 'UTC')->isFuture()
             && $this->feedback($request, $case->feedback_reference)->exists();
@@ -66,11 +66,27 @@ class CaseController
         return response()->json(['data' => [
             'reference' => $case->reference, 'title' => $case->title, 'branch_id' => $case->branch_id,
             'owner' => $case->owner, 'owner_id' => $case->owner_id, 'status' => $case->status, 'priority' => $case->priority,
+            'routing_decision' => $case->routing_decision ?? (app(FeedbackCaseRouting::class)->isAutomatic($case) ? 'routed' : null),
+            'feedback_context' => $sourceVisible ? $routing->context($request, $case->feedback_id) : null,
             'feedback_reference' => $sourceVisible ? $case->feedback_reference : null,
+            'classification_state' => $sourceVisible ? DB::table('feedback_analyses')->where('feedback_id', $case->feedback_id)->value('state') : null,
             'tickets' => $tickets, 'can_manage' => $manager,
             'recognition' => DB::table('case_recognition_recommendations')->where('case_id', $case->id)->get(['topic', 'department_id']),
             'activity' => $this->activity->timeline($case->id, null),
         ]]);
+    }
+
+    public function routingDecision(Request $request, string $reference, RoutedFeedback $routing): JsonResponse
+    {
+        $decision = $request->validate(['decision' => ['required', Rule::in(['accepted', 'rejected'])]])['decision'];
+        DB::transaction(function () use ($request, $reference, $routing, $decision): void {
+            $case = $this->scope($request)->where('cases.reference', $reference)->lockForUpdate()->firstOrFail('cases.*');
+            abort_unless($this->canManage($request, $case->branch_id), 403);
+            abort_unless($case->status === 'open' && app(FeedbackCaseRouting::class)->isAutomatic($case), 409);
+            $routing->decide($case, $request->user()->id, $decision, false);
+        });
+
+        return response()->json(['decision' => $decision]);
     }
 
     public function options(Request $request, int $branch): JsonResponse

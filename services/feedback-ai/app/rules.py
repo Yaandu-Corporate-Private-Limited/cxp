@@ -94,22 +94,39 @@ def classify(body: ClassificationInput, fallback: bool = False) -> Analysis:
     critical = "critical_safety" in flags
     aspects = []
     if "untrusted_instructions" not in flags:
-        clauses = re.split(r"[.!?;\n]+|,|\b(?:but|however|and)\b|ஆனால்|மற்றும்", body.text.lower())
+        document = body.text.lower()
+        clauses = re.split(r"[.!?;\n]+|,|\b(?:but|however|and)\b|ஆனால்|மற்றும்", document)
         for clause in filter(str.strip, clauses):
             topics = ["safety"] if is_critical(clause) else [
                 topic for topic, terms in TOPICS.items() if contains(clause, terms["keywords"])
             ]
+            for topic, rule in TOPICS.items():
+                if (rule.get("context_replaces") in topics
+                        and contains(document, rule["keywords"])
+                        and not contains(document, rule.get("context_exceptions", []))):
+                    topics.append(topic)
+            replaced = {name for topic in topics for name in TOPICS[topic].get("replaces", [])}
+            topics = list(dict.fromkeys(topic for topic in topics if topic not in replaced))
+            clause_sentiment = sentiment(clause)
+            if not topics and clause_sentiment == "neutral":
+                continue
             for topic in topics or ["general"]:
                 department, category = route(topic, body.targets)
-                aspect = Aspect(topic=topic, sentiment=sentiment(clause), department_id=department, category_id=category)
-                if aspect not in aspects and len(aspects) < 8:
+                aspect = Aspect(topic=topic, sentiment=clause_sentiment, department_id=department, category_id=category)
+                if aspect not in aspects:
                     aspects.append(aspect)
+    polarised = {aspect.topic for aspect in aspects if aspect.sentiment != "neutral"}
+    aspects = [aspect for aspect in aspects if aspect.sentiment != "neutral" or aspect.topic not in polarised][:8]
+    if not aspects and body.text.strip() and "untrusted_instructions" not in flags:
+        aspects.append(Aspect(topic="general", sentiment="neutral", department_id=None, category_id=None))
     if critical:
         department, category = route("safety", body.targets)
         safety = Aspect(topic="safety", sentiment="negative", department_id=department, category_id=category)
         aspects = [safety, *[aspect for aspect in aspects if aspect.topic != "safety"]][:8]
 
     confidence = 0.0 if not aspects else 0.78 if all(a.topic != "general" and a.department_id for a in aspects) else 0.52
+    negative_topics = {aspect.topic for aspect in aspects if aspect.topic != "general" and aspect.sentiment in {"negative", "mixed"}}
+    priority = "urgent" if critical else "high" if len(negative_topics) >= 3 else "normal"
     return Analysis(
         **{
             "schema_version": "1",
@@ -118,7 +135,7 @@ def classify(body: ClassificationInput, fallback: bool = False) -> Analysis:
             "sentiment": overall(aspects),
             "language": language(body),
             "confidence": confidence,
-            "priority": "urgent" if critical else "normal",
+            "priority": priority,
             "aspects": aspects,
             "flags": flags,
             "requires_review": True,

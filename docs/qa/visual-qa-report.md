@@ -130,3 +130,69 @@ Organisation structure uses a branch toolbar, separate department and service ca
 The five Chromium inventory projects cover 390×844, 768×1024, 1280×800, 1440×900 and 1920×1080. Screen captures from synthetic fixtures are under `test-results/ui-redesign-final`. Staff workflow captures show populated organisation tables under `test-results/ui-redesign-verified`. The user-provided Organisation structure screenshot served as the reference for the previous layout.
 
 The visual inventory passed all five Playwright projects and captured 160 images. The staff suite passed all nine cases across desktop, tablet and mobile. TypeScript, two Vitest cases, the Vite build and Git whitespace checks passed. A Chromium check on the local sign-in verified that the entrance animation is disabled with reduced motion and enabled with the default motion preference. The local Docker readiness endpoint returned OK and Organisation structure returned HTTP 200 after rebuilding.
+
+## Direct staff account setup
+
+The staff workflow passed all nine Playwright checks across desktop, tablet and mobile. The administrator creates a synthetic account with a branch role and sees that grant in the staff detail. The blank setup form was captured and reviewed at all three sizes under `test-results/staff-direct-create`. The PHP suite passed 78 tests with one engine-specific test skipped. The local Docker readiness check returned OK.
+
+## Interface makeover
+
+The shared staff shell, public entry surfaces, controls, selected states and record tables use the updated palette and elevation. Staff setup opens in a focused form with account details and role scope grouped separately. The browser scenario checks the form heading receives focus, the directory is hidden while editing, and Cancel restores focus to Create staff. My account, Feedback inbox, Feedback channels, Management Assistant and Notification templates have screen-specific layout changes. The visual inventory also checks all other registered staff, authentication and public destinations for rendering and horizontal overflow at each viewport.
+
+The earlier staff creation captures in `test-results/staff-direct-create` provide the baseline for the side-by-side layout. Use `test-results/interface-makeover-verified` for the final screen inventory and `test-results/interface-makeover-staff-final` for the settled desktop Create staff capture. The three-viewport staff workflow screenshots are under `test-results/interface-makeover-staff`. Transitions respect the browser's reduced-motion preference. The screenshot suite disables animations when taking captures to show the settled layout.
+
+All five final visual inventory projects passed and produced 160 screenshots. The staff workflow passed nine checks across desktop, tablet and mobile, and the final desktop rerun passed all three checks after the Feedback channels and Management Assistant refinements. TypeScript, both frontend unit tests and the Vite build passed. The local readiness endpoint returned OK, and Chromium confirmed the entry animation switches off when reduced motion is enabled.
+
+## Staff navigation grouping
+
+The sidebar groups frequent destinations under Daily work, Insights and improvement, and People and organisation. System settings uses a keyboard-operable disclosure for administrative tools and opens automatically on a system page. Related feedback and reporting pages keep their parent section highlighted. Browser workflow evidence and the workspace capture are under `test-results/sidebar-navigation`.
+
+## Module submenus and ticket views
+
+Casework exposes separate Cases and Tickets links. Tickets opens in List view and provides a List and Kanban switch. The staff workflow uses the sidebar to move from a case to the ticket list, then opens Kanban and checks that the resolved lane is visible. Feedback, Reporting and Organisation expose related destinations in keyboard-operable submenus. Standard edition checks confirm Enterprise-only links remain absent when the relevant submenus are open. The visual review inspected the active Casework submenu, ticket controls and card layout. The final settled Kanban captures are under `test-results/module-submenus-final`.
+
+## Automatic feedback follow-up
+
+The PHP feature test submits synthetic customer feedback covering a 4/5 rating, a 5/5 suggestion, a 5/5 complaint, and 5/5 praise. It verifies one case per qualifying record across repeated job runs, a ticket only for identified departments, case links in both staff detail endpoints, and no automatic customer responses. The Python suite passed 13 tests. The rules matched the expected overall sentiment and aspect sets for all 45 examples across the existing synthetic evaluation, pilot and readiness fixtures after rule tuning. These fixtures are regression evidence and do not establish calibrated confidence or performance on unseen production data.
+
+## Context-aware complaint recommendations
+
+The healthcare profile distinguishes admission delays, room hygiene and nursing conduct. The PHP fallback and private rules service both pass a synthetic multi-issue case that explicitly verifies three department routes and high priority. The PHP workflow also checks that an outdated, unreviewed recommendation can be requeued, that a duplicate request is rejected, and that a current recommendation cannot be requeued again.
+
+On the 45 existing synthetic regression records, overall sentiment matched 45/45 and the complete aspect set matched 41/45 (91.1%) against the original labels. The four differences all used the new Nursing topic where the original labels used Staff. All 16 critical safety fixtures were detected, with zero false alarms among the 29 other fixtures. This is a regression set used during development. Measuring deployment accuracy requires a separate labelled sample.
+
+## Focused classification review
+
+The review workspace puts the recommendation, suggested departments and unresolved routing at the top. Long source feedback, saved decisions and classifier diagnostics open on demand. The queue has its own view, and Back to queue restores focus to its heading. Playwright checks that the main review receives keyboard focus, diagnostics stay collapsed until opened, a correction saves and appears in history, and the queue returns on exit. A saved decision displays as a summary with a Revise review action. The settled review captures are under `test-results/compact-classification-final`.
+
+### Feedback-to-resolution visibility
+
+- `php artisan test --compact` passed with 81 tests, 1 skipped and 1,453 assertions. Pint, `npm run typecheck`, `npm run build` and `git diff --check` passed.
+- `npm run test:e2e -- tests/browser/staff.spec.ts` passed all 9 tests with the local synthetic fixture server and Chrome. The staff flow checks the source link, mandatory ticket blockers and the customer response. The customer flow checks the confirmation prompt and the reopened status.
+- Inspected `case-progress.png` and `customer-portal.png` at 1440×900, 768×1024 and 390×844 in `test-results/case-progress`. Links and actions wrap within the mobile layout.
+
+### Automatic departmental routing
+
+- `php artisan test --compact` passed with 82 tests, 1 skipped, and 1,475 assertions. Coverage includes multi-department routing before review, category mapping, repeated processing, routing decisions and cross-branch and cross-department denials.
+- `YAANDU_ROUTING_FIXTURE=1 npm run test:e2e -- tests/browser/routing.spec.ts` passed on desktop, tablet and mobile. The scenario confirms case acceptance, ticket rejection, feedback visibility, and the rejection indicator in the parent case.
+- Screenshots are in `test-results/automatic-routing-verified`. The case and ticket views were checked for legibility and mobile overflow with synthetic feedback.
+- The existing staff and customer regression suite, `npm run test:e2e -- tests/browser/staff.spec.ts`, also passed all 9 scenarios across the three viewports. Type checking, production build, Pint and `git diff --check` passed.
+
+### Bulk staff creation and role management
+
+- `php artisan test --compact` passed with 84 tests, 1 skipped, and 1,508 assertions. New checks cover mixed scopes, all-or-nothing creation, duplicate email handling, credential protection, and role deletion safeguards.
+- `npm run test:e2e -- tests/browser/staff-bulk.spec.ts` passed all 3 desktop, tablet, and mobile scenarios after correcting a test selector. The flow covers spreadsheet paste, scoped account creation, role creation, editing, and deletion.
+- Reviewed the bulk form and role confirmation screenshots in `test-results/staff-bulk-verified`. Password inputs are masked in screenshots. Both screens passed horizontal overflow checks.
+- Pint, TypeScript, the production frontend build, and `git diff --check` passed.
+
+### Staff directory and account views
+
+- `php artisan test --compact` passed with 85 tests, 1 skipped and 1,517 assertions. The new profile test checks protected accounts, email uniqueness and invalidation of old password-reset and remember-me credentials.
+- `npm run test:e2e -- tests/browser/staff.spec.ts tests/browser/staff-bulk.spec.ts` passed all 12 scenarios after the directory assertion was updated to search across paginated results.
+- Inspected directory and separate account screenshots at desktop, tablet and mobile widths in `test-results/staff-profile-verified`. The browser scenarios verified profile editing, deactivation and reactivation, return focus, and custom role management. Type checking, production build, Pint, OpenAPI YAML parsing, and `git diff --check` passed.
+
+### Direct staff editing and administrator password reset
+
+- `php artisan test --compact` passed with 86 tests, 1 skipped and 1,530 assertions. Coverage includes protected accounts, confirmation validation, credential invalidation, and audit recording.
+- `npm run test:e2e -- tests/browser/staff.spec.ts` passed all 9 desktop, tablet and mobile scenarios. The workflow opens edit and reset directly from the directory and saves a replacement password for synthetic staff. Reset form screenshots were captured before entering the password.
+- Type checking, production build, Pint, contract parsing and `git diff --check` passed. The local Docker readiness endpoint returned OK, and the served bundle and route list include the reset controls.

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 import WorkspaceIcon from '../components/WorkspaceIcon.vue'
+import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
 import Organisation from './Organisation.vue'
 import Staff from './Staff.vue'
 import FeedbackInbox from './FeedbackInbox.vue'
@@ -51,12 +52,21 @@ const performanceMetrics = computed(() => {
 })
 const today = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
 const page = computed(() => route.path)
+const systemPages = ['/workflow-policies', '/operations', '/notification-templates', '/integration-connections']
+const ticketsSelected = computed(() => route.query.view === 'tickets' || route.query.view === 'kanban' || typeof route.query.ticket === 'string')
+const systemNavigationActive = computed(() => systemPages.includes(page.value))
 const error = ref('')
 const notice = ref('')
 const loaded = ref(false)
 const busy = ref(false)
-const navigationOpen = ref(window.matchMedia('(min-width: 801px)').matches)
 const mainContent = ref<HTMLElement>()
+const navigationOpen = ref(window.matchMedia('(min-width: 801px)').matches)
+watch(() => route.fullPath, () => {
+  if (navigationOpen.value && window.matchMedia('(max-width: 800px)').matches) {
+    navigationOpen.value = false
+    mainContent.value?.focus({ preventScroll: true })
+  }
+})
 const password = ref('')
 const secret = ref('')
 const code = ref('')
@@ -187,30 +197,54 @@ function revoke() {
           <RouterLink to="/" exact-active-class="selected"><WorkspaceIcon name="home" /><span>Workspace</span></RouterLink>
         </div>
         <div v-if="session.staff.verified" class="nav-group">
-          <p class="nav-heading">Service operations</p>
-          <RouterLink to="/feedback-inbox" exact-active-class="selected"><WorkspaceIcon name="inbox" /><span>Feedback inbox</span></RouterLink>
-          <RouterLink to="/casework" exact-active-class="selected"><WorkspaceIcon name="case" /><span>Cases and tickets</span></RouterLink>
+          <p class="nav-heading">Daily work</p>
+          <WorkspaceSubmenu label="Feedback" icon="inbox" :active="['/feedback-inbox', '/feedback-analysis', '/feedback-channels'].includes(page)">
+            <RouterLink to="/feedback-inbox" exact-active-class="selected">Feedback inbox</RouterLink>
+            <RouterLink to="/feedback-analysis" exact-active-class="selected">AI classification review</RouterLink>
+            <RouterLink v-if="session.staff.canManageOrganisation" to="/feedback-channels" exact-active-class="selected">Feedback channels</RouterLink>
+          </WorkspaceSubmenu>
+          <WorkspaceSubmenu label="Casework" icon="case" :active="page === '/casework'">
+            <RouterLink :to="{ path: '/casework', query: { view: 'cases' } }" custom v-slot="{ href, navigate }">
+              <a :href="href" :class="{ selected: page === '/casework' && !ticketsSelected }"
+                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate">Cases</a>
+            </RouterLink>
+            <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" custom v-slot="{ href, navigate }">
+              <a :href="href" :class="{ selected: page === '/casework' && ticketsSelected }"
+                :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined" @click="navigate">Tickets</a>
+            </RouterLink>
+          </WorkspaceSubmenu>
           <RouterLink to="/workflow-notices" exact-active-class="selected"><WorkspaceIcon name="bell" /><span>Workflow notices</span></RouterLink>
         </div>
         <div v-if="session.staff.verified || session.staff.canViewReports || session.staff.canViewCapa" class="nav-group">
-          <p class="nav-heading">Performance</p>
-          <RouterLink v-if="session.staff.canViewReports" to="/reports" exact-active-class="selected"><WorkspaceIcon name="chart" /><span>Reports and actions</span></RouterLink>
+          <p class="nav-heading">Insights and improvement</p>
+          <WorkspaceSubmenu v-if="session.staff.canViewReports" label="Reporting" icon="chart" :active="['/reports', '/dashboards', '/report-builder', '/scheduled-reports'].includes(page)">
+            <RouterLink to="/reports" exact-active-class="selected">Reports and actions</RouterLink>
+            <RouterLink to="/dashboards" exact-active-class="selected">Role dashboards</RouterLink>
+            <RouterLink v-if="session.staff.features.report_builder" to="/report-builder" exact-active-class="selected">Report builder</RouterLink>
+            <RouterLink v-if="session.staff.features.scheduled_reports" to="/scheduled-reports" exact-active-class="selected">Scheduled reports</RouterLink>
+          </WorkspaceSubmenu>
           <RouterLink v-if="session.staff.canViewCapa" to="/improvement" exact-active-class="selected"><WorkspaceIcon name="improve" /><span>Improvement plans</span></RouterLink>
           <RouterLink v-if="session.staff.verified" to="/recognition" exact-active-class="selected"><WorkspaceIcon name="award" /><span>Recognition</span></RouterLink>
           <RouterLink v-if="session.staff.canViewReports && session.staff.features.management_assistant" to="/management-assistant" exact-active-class="selected"><WorkspaceIcon name="assistant" /><span>Management assistant</span></RouterLink>
         </div>
         <div v-if="session.staff.verified || session.staff.canManageOrganisation" class="nav-group">
           <p class="nav-heading">Administration</p>
-          <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected"><WorkspaceIcon name="building" /><span>Organisation structure</span></RouterLink>
-          <template v-if="session.staff.canManageOrganisation">
-            <RouterLink to="/staff" exact-active-class="selected"><WorkspaceIcon name="staff" /><span>Staff</span></RouterLink>
-            <RouterLink to="/settings" exact-active-class="selected"><WorkspaceIcon name="settings" /><span>Organisation settings</span></RouterLink>
+          <RouterLink v-if="session.staff.canManageOrganisation" to="/staff" exact-active-class="selected"><WorkspaceIcon name="staff" /><span>Staff</span></RouterLink>
+          <WorkspaceSubmenu label="Organisation" icon="building" :active="['/organisation', '/settings', '/setup'].includes(page)">
+            <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
+            <RouterLink v-if="session.staff.canManageOrganisation" to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
+            <RouterLink v-if="session.staff.canManageOrganisation" to="/setup" exact-active-class="selected">Guided setup</RouterLink>
+          </WorkspaceSubmenu>
+        </div>
+        <details v-if="session.staff.canManageOrganisation" class="nav-group nav-disclosure" :open="systemNavigationActive">
+          <summary class="nav-heading">System settings</summary>
+          <div class="nav-disclosure-links">
             <RouterLink to="/workflow-policies" exact-active-class="selected"><WorkspaceIcon name="workflow" /><span>Workflow policies</span></RouterLink>
             <RouterLink to="/operations" exact-active-class="selected"><WorkspaceIcon name="operations" /><span>Operations</span></RouterLink>
             <RouterLink v-if="session.staff.features.managed_connections" to="/integration-connections" exact-active-class="selected"><WorkspaceIcon name="connection" /><span>Integration connections</span></RouterLink>
-            <RouterLink to="/setup" exact-active-class="selected"><WorkspaceIcon name="setup" /><span>Guided setup</span></RouterLink>
-          </template>
-        </div>
+            <RouterLink to="/notification-templates" exact-active-class="selected"><WorkspaceIcon name="bell" /><span>Notification templates</span></RouterLink>
+          </div>
+        </details>
       </nav>
     </aside>
     <div class="main-column">
@@ -246,7 +280,7 @@ function revoke() {
           <RoleDashboards v-else-if="page === '/dashboards' && session.staff.canViewReports" />
           <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
           <Reports v-else-if="page === '/reports' && session.staff.canViewReports" />
-          <Casework v-else-if="page === '/casework' && session.staff.verified" />
+          <Casework v-else-if="page === '/casework' && session.staff.verified" :key="route.fullPath" />
           <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
@@ -281,46 +315,48 @@ function revoke() {
           </template>
           <template v-else-if="page === '/account'">
             <h1>My account</h1>
-            <section class="panel">
-              <h2>Security</h2>
-              <p>{{ session.staff.email }}</p>
-              <form v-if="!session.staff.mfaEnabled && !secret" @submit.prevent="enrol">
-                <label>Confirm your password <input v-model="password" type="password" autocomplete="current-password" required></label>
-                <button class="primary" :disabled="busy">Set up an authenticator</button>
+            <div class="account-workspace">
+              <section class="panel workspace-surface">
+                <h2>Security</h2>
+                <p>{{ session.staff.email }}</p>
+                <form v-if="!session.staff.mfaEnabled && !secret" @submit.prevent="enrol">
+                  <label>Confirm your password <input v-model="password" type="password" autocomplete="current-password" required></label>
+                  <button class="primary" :disabled="busy">Set up an authenticator</button>
+                </form>
+                <form v-else-if="secret" @submit.prevent="confirm">
+                  <p>Add this key to your authenticator app.</p>
+                  <code>{{ secret }}</code>
+                  <label>Authenticator code <input v-model="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+                  <button class="primary" :disabled="busy">Confirm authenticator</button>
+                </form>
+                <template v-else>
+                  <p>Authenticator enabled.</p>
+                  <button v-if="session.staff.verified" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
+                </template>
+                <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
+              </section>
+              <section v-if="session.staff.verified" class="panel workspace-surface" aria-labelledby="password-section">
+                <div class="section-heading">
+                  <h2 id="password-section">Password</h2>
+                  <button type="button" class="secondary" :aria-expanded="changePasswordOpen" @click="changePasswordOpen = !changePasswordOpen">Change password</button>
+                </div>
+                <form v-if="changePasswordOpen" @submit.prevent="changePassword">
+                  <p>Changing your password signs you out on all devices.</p>
+                  <label>Current password <input v-model="passwordChange.current_password" type="password" autocomplete="current-password" required></label>
+                  <label>New password <input v-model="passwordChange.password" type="password" autocomplete="new-password" minlength="12" required></label>
+                  <label>Confirm new password <input v-model="passwordChange.password_confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
+                  <button class="primary" :disabled="busy">Save new password</button>
+                </form>
+              </section>
+              <form class="panel workspace-surface account-preferences" @submit.prevent="savePreferences">
+                <h2>Preferences</h2>
+                <label>Preferred language
+                  <select v-model="session.staff.preferred_locale"><option value="en">English</option><option value="ta">Tamil</option></select>
+                </label>
+                <label class="check-label"><input v-model="session.staff.email_notifications" type="checkbox"> Email notifications</label>
+                <button class="primary" :disabled="busy">Save preferences</button>
               </form>
-              <form v-else-if="secret" @submit.prevent="confirm">
-                <p>Add this key to your authenticator app.</p>
-                <code>{{ secret }}</code>
-                <label>Authenticator code <input v-model="code" inputmode="numeric" autocomplete="one-time-code" required></label>
-                <button class="primary" :disabled="busy">Confirm authenticator</button>
-              </form>
-              <template v-else>
-                <p>Authenticator enabled.</p>
-                <button v-if="session.staff.verified" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
-              </template>
-              <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
-            </section>
-            <section v-if="session.staff.verified" class="panel structure-editor" aria-labelledby="password-section">
-              <div class="section-heading">
-                <h2 id="password-section">Password</h2>
-                <button type="button" class="secondary" :aria-expanded="changePasswordOpen" @click="changePasswordOpen = !changePasswordOpen">Change password</button>
-              </div>
-              <form v-if="changePasswordOpen" @submit.prevent="changePassword">
-                <p>Changing your password signs you out on all devices.</p>
-                <label>Current password <input v-model="passwordChange.current_password" type="password" autocomplete="current-password" required></label>
-                <label>New password <input v-model="passwordChange.password" type="password" autocomplete="new-password" minlength="12" required></label>
-                <label>Confirm new password <input v-model="passwordChange.password_confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
-                <button class="primary" :disabled="busy">Save new password</button>
-              </form>
-            </section>
-            <form class="panel structure-editor" @submit.prevent="savePreferences">
-              <h2>Preferences</h2>
-              <label>Preferred language
-                <select v-model="session.staff.preferred_locale"><option value="en">English</option><option value="ta">Tamil</option></select>
-              </label>
-              <label class="check-label"><input v-model="session.staff.email_notifications" type="checkbox"> Email notifications</label>
-              <button class="primary" :disabled="busy">Save preferences</button>
-            </form>
+            </div>
           </template>
           <template v-else>
             <h1 v-if="!session.staff.verified">Staff workspace</h1>

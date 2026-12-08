@@ -73,6 +73,8 @@ class InboxController
             'translation_enabled' => $canViewContact && $writing->available() && $writing->canTranslate($row),
             'attachment' => $attachment === null ? null : ['name' => Crypt::decryptString($attachment->name), 'bytes' => $attachment->bytes],
             'consent_version' => $row->consent_version,
+            'case_reference' => $this->access->allows($request->user(), 'case.view', (int) $row->branch_id)
+                ? DB::table('cases')->where('feedback_id', $row->id)->value('reference') : null,
             'can_create_case' => $this->access->allows($request->user(), 'case.manage', (int) $row->branch_id) && $row->source !== 'google_fixture',
             'can_triage' => $this->access->allows($request->user(), 'feedback.triage', (int) $row->branch_id, $this->department($row)),
             'duplicates' => $this->records($request)->where('branch_id', $row->branch_id)

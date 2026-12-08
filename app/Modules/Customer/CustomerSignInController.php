@@ -45,6 +45,17 @@ class CustomerSignInController
             'code' => ['required', 'string', 'max:64'],
         ]);
         $case = $this->access->byReference($reference);
+        if ($case === null && $values['method'] === 'tracking') {
+            $digest = $this->access->feedback()->where('feedback.reference', strtoupper($reference))->value('feedback.tracking_digest');
+            if (is_string($digest) && hash_equals($digest, CustomerAccess::digest('customer-tracking-check', strtolower($values['code'])))) {
+                if ($existing = $this->access->session($request)) {
+                    DB::table('customer_sessions')->where('digest', $existing->digest)->delete();
+                }
+
+                return response()->json(['progress' => 'received', 'reference' => strtoupper($reference)])
+                    ->header('Cache-Control', 'no-store')->withCookie($this->cookie($request, '', 1));
+            }
+        }
         $token = $case === null ? null : DB::transaction(function () use ($request, $case, $values): ?string {
             $code = strtolower($values['code']);
             if ($values['method'] === 'tracking') {

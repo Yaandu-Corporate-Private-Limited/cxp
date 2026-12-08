@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../session'
+import FeedbackContext from './FeedbackContext.vue'
+import RoutingDecision from './RoutingDecision.vue'
 import ActivityList from './ActivityList.vue'
 import TicketSlaPanel from './TicketSlaPanel.vue'
 import TicketFields from './TicketFields.vue'
@@ -9,6 +11,8 @@ import { caseError, label, newTicket, type Activity, type Category, type Departm
 type Detail = TicketRow & {
   case_reference: string; category_id: number | null; mandatory: boolean; investigation: string | null; resolution_summary: string | null
   can_view_case: boolean; can_reject_assignment: boolean; can_work: boolean; can_assign: boolean; can_verify: boolean; can_manage_dependencies: boolean; evidence_enabled: boolean
+  can_decide_routing: boolean; category: string | null; routing_decision: 'routed' | 'accepted' | 'rejected' | null
+  feedback_context: { reference: string; rating: number | null; message: string } | null
   verification_evidence: string[]
   workflow: { name: string; version: number }; transitions: { status: string; reason_required: boolean }[]
   dependencies: { reference: string; title: string; status: string }[]; has_blockers: boolean; activity: Activity[]
@@ -42,6 +46,19 @@ const error = ref('')
 const notice = ref('')
 const path = computed(() => '/api/v1/tickets/' + props.reference)
 const allowedDepartments = computed(() => props.departments.filter(department => department.active && department.branch_id === detail.value?.branch_id))
+const nextAction = computed(() => {
+  const ticket = detail.value
+  if (!ticket) return ''
+  if (ticket.status === 'resolved') return 'Ticket resolved. The case owner can review the outcome.'
+  if (ticket.routing_decision === 'rejected') return ticket.can_assign
+    ? 'Check the department and change the assignment if this work belongs elsewhere.'
+    : 'Waiting for the case owner to check the department.'
+  if (ticket.has_blockers) return 'Waiting for prerequisite tickets.'
+  if (ticket.status === 'pending_verification') return ticket.can_verify ? 'Review the resolution and confirm the outcome.' : 'Waiting for verification.'
+  if (!ticket.assignee) return ticket.can_assign ? 'Assign this ticket to a staff member.' : 'Waiting for assignment.'
+  if (ticket.transitions.length) return 'Use the available workflow actions to record progress.'
+  return 'The assigned staff member is responsible for the next update.'
+})
 const canEdit = computed(() => detail.value?.can_work && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.value.status))
 
 async function load() {
@@ -79,6 +96,10 @@ async function perform(action: () => Promise<unknown>, message: string) {
   } finally {
     busy.value = false
   }
+}
+
+function decideRouting(decision: 'accepted' | 'rejected') {
+  return perform(() => api.put(path.value + '/routing-decision', { decision }), 'Routing decision saved.')
 }
 
 function transition(status: string) {
@@ -190,8 +211,15 @@ async function download(reference: string) {
     <template v-if="detail">
       <p><code>{{ detail.reference }}</code></p>
       <p>{{ detail.department }} · {{ label(detail.status) }} · {{ label(detail.priority) }} priority</p>
+      <p v-if="detail.category">Service category <strong>{{ detail.category }}</strong></p>
       <p>Assignee {{ detail.assignee ?? 'Unassigned' }} · {{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</p>
       <p><button v-if="detail.can_view_case" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button><span v-else>Parent case {{ detail.case_reference }}</span></p>
+      <RoutingDecision v-if="detail.routing_decision" :decision="detail.routing_decision" record="ticket"
+        :can-decide="detail.can_decide_routing" :busy="busy" @decide="decideRouting" />
+      <FeedbackContext v-if="detail.feedback_context" :feedback="detail.feedback_context" />
+      <section class="case-progress" aria-label="Ticket next action">
+        <div><h3>Next action</h3><p>{{ nextAction }}</p></div>
+      </section>
       <p v-if="detail.has_blockers" class="error">This ticket has unresolved prerequisites.</p>
 
       <div class="button-row">

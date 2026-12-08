@@ -51,16 +51,19 @@ class ReviewController
     {
         $row = $this->record($request, $reference);
         $targets = $this->visibleTargets($request, (int) $row->branch_id);
+        $recommendation = $this->projection($row->recommendation, $targets);
 
         return response()->json([
             'data' => [
                 'reference' => $row->reference,
                 'state' => $row->state,
                 'message' => Crypt::decryptString($row->message),
+                'case_reference' => $this->access->allows($request->user(), 'case.view', (int) $row->branch_id)
+                    ? DB::table('cases')->where('feedback_id', $row->feedback_id)->value('reference') : null,
                 'can_review' => $this->canReview($request, $row),
-                'can_retry' => $row->state === 'failed' && $this->canReview($request, $row),
+                'can_retry' => config('feedback_ai.enabled') && $this->canReview($request, $row) && $this->canReclassify($row, $recommendation),
                 'revision' => (int) $row->revision,
-                'recommendation' => $this->projection($row->recommendation, $targets),
+                'recommendation' => $recommendation,
                 'review' => $this->projection($row->review, $targets),
                 'history' => DB::table('feedback_analysis_reviews')->where('analysis_id', $row->id)
                     ->orderByDesc('revision')->limit(20)->get(['revision', 'decision', 'created_at', 'review'])
@@ -135,7 +138,8 @@ class ReviewController
         DB::transaction(function () use ($request, $reference): void {
             $row = $this->record($request, $reference, lock: true);
             abort_unless($this->canReview($request, $row), 403);
-            abort_unless($row->state === 'failed', 409);
+            $recommendation = $this->projection($row->recommendation, []);
+            abort_unless($this->canReclassify($row, $recommendation), 409);
             DB::table('feedback_analyses')->where('id', $row->id)->update([
                 'state' => 'pending', 'lease' => null, 'attempts' => 0,
                 'claimed_at' => null, 'updated_at' => now(),
@@ -143,6 +147,13 @@ class ReviewController
         });
 
         return response()->json(['message' => 'Classification queued.'], 202);
+    }
+
+    private function canReclassify(object $row, ?array $recommendation): bool
+    {
+        return $row->state === 'failed' || ($row->state === 'ready' && (int) $row->revision === 0
+            && $recommendation !== null
+            && ($recommendation['rule_version'] ?? $recommendation['provider_version'] ?? null) !== $this->rules->version());
     }
 
     private function query(Request $request): Builder

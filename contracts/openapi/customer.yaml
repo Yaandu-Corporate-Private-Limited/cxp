@@ -33,7 +33,7 @@ paths:
                 method: {enum: [tracking, otp]}
                 code: {type: string, maxLength: 64}
       responses:
-        '200': {description: Sets an HttpOnly case-bound customer cookie}
+        '200': {description: Sets an HttpOnly case-bound customer cookie or returns receipt status when a verified tracking code has no linked case}
         '422': {description: Access credentials could not be verified}
         '429': {description: Request limit reached}
     delete:
@@ -45,7 +45,7 @@ paths:
       security: [{customerSession: []}]
       summary: Read the case bound to the current customer session
       responses:
-        '200': {description: Feedback reference, public status, released private messages, customer replies and current validation}
+        '200': {description: Feedback reference, customer-visible progress, released private messages, customer replies and current validation}
         '401': {description: Missing, expired or revoked case session}
   /api/v1/customer/replies:
     post:

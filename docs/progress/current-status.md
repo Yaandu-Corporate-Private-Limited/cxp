@@ -4,7 +4,7 @@ See the [operations and feedback questions report](operations-and-feedback-quest
 
 **Date** 29 November 2026
 
-**Status** Discovery deliverables prepared for sponsor approval. Sprint 1 awaits approval.
+**Status** Sprint 0 architecture gate on hold. See the [independent architecture review](sprint-00-architecture-review.md). Statements below describe the original discovery baseline. Later implementation commits are present and do not establish gate approval.
 
 ## Objective and evidence
 
@@ -41,3 +41,33 @@ The first verification run used an incorrect expected backlog count. The correct
 ## Git
 
 Sprint 0 uses `codex/sprint-0-discovery`. The commit containing this report is the discovery baseline. Only AGENTS.md and docs are in scope for that commit. The KMCH pilot is local and untracked.
+
+## Sprint 0 remediation
+
+The first authorized remediation increment covers [mandatory-ticket closure](sprint-00-case-closure.md). Sprint 1 remains on hold.
+
+The [R0.2 access and isolation follow-up](sprint-00-access-isolation.md) records the workflow notice remediation and two-instance application verification.
+
+The [R0.3 privacy lifecycle follow-up](sprint-00-privacy-lifecycle.md) verifies replaying existing feedback expiry rules in a quarantined restore. The coordinated deletion and legal-hold gate remains open.
+
+The [R0.4 industry rule follow-up](sprint-00-industry-rules.md) verifies healthcare and general classifier configuration. The [traceability follow-up](sprint-00-traceability.md) verifies two-industry workflow and SLA configuration. Safety sign-off remains open.
+
+### Feedback-to-resolution visibility
+
+The staff case overview now connects source feedback and classification to departmental work and the customer response. Tickets display the next action for the current workflow state. Verified customer tracking shows a receipt before case creation for anonymous codes, then displays progress and any action the customer needs to take. Customer progress uses a coarse projection of existing case activity. Internal ticket details stay within staff access scopes. The change adds API response fields and requires no database migration.
+
+### Automatic departmental routing decision
+
+First-party actionable feedback creates one open case and one ticket per matched department. Classification review is independent of case and ticket creation. Acceptance and rejection record a routing decision. Rejection keeps the record open and visible for correction, preserving customer follow-up and required-work history. Feedback context is projected from the original record under the existing feedback permissions and retention policy.
+
+### Bulk staff and custom role lifecycle
+
+Staff administrators can provision up to 50 accounts in one transaction with individually scoped grants. Installation administrators can delete custom roles after active grants are removed. Deletion preserves grant history and records an audit event. No database migration is required.
+
+### Staff account workspace
+
+The staff directory and account profile are now separate full-width views. The profile provides explicit edit, deactivate/reactivate, and role grant actions. Work email changes clear email verification and invalidate login sessions, remember-me credentials, and outstanding password reset links. No schema migration is required for this change.
+
+### Staff directory shortcuts and password reset
+
+Directory rows expose direct edit and password reset actions. A verified installation administrator can set a replacement password for another active staff member. Reset clears sessions, remembered sign-ins, and outstanding reset links, and audits the action without recording the password. No migration is required.

@@ -46,13 +46,14 @@ class TicketController
         return response()->json(['data' => $page->items(), 'has_more' => $page->hasMorePages()]);
     }
 
-    public function show(Request $request, string $reference): JsonResponse
+    public function show(Request $request, string $reference, RoutedFeedback $routing): JsonResponse
     {
         $row = $this->scope($request)->where('ticket.reference', $reference)
             ->join('cases', 'cases.id', '=', 'ticket.case_id')
             ->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')
-            ->firstOrFail(['ticket.*', 'cases.reference as case_reference', 'departments.name as department', 'assignee.name as assignee']);
+            ->leftJoin('service_categories as category', 'category.id', '=', 'ticket.category_id')
+            ->firstOrFail(['ticket.*', 'cases.reference as case_reference', 'cases.feedback_id', 'cases.status as parent_status', 'category.category as category', 'departments.name as department', 'assignee.name as assignee']);
         $branch = (int) $row->branch_id;
         $department = (int) $row->department_id;
         $visibleDependencies = $this->scope($request)->join('ticket_dependencies as edge', 'edge.depends_on_id', '=', 'ticket.id')
@@ -61,11 +62,12 @@ class TicketController
         $transitions = $this->availableTransitions($request, $row, $policy);
         $visible = array_intersect_key((array) $row, array_flip([
             'reference', 'case_reference', 'branch_id', 'department_id', 'department', 'category_id',
-            'assignee_id', 'assignee', 'title', 'status', 'priority',
+            'assignee_id', 'assignee', 'title', 'status', 'priority', 'category', 'routing_decision',
         ]));
 
         return response()->json(['data' => [
             ...$visible,
+            'feedback_context' => $routing->context($request, $row->feedback_id),
             'mandatory' => (bool) $row->mandatory,
             'workflow' => ['name' => $policy->name, 'version' => $policy->version],
             'transitions' => $transitions,
@@ -75,6 +77,7 @@ class TicketController
             'can_reject_assignment' => (int) $row->assignee_id === $request->user()->id
                 && $this->canWork($request, $row)
                 && in_array($row->status, ['open', 'acknowledged', 'in_progress', 'action_in_progress'], true),
+            'can_decide_routing' => $row->parent_status === 'open' && $row->status !== 'resolved' && $this->canWork($request, $row),
             'can_work' => $this->canWork($request, $row),
             'evidence_enabled' => (bool) config('casework.evidence_scanner_enabled'),
             'can_assign' => $this->access->allows($request->user(), 'ticket.assign', $branch, $department),
@@ -89,6 +92,18 @@ class TicketController
                     ->where('ticket_id', $row->id)->selectRaw('max(id)'))->pluck('attachment.reference'),
             'activity' => $this->activity->timeline($row->case_id, $row->id),
         ]]);
+    }
+
+    public function routingDecision(Request $request, string $reference, RoutedFeedback $routing): JsonResponse
+    {
+        $decision = $request->validate(['decision' => ['required', Rule::in(['accepted', 'rejected'])]])['decision'];
+        DB::transaction(function () use ($request, $reference, $routing, $decision): void {
+            [$ticket, $case] = $this->locked($request, $reference, 'ticket.work');
+            abort_unless($ticket->routing_decision !== null && $ticket->status !== 'resolved' && $case->status === 'open', 409);
+            $routing->decide($ticket, $request->user()->id, $decision, true);
+        });
+
+        return response()->json(['decision' => $decision]);
     }
 
     public function create(Request $request, string $reference): JsonResponse
@@ -129,6 +144,7 @@ class TicketController
             'department_id' => $department, 'category_id' => $values['category_id'] ?? null,
             'title' => $values['title'], 'priority' => $values['priority'], 'mandatory' => $values['mandatory'],
             'assignee_id' => $assignee, 'created_at' => now(), 'updated_at' => now(),
+            'routing_decision' => $values['routing_decision'] ?? null,
             'source_review_id' => $values['source_review_id'] ?? null,
             'source_aspect_index' => $values['source_aspect_index'] ?? null,
         ]);
@@ -157,6 +173,7 @@ class TicketController
             $assignee = $this->resolveAssignee($values, $branch, $department);
             DB::table('tickets')->where('id', $row->id)->update([
                 'department_id' => $department, 'category_id' => $values['category_id'] ?? null,
+                'routing_decision' => $row->routing_decision !== null && (int) $row->department_id !== $department ? 'routed' : $row->routing_decision,
                 'assignee_id' => $assignee, 'updated_at' => now(),
             ]);
             $this->activity->record($row->case_id, $row->id, $request->user()->id,

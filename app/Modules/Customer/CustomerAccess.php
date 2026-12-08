@@ -17,8 +17,12 @@ class CustomerAccess
 
     public function cases(): Builder
     {
-        return DB::table('cases')->join('feedback', 'feedback.id', '=', 'cases.feedback_id')
-            ->where('feedback.expires_at', '>', now())
+        return $this->feedback()->join('cases', 'cases.feedback_id', '=', 'feedback.id');
+    }
+
+    public function feedback(): Builder
+    {
+        return DB::table('feedback')->where('feedback.expires_at', '>', now())
             ->whereIn('feedback.source', ['direct', 'qr', 'widget'])
             ->whereNotNull('feedback.consent_version');
     }

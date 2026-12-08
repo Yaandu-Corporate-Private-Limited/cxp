@@ -23,12 +23,31 @@ def body(text: str, sensitive: bool = False) -> ClassificationInput:
 
 
 class ClassifierTests(unittest.TestCase):
+    def test_distinguishes_admission_hygiene_and_nursing_in_one_report(self):
+        targets = [
+            Target(department_id=1, department="Admissions", category_id=10, category="Admission delays"),
+            Target(department_id=2, department="Outpatient", category_id=20, category="Outpatient waiting time"),
+            Target(department_id=3, department="Housekeeping", category_id=30, category="Room condition"),
+            Target(department_id=4, department="Nursing", category_id=40, category="Nursing services"),
+        ]
+        report = body(
+            "We waited hours before the admission desk allocated a bed. "
+            "The ward bathroom was filthy. The nursing team was dismissive."
+        ).model_copy(update={"targets": targets})
+        result = classify(report)
+        self.assertEqual("high", result.priority)
+        self.assertEqual("negative", result.sentiment)
+        self.assertEqual(
+            [("admission", "negative", 1), ("cleanliness", "negative", 3), ("nursing", "negative", 4)],
+            [(item.topic, item.sentiment, item.department_id) for item in result.aspects],
+        )
+
     def test_general_profile_retains_shared_guards_and_uses_general_routing(self):
         policy = load_rules("general")
         with patch.multiple("app.rules", RULES=policy, TOPICS=policy["topics"], CRITICAL_PATTERNS=[]):
             clinical = classify(body("I was given the wrong medication."))
             self.assertEqual("normal", clinical.priority)
-            self.assertEqual("general-rules-1", clinical.provider_version)
+            self.assertEqual("general-rules-3", clinical.provider_version)
             self.assertEqual(["critical_safety"], classify(body("உடனடி ஆபத்து")).flags)
             self.assertEqual(
                 ["sensitive_redacted", "untrusted_instructions"],
@@ -45,12 +64,12 @@ class ClassifierTests(unittest.TestCase):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://classifier") as client:
                 with patch("app.main.provider") as provider:
                     for path in ("/v1/classify", "/v1/write"):
-                        response = await client.post(path, headers={"X-Yaandu-Rule-Version": "general-rules-1"}, json={})
+                        response = await client.post(path, headers={"X-Yaandu-Rule-Version": "general-rules-3"}, json={})
                         self.assertEqual(409, response.status_code)
                     provider.analyze.assert_not_called()
                     provider.write.assert_not_called()
                 response = await client.get("/health")
-                self.assertEqual("rules-3", response.headers["X-Yaandu-Rule-Version"])
+                self.assertEqual("rules-5", response.headers["X-Yaandu-Rule-Version"])
 
         asyncio.run(check())
 

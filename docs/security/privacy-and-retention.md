@@ -32,3 +32,21 @@ Case records use an optional feedback reference. When feedback expires, its orig
 The optional scanner receives bounded file contents over a dedicated internal network. A clean result is required before durable storage. Accepted files download as attachments through five-minute signed paths with live staff scope checks. Case-specific retention, production object storage, backup restoration, and independent verification evidence are later release gates. [ClamD socket and scan framing](https://docs.clamav.net/manual/Usage/ClamdProtocol.html)
 
 Before a purge or after a quarantined restore, run `php artisan feedback:retention-preview` for aggregate counts at the current cutoff. `eligible` counts expired feedback the existing purge can remove. `deferred_evidence` counts expired feedback with private-object metadata. `case_links_detached` is the subset of eligible feedback whose case link would become null. The preview is read-only. Counts can change as writes and expiry continue. Case records and their ticket evidence follow the separate case retention policy.
+
+## Lifecycle approval gate
+
+For each data class, record provenance, purpose, owner, permitted copies, retention trigger, disposal method and applicable hold precedence. Include case narratives, encrypted evidence, reporting projections, pending deliveries and snapshots. Obtain privacy and operations approval for the schedule, deletion verification lag and erasure marker expiry. Restore in quarantine, replay approved erasures, reconcile object inventory and verify the restored service before opening access. The feedback-only purge is insufficient evidence for coordinated deletion.
+
+## R0.3 retention decision record
+
+Use the following inventory to record approved durations and disposal rules before accepting pilot data. Existing runtime defaults are implementation inputs for review. The approval record should identify the installation, policy version, accountable owners, effective date, verification deadline and evidence location.
+
+| Data class | Store and current behavior | Decision required |
+|---|---|---|
+| First-party feedback and contact | PostgreSQL feedback, encrypted contact, consent and inline attachment data. Source and channel determine the expiry timestamp at intake. | Approve or change the periods by source. Specify whether contact and consent evidence can expire separately. |
+| Feedback derivatives | PostgreSQL search terms, events, analysis and reviewed aspects follow the feedback record. Queue payloads may reference its ID. | Set verification targets for queued work and any site-specific external search or model stores. |
+| Cases, tickets and customer resolution | PostgreSQL case narratives, private messages and validation records survive feedback expiry. Ticket evidence lives in the private evidence store. | Approve independent triggers for closed and reopened cases, messages, and evidence. Specify who may place or release a hold. |
+| Restricted provider content | Live Google collection remains disabled. | Record the permitted stores and contract-specific expiry and disconnect obligations before activation. |
+| Audit and snapshots | Redacted retention run records, encrypted database snapshots and encrypted evidence archives. | Set backup lifecycle, permitted copies, legal-hold precedence, erasure marker lifetime and quarantine release authority. |
+
+A private-object deferral preserves the record and reports it to the operator. This deferral is distinct from a legal hold. General erasure needs a durable decision that can survive a restore, plus approval for the object-deletion retry and verification process.

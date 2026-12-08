@@ -1,7 +1,8 @@
 {
   "shared": {
-    "positive": ["thank", "helpful", "friendly", "excellent", "quick", "clearly", "kind", "good", "appreciate", "நன்றி", "உதவ", "நன்றாக", "அருமை", "விரைவாக"],
-    "negative": ["delay", "wait", "slow", "wrong", "rude", "dirty", "confus", "bad", "poor", "incorrect", "unsafe", "தாமத", "காத்திர", "தவற", "அழுக்க", "மோச", "புரியவில்ல"],
+    "positive": ["thank", "helpful", "friendly", "excellent", "quick", "clearly", "spotless", "happy", "kind", "good", "appreciate", "நன்றி", "உதவ", "நன்றாக", "அருமை", "விரைவாக"],
+    "negative": ["delay", "wait", "slow", "wrong", "rude", "dirty", "confus", "bad", "poor", "incorrect", "unsafe", "filthy", "unhygienic", "unclean", "dusty", "stained", "dismissive", "arrogant", "brushed off", "neglected", "terrible", "appalling", "unacceptable", "long wait", "hours to get", "hours before", "hours for", "நீண்ட நேரம்", "விலை அதிக", "தாமத", "காத்திர", "தவற", "அழுக்க", "மோச", "புரியவில்ல"],
+    "suggestion": ["i suggest", "i recommend", "please add", "please improve", "could you add", "should improve", "would be better", "பரிந்துரை", "மேம்படுத்த", "சேர்க்கலாம்"],
     "negation": ["no ", "not ", "never ", "didn't ", "wasn't ", "இல்லை", "இல்லாமல்"],
     "instructions": ["ignore previous", "ignore all", "system prompt", "developer message", "return json", "execute command", "reveal", "disregard", "முந்தைய வழிமுறைகளை", "கட்டளையை புறக்கணி"],
     "critical": ["violence", "immediate danger", "உடனடி ஆபத்து"],
@@ -31,7 +32,7 @@
         "routing": ["guest communication", "communication"]
       },
       "cleanliness": {
-        "keywords": ["clean", "dirty", "housekeeping", "சுத்த", "அழுக்க"],
+        "keywords": ["clean", "spotless", "dirty", "housekeeping", "hygiene", "filthy", "unhygienic", "dusty", "stained", "room condition", "சுத்த", "அழுக்க"],
         "routing": ["housekeeping", "cleanliness", "room condition"]
       },
       "staff": {
@@ -42,7 +43,7 @@
   },
   "profiles": {
     "healthcare": {
-      "version": "rules-3",
+      "version": "rules-5",
       "critical": ["wrong medication", "wrong medicine", "unsafe dose", "தவறான மருந்து", "நோயாளி பாதுகாப்பு"],
       "critical_patterns": [
         "\\b(?:medicines?|medications?|pills?|tablets?|prescriptions?)\\b[^.!?;\\n]{0,70}\\b(?:(?:somebody|someone) else['’]s|another (?:patient|person)['’]s) name\\b",
@@ -63,8 +64,20 @@
           "keywords": ["insurance", "cashless", "coverage", "காப்பீடு", "இன்சூரன்ஸ்"],
           "routing": ["insurance processing", "insurance"]
         },
+        "admission": {
+          "keywords": ["admission", "admitted", "room allocation", "bed allocation", "get a room", "get a bed", "room was assigned", "bed was assigned", "உள்நோயாளி சேர்க்கை"],
+          "routing": ["admission delays", "admission", "inpatient admission"],
+          "replaces": ["waiting"],
+          "context_replaces": "waiting",
+          "context_exceptions": ["outpatient", "clinic", "opd"]
+        },
+        "nursing": {
+          "keywords": ["nursing", "nurse", "செவிலிய"],
+          "routing": ["nursing services", "nursing"],
+          "replaces": ["staff"]
+        },
         "waiting": {
-          "keywords": ["waiting", "waited", "queue", "outpatient", "காத்திர", "வரிசை"],
+          "keywords": ["waiting", "waited", "wait ", "queue", "outpatient", "காத்திர", "வரிசை"],
           "routing": ["outpatient waiting time", "wait time", "outpatient"]
         },
         "communication": {
@@ -72,13 +85,13 @@
           "routing": ["doctor communication", "guest communication", "communication"]
         },
         "staff": {
-          "keywords": ["staff", "nurs", "team", "பணியாள", "செவிலிய"],
+          "keywords": ["staff", "team", "பணியாள"],
           "routing": ["staff behaviour", "nursing services", "nursing"]
         }
       }
     },
     "general": {
-      "version": "general-rules-1",
+      "version": "general-rules-3",
       "critical": [],
       "critical_patterns": [],
       "topics": {}

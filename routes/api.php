@@ -176,6 +176,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/cases/options/{branch}', [CaseController::class, 'options'])->whereNumber('branch');
     Route::get('/cases/suggestions/{reference}', [CaseController::class, 'suggestions'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/cases/{reference}', [CaseController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/cases/{reference}/routing-decision', [CaseController::class, 'routingDecision'])->whereUlid('reference');
     Route::put('/cases/{reference}', [CaseController::class, 'update'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/cases/{reference}/customer', [CustomerCaseController::class, 'staff'])->whereUlid('reference');
     Route::get('/cases/{reference}/response-suggestion', [CaseResponseController::class, 'suggest'])
@@ -187,6 +188,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::post('/cases/{reference}/tickets', [TicketController::class, 'create'])->where('reference', '[0-9A-Z]{26}');
     Route::get('/tickets', [TicketController::class, 'index']);
     Route::get('/tickets/{reference}', [TicketController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/tickets/{reference}/routing-decision', [TicketController::class, 'routingDecision'])->whereUlid('reference');
     Route::post('/tickets/{reference}/assignment/reject', [TicketController::class, 'rejectAssignment'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/tickets/{reference}/assignment', [TicketController::class, 'assignment'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/tickets/{reference}/investigation', [TicketController::class, 'investigation'])->where('reference', '[0-9A-Z]{26}');

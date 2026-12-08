@@ -6,14 +6,18 @@ import { api } from '../session'
 import ActivityList from '../casework/ActivityList.vue'
 import CaseResponses from '../casework/CaseResponses.vue'
 import CustomerConversation from '../casework/CustomerConversation.vue'
+import FeedbackContext from '../casework/FeedbackContext.vue'
+import RoutingDecision from '../casework/RoutingDecision.vue'
 import TicketDetail from '../casework/TicketDetail.vue'
 import TicketFields from '../casework/TicketFields.vue'
 import { caseError, label, newTicket, priorities, ticketStates, type Activity, type Category, type Department, type Option, type TicketInput, type TicketRow } from '../casework/types'
 
 type CaseRow = { reference: string; title: string; branch_id: number; status: string; priority: string; owner: string }
 type Detail = CaseRow & {
-  owner_id: number; feedback_reference: string | null; can_manage: boolean
-  tickets: (Pick<TicketRow, 'reference' | 'title' | 'status' | 'priority' | 'department'> & { mandatory: boolean })[]
+  owner_id: number; feedback_reference: string | null; classification_state: string | null; can_manage: boolean
+  routing_decision: 'routed' | 'accepted' | 'rejected' | null
+  feedback_context: { reference: string; rating: number | null; message: string } | null
+  tickets: (Pick<TicketRow, 'reference' | 'title' | 'status' | 'priority' | 'department'> & { mandatory: boolean; routing_decision: string | null })[]
   activity: Activity[]; recognition: { topic: string; department_id: number | null }[]
 }
 const route = useRoute()
@@ -26,6 +30,14 @@ const detail = ref<Detail>()
 const caseSections = ['Overview', 'Departmental tickets', 'Resolution', 'Activity'] as const
 const caseSection = ref<(typeof caseSections)[number]>('Overview')
 const blockers = computed(() => detail.value?.tickets.filter(ticket => ticket.mandatory && ticket.status !== 'resolved').length ?? 0)
+const caseNext = computed(() => {
+  if (detail.value?.status === 'closed') return 'The case is closed. Review the resolution or activity for the outcome.'
+  if (detail.value?.routing_decision === 'rejected') return 'Check whether this feedback needs a case and correct any departmental routing.'
+  if (detail.value?.tickets.some(ticket => ticket.routing_decision === 'rejected' && ticket.status !== 'resolved')) return 'Check the rejected routing in Departmental tickets and correct the assignment where needed.'
+  if (blockers.value) return 'Open Departmental tickets to see which required work is still outstanding.'
+  if (!detail.value?.tickets.length) return 'Check the feedback and add departmental work if follow-up is needed.'
+  return 'Check the ticket outcomes and prepare or review the customer response.'
+})
 const selectedTicket = ref('')
 const owners = ref<Option[]>([])
 const view = ref<'cases' | 'tickets' | 'kanban'>('cases')
@@ -76,9 +88,8 @@ async function load(targetPage = 1) {
   }
 }
 
-async function setView(mode: 'cases' | 'tickets' | 'kanban') {
+async function setView(mode: 'tickets' | 'kanban') {
   view.value = mode
-  filter.value.status = ''
   error.value = ''
   await load()
 }
@@ -105,6 +116,10 @@ async function openCase(reference: string) {
   if (detail.value?.reference !== reference) caseSection.value = 'Overview'
   openingCase.value = true
   detail.value = undefined
+  if (view.value !== 'cases') {
+    view.value = 'cases'
+    void load()
+  }
   selectedTicket.value = ''
   creating.value = false
   addingTicket.value = false
@@ -126,6 +141,7 @@ async function openCase(reference: string) {
 
 function openTicket(reference: string) {
   selectedTicket.value = reference
+  notice.value = ''
   creating.value = false
   addingTicket.value = false
 }
@@ -175,8 +191,12 @@ onMounted(async () => {
   try {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
     await load()
-    if (route.query.view === 'tickets') filter.value.mine = route.query.mine === '1'
-    if (route.query.view === 'tickets' || (!createBranches.value.length && !caseRows.value.length)) await setView('tickets')
+    if (route.query.view === 'tickets' || route.query.view === 'kanban') {
+      filter.value.mine = route.query.mine === '1'
+      await setView(route.query.view)
+    } else if (route.query.view !== 'cases' && !createBranches.value.length && !caseRows.value.length) {
+      await setView('tickets')
+    }
     if (typeof route.query.ticket === 'string' && /^[0-9A-Z]{26}$/.test(route.query.ticket)) {
       await setView('tickets')
       openTicket(route.query.ticket)
@@ -232,6 +252,15 @@ function updateCase() {
   }, 'Case updated.')
 }
 
+function decideRouting(decision: 'accepted' | 'rejected') {
+  const reference = detail.value?.reference
+  if (!reference) return
+  return perform(async () => {
+    await api.put('/api/v1/cases/' + reference + '/routing-decision', { decision })
+    await openCase(reference)
+  }, 'Routing decision saved.')
+}
+
 function addTicket() {
   const reference = detail.value?.reference
   if (!reference) return
@@ -274,13 +303,12 @@ function closeTicket() {
 
 <template>
   <div class="queue-heading">
-    <h1 ref="queueHeading" tabindex="-1">Cases and tickets</h1>
-    <button v-if="visibleBranches.length" class="primary" @click="startCase">Create case</button>
+    <h1 ref="queueHeading" tabindex="-1">{{ view === 'cases' ? 'Cases' : 'Tickets' }}</h1>
+    <button v-if="view === 'cases' && visibleBranches.length" class="primary" @click="startCase">Create case</button>
   </div>
-  <div class="view-switch" role="group" aria-label="Casework view">
-    <button :aria-pressed="view === 'cases'" @click="setView('cases')">Cases</button>
-    <button :aria-pressed="view === 'tickets'" @click="setView('tickets')">Ticket list</button>
-    <button :aria-pressed="view === 'kanban'" @click="setView('kanban')">Ticket Kanban</button>
+  <div v-if="view !== 'cases'" class="view-switch" role="group" aria-label="Ticket view">
+    <button :aria-pressed="view === 'tickets'" @click="setView('tickets')">List</button>
+    <button :aria-pressed="view === 'kanban'" @click="setView('kanban')">Kanban</button>
   </div>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
@@ -320,7 +348,21 @@ function closeTicket() {
       <button v-for="item in caseSections" :key="item" type="button" :aria-pressed="caseSection === item" @click="caseSection = item">{{ item }}</button>
     </nav>
     <div v-show="caseSection === 'Overview'">
-    <p v-if="detail.feedback_reference">Source feedback {{ detail.feedback_reference }}</p>
+    <RoutingDecision v-if="detail.routing_decision" :decision="detail.routing_decision" record="case"
+      :can-decide="detail.can_manage && detail.status === 'open'" :busy="busy" @decide="decideRouting" />
+    <FeedbackContext v-if="detail.feedback_context" :feedback="detail.feedback_context" hide-link />
+    <section class="case-progress" aria-label="Next action and linked records">
+      <div><h3>Next action</h3><p>{{ caseNext }}</p></div>
+      <div v-if="detail.feedback_reference" class="case-progress-links">
+        <RouterLink :to="{ path: '/feedback-inbox', query: { record: detail.feedback_reference } }">Open source feedback</RouterLink>
+        <RouterLink v-if="detail.classification_state" :to="{ path: '/feedback-analysis', query: { record: detail.feedback_reference } }">Open classification review</RouterLink>
+        <span v-if="detail.classification_state && !detail.routing_decision">Classification {{ detail.classification_state === 'ready' ? 'ready for review' : label(detail.classification_state).toLowerCase() }}</span>
+      </div>
+      <div class="button-row">
+        <button v-if="detail.status !== 'closed'" type="button" class="secondary" @click="caseSection = 'Departmental tickets'">View departmental work</button>
+        <button type="button" class="secondary" @click="caseSection = 'Resolution'">View customer response</button>
+      </div>
+    </section>
     <form v-if="detail.can_manage" class="feedback-filters" @submit.prevent="updateCase">
       <label>Case status<select v-model="caseStatus"><option value="open">Open</option><option value="closed">Closed</option></select></label>
       <label>Owner<select v-model="caseOwnerId" required><option v-if="!owners.some(owner => owner.id === detail?.owner_id)" :value="detail.owner_id">{{ detail.owner }}</option><option v-for="owner in owners" :key="owner.id" :value="owner.id">{{ owner.name }}</option></select></label>
@@ -329,10 +371,11 @@ function closeTicket() {
     </form>
     </div>
     <section v-show="caseSection === 'Departmental tickets'">
+      <p v-if="detail.tickets.some(ticket => ticket.routing_decision === 'rejected' && ticket.status !== 'resolved')" role="status">A department rejected the routing. Open its ticket to correct the assignment.</p>
     <h3>Departmental tickets</h3>
     <p v-if="!detail.tickets.length">This case has no departmental tickets.</p>
     <ul v-else class="record-list">
-      <li v-for="ticket in detail.tickets" :key="ticket.reference"><button class="text-button" @click="openTicket(ticket.reference)">{{ ticket.title }}</button><span>{{ ticket.department }} · {{ label(ticket.status) }} · {{ ticket.mandatory ? 'Required' : 'Optional' }}</span></li>
+      <li v-for="ticket in detail.tickets" :key="ticket.reference"><button class="text-button" @click="openTicket(ticket.reference)">{{ ticket.title }}</button><span>{{ ticket.department }} · {{ label(ticket.status) }} · {{ ticket.mandatory ? 'Required' : 'Optional' }}<template v-if="ticket.routing_decision === 'rejected'"> · Routing rejected</template></span></li>
     </ul>
     <button v-if="detail.can_manage && detail.status === 'open' && !addingTicket" class="secondary" @click="ticketDraft = newTicket(); addingTicket = true">Add ticket to case</button>
     <form v-if="addingTicket" class="structure-editor" @submit.prevent="addTicket">
@@ -363,11 +406,11 @@ function closeTicket() {
   </form>
   <p v-if="loading" role="status">Loading cases and tickets…</p>
   <template v-else-if="view === 'cases'">
-    <p v-if="!caseRows.length">No cases match the current filters.</p>
+    <p v-if="!caseRows.length" class="panel queue-empty">No cases match the current filters.</p>
     <ul v-else class="record-list feedback-records"><li v-for="item in caseRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openQueuedCase(item.reference, $event)">{{ item.title }}</button><p>{{ item.owner }}</p></div><span class="queue-status" :class="{ 'queue-urgent': item.priority === 'urgent' || item.priority === 'high' }">{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
   </template>
   <template v-else>
-    <p v-if="!ticketRows.length">No tickets match the current filters.</p>
+    <p v-if="!ticketRows.length" class="panel queue-empty">No tickets match the current filters.</p>
     <ul v-else-if="view === 'tickets'" class="record-list feedback-records"><li v-for="item in ticketRows" :key="item.reference"><div><button class="text-button feedback-message" @click="openTicket(item.reference)">{{ item.title }}</button><p>{{ item.department }} · {{ item.assignee ?? 'Unassigned' }}</p></div><span class="queue-status" :class="{ 'queue-urgent': item.priority === 'urgent' || item.priority === 'high' }">{{ label(item.status) }} · {{ label(item.priority) }}</span></li></ul>
     <div v-else class="casework-board structure-editor">
       <section v-for="lane in ticketLanes" :key="lane.status" class="panel board-lane">

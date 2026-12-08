@@ -79,14 +79,16 @@ async function save() {
 </script>
 
 <template>
-  <h1>Feedback channels</h1>
-  <p><a href="/feedback" target="_blank" rel="noopener">Open direct feedback form</a></p>
+  <header class="queue-heading">
+    <h1>Feedback channels</h1>
+    <a class="secondary workspace-action" href="/feedback" target="_blank" rel="noopener">Open direct feedback form</a>
+  </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="!data && !error" role="status">Loading channels…</p>
   <template v-if="data">
-    <div class="organisation-grid">
-      <section class="panel">
+    <div class="channel-workspace" :class="{ 'with-directory': data.channels.length }">
+      <section v-if="data.channels.length || !branches.length" class="panel workspace-surface">
         <div class="section-heading"><h2>Channels</h2><button v-if="branches.length" class="secondary" @click="editing = null; qr = ''">New channel</button></div>
         <p v-if="!data.channels.length">No QR or widget channels are available.</p>
         <ul class="record-list">
@@ -96,7 +98,7 @@ async function save() {
           </li>
         </ul>
       </section>
-      <form v-if="editing || branches.length" class="panel" @submit.prevent="save">
+      <form v-if="editing || branches.length" class="panel task-form workspace-reveal" @submit.prevent="save">
         <h2>{{ editing?.name ?? 'Create channel' }}</h2>
         <template v-if="editing">
           <p v-if="editing.last_received_at">Last feedback {{ new Date(editing.last_received_at).toLocaleString() }}</p>
@@ -109,7 +111,7 @@ async function save() {
           <label v-if="widgetCode">Website embed code <textarea :value="widgetCode" rows="4" readonly></textarea></label>
           <label class="check-label"><input v-model="editing.active" type="checkbox"> Channel active</label>
         </template>
-        <template v-else>
+        <div v-else class="task-fields">
           <label>Channel name <input v-model="name" required maxlength="100"></label>
           <label>Source <select v-model="kind"><option value="qr">QR code</option><option value="widget">Website widget</option></select></label>
           <label>Branch
@@ -119,10 +121,17 @@ async function save() {
             <select v-model="department"><option :value="null">Branch-wide</option><option v-for="item in departments" :key="item.id" :value="item.id">{{ item.name }}</option></select>
           </label>
           <label v-if="kind === 'widget'">Allowed website origin <input v-model="website" type="url" placeholder="https://example.com" required></label>
-        </template>
+        </div>
         <label>Retention days <input v-if="editing" v-model.number="editing.retention_days" type="number" min="1" max="365" required><input v-else v-model.number="retention" type="number" min="1" max="365" required></label>
         <button class="primary" :disabled="busy">{{ editing ? 'Save channel' : 'Create channel' }}</button>
       </form>
     </div>
   </template>
 </template>
+
+<style scoped>
+.channel-workspace { display: grid; gap: .875rem; align-items: start; }
+@media (min-width: 1040px) {
+  .channel-workspace.with-directory { grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.65fr); }
+}
+</style>

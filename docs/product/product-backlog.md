@@ -43,3 +43,32 @@ P0 is pilot core or a release gate, P1 is a planned pilot enhancement or conditi
 | S13.1 | P2 | Read-only assistant and evidence linking | S9.2, S12.1 | Scoped retrieval and grounding tests |
 | S13.2 | P2 | Enterprise SSO, visual workflow designer, advanced reports and integration framework | S6.1, S9.2 | Config and upgrade tests |
 | S13.3 | P2 | Additional industry templates and offline licence evaluation | S2.4 | Cross-industry and disconnected acceptance |
+
+## Sprint 0 review work packages
+
+These items govern the architecture review baseline. Existing implementation can supply evidence.
+
+| Task | Priority | Owner | Work package and acceptance artifact |
+|---|---|---|---|
+| R0.1 | P0 | Product and domain architecture | Approve strict case closure, aspect lineage and versioned resolution contract. Supply transaction and race evidence for PostgreSQL. A01, A05, A06 |
+| R0.2 | P0 | Security and platform | Approve grant semantics, negative matrix, independently scoped customer credentials and two-installation isolation. Supply revocation and boundary evidence. A02 |
+| R0.3 | P0 | Privacy and operations | Approve data map, holds, evidence/derived-store deletion and quarantined restore. Supply a synthetic lifecycle rehearsal. A03 |
+| R0.4 | P0 | Product and safety | Approve generic safety floor and industry pack ownership. Supply healthcare and non-healthcare contract evidence. A04 |
+| R10.1 | P1 | Integration and privacy | Resolve Google project, capability and derived-data policy. Supply written decisions and conditional activation evidence. A08 |
+| R10.2 | P0 | Platform and QA | Prove scoped list, intake, report and timer workload at pilot sizing. Record supported storage, signed upgrade and recovery results. A07 |
+| R11.1 | P0 | Product and QA | Trace mandatory journeys, configuration changes, service reporting and accessibility to tests, owners and release evidence. A06, A09 |
+
+R0.1 implementation evidence is recorded in the [case closure remediation report](../progress/sprint-00-case-closure.md). The [traceability follow-up](../progress/sprint-00-traceability.md) verifies review-to-ticket lineage. Architecture sign-off remains open.
+
+R0.2 has [application-level revocation and two-instance evidence](../progress/sprint-00-access-isolation.md). Local Compose evidence covers PostgreSQL, Redis, private storage and backup isolation. Security and platform sign-off and any site-specific managed-service verification remain open.
+
+R0.3 has [synthetic quarantine expiry replay evidence](../progress/sprint-00-privacy-lifecycle.md). Approved retention durations and hold precedence, coordinated object deletion with retries, and early-erasure replay remain open.
+
+R0.4 has [versioned industry classifier evidence](../progress/sprint-00-industry-rules.md). The [traceability follow-up](../progress/sprint-00-traceability.md) verifies two-industry workflows and model-assisted provenance. Safety and product sign-off remain open.
+
+R10.2 has a [100,000-record PostgreSQL query baseline](../progress/postgres-workload-rehearsal.md). Local authenticated inbox, staff intake and queue measurements are recorded. Both p95 targets were exceeded. Production-equivalent public intake, queue and recovery tests remain open.
+
+### Automatic routing follow-up
+
+- Implemented locally: open cases and departmental tickets from actionable first-party classification, with scoped feedback context, category labels, and routing acceptance or rejection.
+- Pending deployment: apply the routing decision migration and verify scheduled classification and department mappings on the deployment target with synthetic feedback. The migration does not infer an automatic origin for existing tickets without recorded routing provenance.

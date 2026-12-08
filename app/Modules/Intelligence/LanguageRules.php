@@ -53,6 +53,11 @@ class LanguageRules
         return false;
     }
 
+    public function isSuggestion(string $text): bool
+    {
+        return $this->contains(Str::lower($text), $this->rules['suggestion']);
+    }
+
     public function flags(array $body): array
     {
         $flags = $body['sensitive_redacted'] ? ['sensitive_redacted'] : [];
@@ -72,7 +77,8 @@ class LanguageRules
         $critical = in_array('critical_safety', $flags, true);
         $aspects = [];
         if (! in_array('untrusted_instructions', $flags, true)) {
-            $clauses = preg_split('/[.!?;\n,]+|\b(?:but|however|and)\b|ஆனால்|மற்றும்/u', Str::lower($body['text']));
+            $document = Str::lower($body['text']);
+            $clauses = preg_split('/[.!?;\n,]+|\b(?:but|however|and)\b|ஆனால்|மற்றும்/u', $document);
             foreach ($clauses ?: [] as $clause) {
                 if (trim($clause) === '') {
                     continue;
@@ -81,15 +87,39 @@ class LanguageRules
                 $topics = $this->isCritical($clause)
                     ? ['safety']
                     : array_keys(array_filter($this->rules['topics'], fn (array $entry): bool => $this->contains($clause, $entry['keywords'])));
+                foreach ($this->rules['topics'] as $topic => $rule) {
+                    if (isset($rule['context_replaces']) && in_array($rule['context_replaces'], $topics, true)
+                        && $this->contains($document, $rule['keywords'])
+                        && ! $this->contains($document, $rule['context_exceptions'] ?? [])) {
+                        $topics[] = $topic;
+                    }
+                }
+                $replaced = [];
+                foreach ($topics as $topic) {
+                    $replaced = [...$replaced, ...($this->rules['topics'][$topic]['replaces'] ?? [])];
+                }
+                $topics = array_values(array_unique(array_diff($topics, $replaced)));
+                $sentiment = $this->sentiment($clause);
+                if ($topics === [] && $sentiment === 'neutral') {
+                    continue;
+                }
                 foreach ($topics ?: ['general'] as $topic) {
-                    $aspect = $this->aspect($topic, $this->sentiment($clause), $body['targets']);
-                    if (! in_array($aspect, $aspects, true) && count($aspects) < 8) {
+                    $aspect = $this->aspect($topic, $sentiment, $body['targets']);
+                    if (! in_array($aspect, $aspects, true)) {
                         $aspects[] = $aspect;
                     }
                 }
             }
         }
 
+        $polarised = array_column(array_filter($aspects, fn (array $aspect): bool => $aspect['sentiment'] !== 'neutral'), 'topic');
+        $aspects = array_values(array_filter($aspects, fn (array $aspect): bool => $aspect['sentiment'] !== 'neutral'
+            || ! in_array($aspect['topic'], $polarised, true)));
+        $aspects = array_slice($aspects, 0, 8);
+
+        if ($aspects === [] && trim($body['text']) !== '' && ! in_array('untrusted_instructions', $flags, true)) {
+            $aspects[] = $this->aspect('general', 'neutral', $body['targets']);
+        }
         if ($critical) {
             $aspects = array_slice([
                 $this->aspect('safety', 'negative', $body['targets']),
@@ -113,6 +143,9 @@ class LanguageRules
         };
         $incomplete = array_filter($aspects, fn (array $aspect): bool => $aspect['topic'] === 'general' || $aspect['department_id'] === null);
 
+        $negativeTopics = array_unique(array_column(array_filter($aspects,
+            fn (array $aspect): bool => $aspect['topic'] !== 'general' && in_array($aspect['sentiment'], ['negative', 'mixed'], true)), 'topic'));
+
         return [
             'schema_version' => '1',
             'provider' => 'rules_fallback',
@@ -120,7 +153,7 @@ class LanguageRules
             'sentiment' => $overall,
             'language' => $language,
             'confidence' => $aspects === [] ? 0.0 : ($incomplete === [] ? 0.78 : 0.52),
-            'priority' => $critical ? 'urgent' : 'normal',
+            'priority' => $critical ? 'urgent' : (count($negativeTopics) >= 3 ? 'high' : 'normal'),
             'aspects' => $aspects,
             'flags' => $flags,
             'requires_review' => true,

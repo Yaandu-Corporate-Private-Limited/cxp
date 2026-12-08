@@ -20,8 +20,10 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
   ]) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    if (name === 'public-feedback') await expect(page.getByLabel('Language / மொழி')).toBeVisible()
+    if (name === 'customer-tracking') await expect(page.getByLabel('Feedback reference')).toBeVisible()
     if (name === 'invitation') await expect(page.getByLabel('New password', { exact: true })).toBeVisible()
-    await page.screenshot({ path: testInfo.outputPath(name + '.png'), fullPage: true })
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(name + '.png'), fullPage: true })
     expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true)
   }
 
@@ -30,7 +32,7 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Verify your sign-in' })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('authenticator.png') })
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('authenticator.png') })
   await page.getByRole('button', { name: 'Use a recovery code' }).click()
   await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
   await page.getByRole('button', { name: 'Verify' }).click()
@@ -42,7 +44,7 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
     const main = page.getByRole('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(main.getByRole('status').filter({ hasText: /^(Loading|Checking|Working on)/ })).toHaveCount(0)
-    await page.screenshot({ path: testInfo.outputPath(name + '.png'), fullPage: true })
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(name + '.png'), fullPage: true })
     expect.soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true)
   }
 
@@ -56,5 +58,5 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
   await page.goto(widget!)
   await expect(page.getByText('Visual widget ' + testInfo.project.name, { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('feedback-widget.png'), fullPage: true })
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('feedback-widget.png'), fullPage: true })
 })

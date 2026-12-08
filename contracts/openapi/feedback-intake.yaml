@@ -93,7 +93,7 @@ paths:
     get:
       summary: View feedback detail and scoped duplicate candidates and activity
       responses:
-        '200': {description: Scoped feedback detail including submitted question and answer labels}
+        '200': {description: Includes case_reference when the user can view the linked case. Scoped feedback detail including submitted question and answer labels}
         '404': {description: Record missing, expired or outside scope}
   /api/v1/feedback/{reference}/translation:
     parameters: [{$ref: '#/components/parameters/Reference'}]

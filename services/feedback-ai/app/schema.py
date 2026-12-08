@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Sentiment = Literal["positive", "negative", "neutral", "mixed", "unclassified"]
-Topic = Literal["safety", "billing", "insurance", "registration", "waiting", "communication", "cleanliness", "staff", "general"]
+Topic = Literal["safety", "billing", "insurance", "registration", "waiting", "communication", "cleanliness", "staff", "admission", "nursing", "general"]
 Priority = Literal["normal", "high", "urgent"]
 Language = Literal["en", "ta", "mixed"]
 Flag = Literal["sensitive_redacted", "critical_safety", "untrusted_instructions"]

@@ -1,10 +1,10 @@
 # Sprint implementation roadmap
 
-Work is gated by Sprint 0 approval. Weeks are elapsed planning windows after Sprint 1 starts. The 16-week commercial MVP target assumes parallel execution by a backend/domain pair, frontend engineer, QA/SRE engineer, and fractional UX, AI, product and privacy owners. It assumes access to an agreed pilot environment, local delivery services and weekly reviews. Re-estimate after a real container build and first-sprint velocity. S12–13 are beyond pilot.
+New foundation implementation is on hold pending [Sprint 0 review closure](../progress/sprint-00-architecture-review.md) and sponsor approval. Existing later commits are historical implementation evidence. Weeks are elapsed planning windows after Sprint 1 starts. The 16-week commercial MVP target assumes parallel execution by a backend/domain pair, frontend engineer, QA/SRE engineer, and fractional UX, AI, product and privacy owners. It assumes access to an agreed pilot environment, local delivery services and weekly reviews. Re-estimate after a real container build and first-sprint velocity. S12–13 are beyond pilot.
 
 | Sprint | Window | Dependency and release increment |
 |---|---|---|
-| S0 Discovery | Current | Scope, repo inspection, architecture, feasibility and evidence plan |
+| S0 Discovery | Hold | Close R0.1–R0.4 and record release of the Sprint 1 gate |
 | S1 Foundation | W1–2 | Approved runtime. Compose, authentication, shell, settings, audit, CI |
 | S2 Identity and scopes | W2–3 | S1 identity interface. Organisation tree, grants and healthcare configuration |
 | S3 Intake | W3–5 | S2 branch and taxonomy contracts. First-party collection and review inbox |
@@ -20,3 +20,9 @@ Work is gated by Sprint 0 approval. Weeks are elapsed planning windows after Spr
 | S13 Advanced | 4–6 weeks provisional | Stable metrics, security review, assistant, SSO and workflow builder |
 
 Critical path runs through scope, intake, casework, resolution, customer validation and pilot acceptance. Work on AI can proceed against synthetic intake contracts. Independent security and UX evidence should be gathered along the path. A supported Laravel runtime is mandatory at pilot. The AI provider, storage licensing, notification delivery, RPO/RTO and deployment access require owner confirmation. Google capability approval is independent of pilot timing.
+
+## Review checkpoints
+
+- **Before S1:** Close R0.1–R0.4. Approve physical scope, lifecycle, access and configuration contracts. Retain the signed baseline reference and reviewer decisions.
+- **S2–S8:** Demonstrate cross-installation, cross-branch, department and customer isolation. Demonstrate two verticals, mixed-aspect lineage, concurrent closure, DST and escalation replays, version-bound action verification and customer reopening.
+- **S9–S11:** Reconcile authorised report totals and exports, verify scope changes with queued jobs, test support sizing and recovery, and obtain accessibility, safety, privacy and pilot acceptance. Optional provider activation uses its own authorisation gate and may remain deferred.

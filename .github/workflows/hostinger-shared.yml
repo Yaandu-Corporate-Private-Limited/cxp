@@ -1,20 +1,20 @@
-name: Stage Yaandu on Hostinger shared hosting
+name: Deploy Yaandu on Hostinger shared hosting
 
 on:
   push:
-    branches: [codex/mysql-shared-hosting]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: hostinger-health-staging
+  group: hostinger-health-production
   cancel-in-progress: false
 
 jobs:
   stage:
-    if: github.ref == 'refs/heads/codex/mysql-shared-hosting'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,7 +42,7 @@ jobs:
           composer install --working-dir="$stage" --no-dev --prefer-dist --no-interaction --no-scripts --optimize-autoloader
           umask 077
           tar -czf "$RUNNER_TEMP/yaandu-release.tar.gz" -C "$stage" .
-      - name: Stage release outside the web root
+      - name: Stage and activate the main release
         env:
           HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_HEALTH_SSH_PRIVATE_KEY }}
           HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_HEALTH_SSH_KNOWN_HOSTS }}
@@ -63,7 +63,7 @@ jobs:
           options=(-i "$keydir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts")
           archive=".yaandu-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
           scp -P 65002 "${options[@]}" "$RUNNER_TEMP/yaandu-release.tar.gz" "$HOSTINGER_SSH_TARGET:$archive"
-          ssh -p 65002 "${options[@]}" "$HOSTINGER_SSH_TARGET" bash -s -- "$GITHUB_SHA" "$archive" <<'REMOTE'
+          stage=$(ssh -p 65002 "${options[@]}" "$HOSTINGER_SSH_TARGET" bash -s -- "$GITHUB_SHA" "$archive" <<'REMOTE'
           set -euo pipefail
           umask 077
           archive="$HOME/$2"
@@ -72,6 +72,10 @@ jobs:
           stage=$(mktemp -d "$base/.$1.XXXXXX")
           trap 'rm -f -- "$archive"' EXIT
           tar -xzf "$archive" -C "$stage"
-          /opt/alt/php84/usr/bin/php "$stage/artisan" --version
-          printf 'Staged release: %s\n' "$stage"
+          /opt/alt/php84/usr/bin/php "$stage/artisan" --version >&2
+          printf 'yaandu-releases/%s\n' "${stage##*/}"
           REMOTE
+          )
+          [[ "$stage" =~ ^yaandu-releases/\.[0-9a-f]{40}\.[a-zA-Z0-9]+$ ]]
+          printf 'Staged release: %s\n' "$stage"
+          ssh -p 65002 "${options[@]}" "$HOSTINGER_SSH_TARGET" bash -s -- "$stage" < infra/activate-hostinger-release.sh

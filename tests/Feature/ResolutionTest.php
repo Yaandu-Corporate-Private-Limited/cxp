@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\FirstPartyFeedbackSource;
+use App\Modules\Intelligence\LanguageRules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +78,7 @@ class ResolutionTest extends TestCase
             ->update(['review' => Crypt::encryptString(json_encode([...$review, 'decision' => 'dismissed'], JSON_THROW_ON_ERROR))]);
         $this->getJson($suggest.'?audience=private&locale=en')->assertOk()->assertJsonPath('basis', 'generic');
         config(['feedback_ai.local_writing_enabled' => true]);
-        Http::fake(['http://ai:8000/v1/write' => Http::response(['text' => 'Thank you for taking the time to share feedback.'])]);
+        Http::fake(['http://ai:8000/v1/write' => Http::response(['text' => 'Thank you for taking the time to share feedback.'], 200, ['X-Yaandu-Rule-Version' => app(LanguageRules::class)->version()])]);
         $this->getJson($suggest.'?audience=public&locale=en&mode=model')->assertOk()
             ->assertJsonPath('basis', 'local_model');
         Http::assertSent(fn ($request) => $request->data() === [

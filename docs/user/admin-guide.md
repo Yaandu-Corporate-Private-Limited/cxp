@@ -213,3 +213,36 @@ In **Scheduled reports**, use **New schedule** to request a schedule. **Pending 
 After verifying your authenticator, open **My account → Change password**. Enter the current password and a new password of at least 12 characters. A successful change signs you out on all devices. **Forgot password** on the sign-in page sends a reset link when the installation has a working mail transport. Configure an approved SMTP transport before relying on password reset email.
 
 The installation administrator has access to all modules available in the edition after MFA verification. From **Staff → Roles and permissions → Create role**, create a role with the permissions required for your organisation. Choose whether it applies to the entire organisation, a branch, or a department. Assign it from the staff member’s record, selecting the actual branch or department where required. Custom role permission edits apply to current grants. To change scope, create a new role, move the staff grants, and revoke the old grants.
+
+
+### Direct staff account setup
+
+Under **Staff → Directory → Create staff**, enter the person's name and work email, set an initial password, and assign a built-in or custom role. Choose a branch or department where required by the role. The account becomes active immediately without an email invitation. Share the initial password privately. Staff can change it from **My account** after completing their sign-in and MFA setup. For a pending invitation, select the staff record and choose **Set up pending account** to reuse the record and invalidate the old invitation.
+
+### Bulk staff setup and role maintenance
+
+In **Staff → Directory → Bulk create staff**, add up to 50 accounts. Paste two spreadsheet columns containing names and work emails to start with multiple rows. Choose a role and its required scope for each person, or copy the first account’s role and scope to all rows. Enter and confirm a separate initial password for each account. Share credentials privately. If any row is invalid, the entire batch is held until you correct it and submit again.
+
+In **Roles and permissions**, choose a role to inspect its permissions. Installation administrators can create custom roles, edit their names and permissions, and delete custom roles with no active grants. Revoke or replace any active grants before deleting a role. Built-in roles are protected. To change a custom role’s scope, create a replacement and move the affected staff grants.
+
+### Automatic customer feedback follow-up
+
+The analysis worker opens a linked case for a direct, QR or widget submission when the rating is 1–4 out of 5, classification identifies a complaint, or the text matches a supported suggestion phrase. The case is assigned to an eligible branch case manager, with an installation administrator as fallback. If there is no eligible owner, the feedback remains available for manual review. An existing linked case is reused.
+
+For a concern or suggestion, each distinct active department matched by the classifier in the feedback branch receives a required ticket. The ticket includes the matched service category when available and uses the department’s assignment rules. If there is no classifier match, the active department selected at intake is used. When there is no match or intake department, the case owner handles triage. The case and tickets are open immediately. Staff with case management or ticket work permissions can accept or reject the routing. A rejected ticket is flagged on the parent case for correction and remains open. Staff can open the linked case from Feedback inbox and classification review if their case permissions allow it. Customer replies and resolutions use the existing approval process.
+
+Rule-based scores describe the classifier's heuristic. They are not calibrated probabilities. Operators can disable automatic case creation with `FEEDBACK_AI_AUTOMATIC_CASEWORK=false`.
+
+For an unreviewed recommendation produced by older rules, select **Reclassify with updated rules**, then **Refresh recommendation** after the analysis worker runs. Existing reviewed decisions stay in the audit history. Reclassification can refresh the recommendation for linked feedback without changing existing case or ticket assignments.
+
+### Following feedback through resolution
+
+Open the linked case from **Feedback inbox** or **AI classification review**. In **Case overview**, **Next action** shows whether the case needs triage, departmental work, or a customer response. Use **Open source feedback** and **Open classification review** to return to records you have permission to view. Each departmental ticket shows its own next action and a link to the parent case.
+
+Customers with an anonymous tracking code can use **Track feedback** to verify receipt before a case is opened. Once a linked case is available, the same feedback reference and code open the case. Email sign-in is available for eligible linked cases when configured. The portal shows what is happening and whether the customer has an action to take. Customers can read published replies, confirm a resolution, or report that the issue persists. Use **Refresh status** to check for changes.
+
+### Managing an existing account
+
+In **Staff → Directory**, choose **Manage** on a row to open its account page. **Edit profile** changes the name or work email. Changing the sign-in email ends the account’s sessions and invalidates older password reset links. Use **Assign role** to add a scoped grant, or **Revoke** next to an existing grant to remove that access. **Deactivate account** disables sign-in and keeps the account’s history. Use **Reactivate account** to restore access.
+
+Use **Edit** or **Reset password** on the directory row to open the relevant form directly. An installation administrator can set and confirm a new password for another active staff account. The change ends the staff member's sessions and invalidates remembered sign-ins and reset links. Share the new password privately. Administrators can change their own passwords in **My account**.

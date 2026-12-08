@@ -20,7 +20,7 @@ paths:
     get:
       summary: Read feedback, recommendation, visible routing targets and review history
       responses:
-        '200': {description: Scoped analysis detail and revision. New recommendations include rule_version alongside provider_version. Earlier records may omit rule_version.}
+        '200': {description: Scoped analysis detail and revision. case_reference is present when the reviewer can view the linked case and null otherwise. New recommendations include rule_version alongside provider_version. Earlier records may omit rule_version.}
         '404': {description: Analysis unavailable or outside the staff scope}
   /api/v1/feedback-analysis/{reference}/review:
     parameters:
@@ -51,12 +51,12 @@ paths:
     parameters:
       - {$ref: '#/components/parameters/Reference'}
     post:
-      summary: Requeue a failed classification for the same feedback record
+      summary: Requeue a failed or outdated unreviewed classification
       responses:
         '202': {description: Classification marked pending}
         '403': {description: Feedback triage permission required}
         '404': {description: Analysis unavailable or outside the staff scope}
-        '409': {description: Classification is disabled or not failed}
+        '409': {description: Classification is disabled or the current state or version is ineligible}
 components:
   parameters:
     Reference: {name: reference, in: path, required: true, schema: {type: string, minLength: 26, maxLength: 26}}
@@ -67,7 +67,7 @@ components:
       additionalProperties: false
       required: [topic, sentiment, department_id, category_id]
       properties:
-        topic: {type: string, enum: [safety, billing, insurance, registration, waiting, communication, cleanliness, staff, general]}
+        topic: {type: string, enum: [safety, billing, insurance, registration, waiting, communication, cleanliness, staff, admission, nursing, general]}
         sentiment: {$ref: '#/components/schemas/Sentiment'}
         department_id: {type: [integer, 'null']}
         category_id: {type: [integer, 'null']}

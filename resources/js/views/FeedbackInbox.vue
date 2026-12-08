@@ -12,7 +12,7 @@ type Feedback = {
   language: string; created_at: string; preview: string
 }
 type Detail = Feedback & {
-  message: string; contact_email: string | null; contact_verified: boolean; consent_version: string | null; can_triage: boolean; can_create_case: boolean
+  message: string; contact_email: string | null; contact_verified: boolean; consent_version: string | null; can_triage: boolean; case_reference: string | null; can_create_case: boolean
   translation_enabled: boolean
   attachment: { name: string; bytes: number } | null
   question_answers: { id: string; question: string; answer: string }[]
@@ -226,22 +226,26 @@ async function translate(reference: string) {
 </script>
 
 <template>
-  <h1>Feedback inbox</h1>
-  <div class="button-row">
-    <button v-if="intakeBranches.length" class="primary" @click="intakeForm = !intakeForm; detail = null">Record feedback</button>
-    <RouterLink to="/feedback-analysis">AI classification review</RouterLink>
-    <RouterLink v-if="canManageChannels" to="/feedback-channels">Feedback channels</RouterLink>
-  </div>
+  <header class="queue-heading">
+    <h1>Feedback inbox</h1>
+    <div class="button-row">
+      <button v-if="intakeBranches.length" class="primary" @click="intakeForm = !intakeForm; detail = null">Record feedback</button>
+      <RouterLink class="secondary workspace-action" to="/feedback-analysis">AI classification review</RouterLink>
+      <RouterLink v-if="canManageChannels" class="secondary workspace-action" to="/feedback-channels">Feedback channels</RouterLink>
+    </div>
+  </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-  <form v-if="intakeForm" class="panel structure-editor" @submit.prevent="submitEntry">
+  <form v-if="intakeForm" class="panel task-form workspace-reveal" @submit.prevent="submitEntry">
     <h2>Record feedback</h2>
-    <label>Source<select v-model="entry.source"><option value="manual">Staff entry</option><option value="telephone">Telephone</option></select></label>
-    <label>Branch<select v-model="entry.branch_id" required @change="entry.department_id = null"><option :value="null" disabled>Select a branch</option><option v-for="item in intakeBranches" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-    <label>Department<select v-model="entry.department_id"><option :value="null">Unassigned</option><option v-for="item in entryDepartments" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-    <label>Language<select v-model="entry.language"><option value="en">English</option><option value="ta">Tamil</option></select></label>
-    <label>Rating (optional)<select v-model="entry.rating"><option :value="null">No rating</option><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select></label>
+    <div class="task-fields">
+      <label>Source<select v-model="entry.source"><option value="manual">Staff entry</option><option value="telephone">Telephone</option></select></label>
+      <label>Branch<select v-model="entry.branch_id" required @change="entry.department_id = null"><option :value="null" disabled>Select a branch</option><option v-for="item in intakeBranches" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+      <label>Department<select v-model="entry.department_id"><option :value="null">Unassigned</option><option v-for="item in entryDepartments" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+      <label>Language<select v-model="entry.language"><option value="en">English</option><option value="ta">Tamil</option></select></label>
+      <label>Rating (optional)<select v-model="entry.rating"><option :value="null">No rating</option><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select></label>
+    </div>
     <label>Feedback<textarea v-model="entry.message" required minlength="5" maxlength="4000" rows="4"></textarea></label>
     <div class="button-row"><button class="primary" :disabled="busy">Save feedback</button><button type="button" class="secondary" @click="intakeForm = false">Cancel</button></div>
   </form>
@@ -251,7 +255,8 @@ async function translate(reference: string) {
     <p>{{ branchName(detail.branch_id) }} · {{ label(detail.source) }} · {{ formatDate(detail.created_at) }}</p>
     <p><code>{{ detail.reference }}</code></p>
     <p class="feedback-message">{{ detail.message }}</p>
-    <p v-if="detail.can_create_case"><RouterLink :to="{ path: '/casework', query: { feedback: detail.reference } }">Open or create case</RouterLink></p>
+    <p v-if="detail.case_reference"><RouterLink :to="{ path: '/casework', query: { case: detail.case_reference } }">Open linked case</RouterLink></p>
+    <p v-else-if="detail.can_create_case"><RouterLink :to="{ path: '/casework', query: { feedback: detail.reference } }">Open or create case</RouterLink></p>
     <dl v-if="detail.question_answers.length">
       <div v-for="item in detail.question_answers" :key="item.id">
         <dt>{{ item.question }}</dt><dd>{{ item.answer }}</dd>

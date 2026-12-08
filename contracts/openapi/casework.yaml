@@ -56,7 +56,7 @@ paths:
     get:
       summary: Read case ownership, child-ticket projections, recognition and case activity
       responses:
-        '200': {description: Case details}
+        '200': {description: Case details with routing decision and source feedback context subject to staff feedback permissions}
         '404': {description: Case missing or outside scope}
     put:
       summary: Change case ownership or internal case status with a reason
@@ -74,6 +74,24 @@ paths:
       responses:
         '200': {description: Case saved}
         '409': {description: Mandatory tickets are unresolved}
+  /api/v1/cases/{reference}/routing-decision:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    put:
+      summary: Record acceptance or rejection of automatic case routing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [accepted, rejected]}
+      responses:
+        '200': {description: Routing decision recorded and workflow status preserved}
+        '403': {description: Insufficient permissions}
+        '404': {description: Record missing or outside scope}
+        '409': {description: Record is closed or does not support a routing decision}
   /api/v1/cases/{reference}/tickets:
     parameters: [{$ref: '#/components/parameters/Reference'}]
     post:
@@ -102,8 +120,26 @@ paths:
     get:
       summary: Read authorised ticket details, actions, visible prerequisites and activity
       responses:
-        '200': {description: Ticket details}
+        '200': {description: Ticket details with service category, routing decision and source feedback context subject to staff feedback permissions}
         '404': {description: Ticket missing or outside scope}
+  /api/v1/tickets/{reference}/routing-decision:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    put:
+      summary: Record acceptance or rejection of automatic ticket routing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [accepted, rejected]}
+      responses:
+        '200': {description: Routing decision recorded and workflow status preserved}
+        '403': {description: Insufficient permissions}
+        '404': {description: Record missing or outside scope}
+        '409': {description: Record is closed or does not support a routing decision}
   /api/v1/tickets/{reference}/assignment:
     parameters: [{$ref: '#/components/parameters/Reference'}]
     put:

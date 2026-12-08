@@ -58,8 +58,8 @@ async function ask() {
   <h1>Management assistant</h1>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="!catalogue && !error" role="status">Loading supported questions…</p>
-  <template v-if="catalogue">
-    <form class="panel structure-editor" @submit.prevent="ask">
+  <div v-if="catalogue" class="assistant-layout" :class="{ 'with-answer': result }">
+    <form class="panel task-form" @submit.prevent="ask">
       <div class="assistant-prompts">
         <h2>Start with a question</h2>
         <div class="button-row">
@@ -74,28 +74,26 @@ async function ask() {
       </label>
       <label>Question <input v-model="question" maxlength="200" required :disabled="busy"></label>
       <label v-if="asksPlan">Improvement plan reference <input v-model="plan" maxlength="26" required :disabled="busy"></label>
-      <template v-else>
-        <div class="feedback-filters">
+      <div v-else class="task-fields">
           <label>From (UTC) <input v-model="from" type="date" :disabled="busy"></label>
           <label>To (UTC) <input v-model="to" type="date" :disabled="busy"></label>
-        </div>
-        <label>Branch
-          <select v-model="branch" :disabled="busy" @change="department = undefined">
-            <option :value="undefined">All permitted branches</option>
-            <option v-for="item in catalogue.branches" :key="item.id" :value="item.id">{{ item.name }}</option>
-          </select>
-        </label>
-        <label>Department
-          <select v-model="department" :disabled="busy">
-            <option :value="undefined">All permitted departments</option>
-            <option v-for="item in departments" :key="item.id" :value="item.id">{{ item.name }}<template v-if="!branch"> · {{ catalogue.branches.find(site => site.id === item.branch_id)?.name }}</template></option>
-          </select>
-        </label>
-      </template>
+          <label>Branch
+            <select v-model="branch" :disabled="busy" @change="department = undefined">
+              <option :value="undefined">All permitted branches</option>
+              <option v-for="item in catalogue.branches" :key="item.id" :value="item.id">{{ item.name }}</option>
+            </select>
+          </label>
+          <label>Department
+            <select v-model="department" :disabled="busy">
+              <option :value="undefined">All permitted departments</option>
+              <option v-for="item in departments" :key="item.id" :value="item.id">{{ item.name }}<template v-if="!branch"> · {{ catalogue.branches.find(site => site.id === item.branch_id)?.name }}</template></option>
+            </select>
+          </label>
+      </div>
       <button class="primary" :disabled="busy">Ask question</button>
     </form>
     <p v-if="busy" role="status">Checking authorised records…</p>
-    <section v-if="result" class="panel structure-editor" aria-labelledby="assistant-answer">
+    <section v-if="result" class="panel workspace-surface assistant-answer workspace-reveal" aria-labelledby="assistant-answer">
       <h2 id="assistant-answer">Answer</h2>
       <p role="status">{{ result.answer }}</p>
       <p v-if="result.period">{{ result.period.from }} through {{ result.period.to }} UTC</p>
@@ -106,5 +104,23 @@ async function ask() {
         </ul>
       </template>
     </section>
-  </template>
+  </div>
 </template>
+
+<style scoped>
+.assistant-layout { display: grid; gap: .875rem; align-items: start; }
+.assistant-prompts {
+  display: grid;
+  gap: .625rem;
+  padding: .75rem;
+  background: var(--surface-raised);
+  border-radius: .625rem;
+}
+.assistant-prompts .secondary { text-align: start; }
+.assistant-prompts button[aria-pressed="true"] { color: var(--accent-hover); background: var(--accent-soft); border-color: var(--accent); }
+.assistant-answer { border-inline-start: .25rem solid var(--accent); }
+.assistant-layout > [role="status"] { grid-column: 1 / -1; grid-row: 2; }
+@media (min-width: 1070px) {
+  .assistant-layout.with-answer { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+}
+</style>

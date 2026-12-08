@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 
 type Target = { department_id: number; department: string; category_id: number | null; category: string | null }
@@ -8,13 +9,24 @@ type Classification = { sentiment: string; priority: string; aspects: Aspect[] }
 type Recommendation = Classification & { provider: string; provider_version: string; confidence: number; language: string; flags: string[]; requires_review: boolean }
 type Review = Classification & { decision: string; reason?: string }
 type Item = { reference: string; branch_id: number; state: string; critical_hint: boolean; requires_review: boolean; provider: string | null }
-type Detail = { reference: string; state: string; message: string; can_review: boolean; can_retry: boolean; revision: number; recommendation: Recommendation | null; review: Review | null; history: { revision: number; decision: string; created_at: string; review: Review }[]; targets: Target[]; topics: string[] }
+type Detail = { reference: string; case_reference: string | null; state: string; message: string; can_review: boolean; can_retry: boolean; revision: number; recommendation: Recommendation | null; review: Review | null; history: { revision: number; decision: string; created_at: string; review: Review }[]; targets: Target[]; topics: string[] }
 
+const route = useRoute()
 const items = ref<Item[]>([])
 const branches = ref<{ id: number; name: string }[]>([])
 const detail = ref<Detail | null>(null)
+const reviewHeading = ref<HTMLElement>()
+const queueHeading = ref<HTMLElement>()
+const routingGroups = computed(() => {
+  const aspects = detail.value?.recommendation?.aspects ?? []
+  return [
+    { label: 'Suggested departments', aspects: aspects.filter(aspect => aspect.department_id !== null) },
+    { label: 'Needs routing', aspects: aspects.filter(aspect => aspect.department_id === null) },
+  ].filter(group => group.aspects.length)
+})
 const edit = ref<Classification | null>(null)
 const decision = ref('accepted')
+const editingReview = ref(false)
 const reason = ref('')
 const state = ref('')
 const page = ref(1)
@@ -40,7 +52,10 @@ function label(value: string) {
 function targetName(aspect: Aspect) {
   const target = detail.value?.targets.find(item => item.department_id === aspect.department_id
     && (aspect.category_id === null || item.category_id === aspect.category_id))
-  return target ? [target.department, aspect.category_id ? target.category : null].filter(Boolean).join(' · ') : 'Unassigned'
+  if (!target) return 'Unassigned'
+  return aspect.category_id && target.category && target.category !== target.department
+    ? target.department + ' · ' + target.category
+    : target.department
 }
 
 async function load(targetPage = 1) {
@@ -62,6 +77,7 @@ onMounted(async () => {
   try {
     branches.value = (await api.get('/api/v1/organisation/structure')).data.branches
     await load()
+    if (typeof route.query.record === 'string' && /^[0-9A-Z]{26}$/.test(route.query.record)) await open(route.query.record)
   } catch (failure) {
     error.value = errorMessage(failure, 'The organisation directory could not be loaded.')
     loading.value = false
@@ -80,11 +96,22 @@ async function open(reference: string) {
     const { data } = await api.get<{ data: Detail }>('/api/v1/feedback-analysis/' + reference)
     detail.value = data.data
     decision.value = 'accepted'
+    editingReview.value = false
     resetReview()
+    await nextTick()
+    reviewHeading.value?.focus()
   } catch (failure) {
     detail.value = null
     error.value = errorMessage(failure, 'This analysis is unavailable.')
   }
+}
+
+async function closeReview() {
+  detail.value = null
+  error.value = ''
+  notice.value = ''
+  await nextTick()
+  queueHeading.value?.focus()
 }
 
 async function save() {
@@ -126,47 +153,74 @@ async function retry() {
 </script>
 
 <template>
-  <h1>AI classification review</h1>
+  <h1 ref="queueHeading" tabindex="-1">AI classification review</h1>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-  <section v-if="detail" class="panel feedback-detail">
-    <div class="section-heading">
-      <h2>Review feedback</h2>
-      <button class="secondary" @click="detail = null">Close review</button>
-    </div>
-    <p><code>{{ detail.reference }}</code> · {{ label(detail.state) }}</p>
-    <div class="analysis-review-layout">
-    <div class="analysis-source">
-    <h3>Customer feedback</h3>
-    <p class="feedback-message">{{ detail.message }}</p>
-    <template v-if="detail.recommendation">
-      <h3>Original recommendation</h3>
-      <p>{{ label(detail.recommendation.sentiment) }} · {{ label(detail.recommendation.language) }} · {{ label(detail.recommendation.priority) }} priority</p>
-      <p class="form-help">{{ label(detail.recommendation.provider) }} ({{ detail.recommendation.provider_version }}) · {{ Math.round(detail.recommendation.confidence * 100) }}% confidence estimate</p>
-      <ul v-if="detail.recommendation.flags.length" class="record-list">
-        <li v-for="flag in detail.recommendation.flags" :key="flag">{{ label(flag) }}</li>
-      </ul>
-      <ul v-if="detail.recommendation.aspects.length" class="record-list">
-        <li v-for="(aspect, index) in detail.recommendation.aspects" :key="index">
-          <span>{{ label(aspect.topic) }} · {{ label(aspect.sentiment) }}</span>
-          <span>{{ targetName(aspect) }}</span>
-        </li>
-      </ul>
-      <p v-else>No aspects could be classified.</p>
-    </template>
-    <button v-if="detail.can_retry" class="secondary" :disabled="busy" @click="retry">Retry classification</button>
+  <section v-if="detail" class="panel feedback-detail review-workspace workspace-reveal" aria-labelledby="review-heading">
+    <header class="review-header">
+      <div>
+        <h2 id="review-heading" ref="reviewHeading" tabindex="-1">Review feedback</h2>
+        <div class="review-meta"><span class="queue-status">{{ label(detail.state) }}</span><code>{{ detail.reference }}</code></div>
+      </div>
+      <div class="button-row">
+        <RouterLink v-if="detail.case_reference" class="secondary workspace-action" :to="{ path: '/casework', query: { case: detail.case_reference } }">Open linked case</RouterLink>
+        <button type="button" class="secondary" :disabled="busy" @click="closeReview">Back to queue</button>
+      </div>
+    </header>
+    <p v-if="detail.case_reference">The linked case can proceed. Review this recommendation if the classification needs correction.</p>
 
+    <section v-if="detail.recommendation" class="review-recommendation" aria-labelledby="recommendation-heading">
+      <div class="review-summary">
+        <h3 id="recommendation-heading">Original recommendation</h3>
+        <ul aria-label="Classification summary" class="review-chips">
+          <li class="queue-status">{{ label(detail.recommendation.sentiment) }}</li>
+          <li class="queue-status" :class="{ 'queue-urgent': detail.recommendation.priority !== 'normal' }">{{ label(detail.recommendation.priority) }} priority</li>
+          <li class="queue-status">{{ label(detail.recommendation.language) }}</li>
+        </ul>
+      </div>
+      <ul v-if="detail.recommendation.flags.length" class="review-chips" aria-label="Review flags">
+        <li v-for="flag in detail.recommendation.flags" :key="flag" class="queue-status queue-urgent">{{ label(flag) }}</li>
+      </ul>
+      <div v-for="group in routingGroups" :key="group.label" class="review-routing">
+        <h4>{{ group.label }}</h4>
+        <ul class="review-aspect-grid">
+          <li v-for="(aspect, index) in group.aspects" :key="index" class="review-aspect">
+            <div><strong>{{ label(aspect.topic) }}</strong><span class="queue-status">{{ label(aspect.sentiment) }}</span></div>
+            <p>{{ targetName(aspect) }}</p>
+          </li>
+        </ul>
+      </div>
+      <p v-if="!routingGroups.length">No aspects could be classified.</p>
+    </section>
+    <div v-if="detail.can_retry || ['pending', 'processing'].includes(detail.state)" class="button-row">
+      <button v-if="detail.can_retry" type="button" class="secondary" :disabled="busy" @click="retry">{{ detail.state === 'failed' ? 'Retry classification' : 'Reclassify with updated rules' }}</button>
+      <button v-else type="button" class="secondary" @click="open(detail.reference)">Refresh recommendation</button>
     </div>
-    <form v-if="detail.can_review && edit" class="analysis-review-form" @submit.prevent="save">
+
+    <details class="review-disclosure">
+      <summary>Read customer feedback</summary>
+      <p class="feedback-message">{{ detail.message }}</p>
+    </details>
+    <div v-if="detail.review && !editingReview" class="review-decision review-saved">
+      <div>
+        <h3>Saved review</h3>
+        <p>{{ label(detail.review.decision) }} · {{ label(detail.review.sentiment) }} · {{ label(detail.review.priority) }} priority</p>
+      </div>
+      <button v-if="detail.can_review" type="button" class="secondary" @click="editingReview = true">Revise review</button>
+    </div>
+    <form v-else-if="detail.can_review && edit && ['ready', 'reviewed'].includes(detail.state)" class="review-decision" @submit.prevent="save">
       <h3>Review decision</h3>
-      <label>Decision
-        <select v-model="decision" @change="resetReview">
-          <option value="accepted">Accept current classification</option>
-          <option value="corrected">Correct classification</option>
-          <option value="dismissed">Dismiss recommendation</option>
-        </select>
-      </label>
+      <div class="review-decision-controls">
+        <label>Decision
+          <select v-model="decision" @change="resetReview">
+            <option value="accepted">Accept current classification</option>
+            <option value="corrected">Correct classification</option>
+            <option value="dismissed">Dismiss recommendation</option>
+          </select>
+        </label>
+        <button v-if="decision === 'accepted'" class="primary" :disabled="busy">Save review</button>
+      </div>
       <template v-if="decision === 'corrected'">
         <div class="feedback-filters">
           <label>Overall sentiment <select v-model="edit.sentiment"><option v-for="value in sentiments" :key="value" :value="value">{{ label(value) }}</option></select></label>
@@ -193,12 +247,11 @@ async function retry() {
         <button v-if="edit.aspects.length < 8" type="button" class="secondary" @click="edit.aspects.push({ topic: 'general', sentiment: 'neutral', department_id: null, category_id: null })">Add aspect</button>
       </template>
       <label v-if="decision !== 'accepted'">Reason <textarea v-model="reason" maxlength="1000" rows="3" required></textarea></label>
-      <button class="primary" :disabled="busy">Save review</button>
+      <button v-if="decision !== 'accepted'" class="primary" :disabled="busy">Save review</button>
     </form>
-    </div>
 
-    <template v-if="detail.history.length">
-      <h3>Review history</h3>
+    <details v-if="detail.history.length" class="review-disclosure">
+      <summary>Review history ({{ detail.history.length }})</summary>
       <ol class="record-list">
         <li v-for="item in detail.history" :key="item.revision">
           <span>{{ label(item.decision) }} · {{ label(item.review.sentiment) }} · {{ label(item.review.priority) }}</span>
@@ -206,34 +259,70 @@ async function retry() {
           <p v-if="item.review.reason">{{ item.review.reason }}</p>
         </li>
       </ol>
-    </template>
+    </details>
+    <details v-if="detail.recommendation" class="review-disclosure">
+      <summary>Technical details</summary>
+      <p>{{ label(detail.recommendation.provider) }} · {{ detail.recommendation.provider_version }}</p>
+      <p v-if="detail.recommendation.provider !== 'ollama' && detail.recommendation.confidence === 0.52">
+        The rules use this score when at least one aspect is generic or has no suggested department.
+      </p>
+      <p>Stored {{ detail.recommendation.provider === 'ollama' ? 'model estimate' : 'rule-based score' }}: {{ Math.round(detail.recommendation.confidence * 100) }}%. This value does not measure classification accuracy.</p>
+    </details>
   </section>
 
-  <form class="panel feedback-filters structure-editor" @submit.prevent="load()">
-    <label>Analysis state
-      <select v-model="state">
-        <option value="">All states</option>
-        <option v-for="value in states" :key="value" :value="value">{{ label(value) }}</option>
-      </select>
-    </label>
-    <button class="secondary" :disabled="loading">Refresh queue</button>
-  </form>
+  <template v-else>
+    <form class="panel feedback-filters structure-editor" @submit.prevent="load()">
+      <label>Analysis state
+        <select v-model="state">
+          <option value="">All states</option>
+          <option v-for="value in states" :key="value" :value="value">{{ label(value) }}</option>
+        </select>
+      </label>
+      <button class="secondary" :disabled="loading">Refresh queue</button>
+    </form>
 
-  <p v-if="loading" role="status">Loading analysis queue…</p>
-  <p v-else-if="items.length === 0">No feedback analysis matches the selected state.</p>
-  <ul v-else class="record-list feedback-records">
-    <li v-for="item in items" :key="item.reference">
-      <div>
-        <button class="text-button" :aria-label="'Review feedback ' + item.reference" @click="open(item.reference)">{{ item.reference }}</button>
-        <p>{{ branches.find(branch => branch.id === item.branch_id)?.name ?? 'Branch' }} · {{ label(item.state) }}</p>
-      </div>
-      <strong v-if="item.critical_hint" class="error">Safety concern</strong>
-      <span v-else-if="item.requires_review && item.state === 'ready'">Review required</span>
-    </li>
-  </ul>
-  <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Analysis pages">
-    <button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button>
-    <span>Page {{ page }}</span>
-    <button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button>
-  </nav>
+    <p v-if="loading" role="status">Loading analysis queue…</p>
+    <p v-else-if="items.length === 0">No feedback analysis matches the selected state.</p>
+    <ul v-else class="record-list feedback-records">
+      <li v-for="item in items" :key="item.reference">
+        <div>
+          <button class="text-button" :aria-label="'Review feedback ' + item.reference" @click="open(item.reference)">{{ item.reference }}</button>
+          <p>{{ branches.find(branch => branch.id === item.branch_id)?.name ?? 'Branch' }} · {{ label(item.state) }}</p>
+        </div>
+        <strong v-if="item.critical_hint" class="error">Safety concern</strong>
+        <span v-else-if="item.requires_review && item.state === 'ready'">Review required</span>
+      </li>
+    </ul>
+    <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Analysis pages">
+      <button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button>
+      <span>Page {{ page }}</span>
+      <button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button>
+    </nav>
+  </template>
 </template>
+
+<style scoped>
+.review-workspace { display: grid; gap: .875rem; }
+.review-header, .review-summary, .review-aspect > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.review-header h2 { margin: 0 0 .375rem; }
+.review-meta, .review-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+.review-meta code { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.review-recommendation { display: grid; gap: .75rem; padding: .875rem; background: var(--surface-raised); border: 1px solid var(--border); border-radius: .625rem; }
+.review-routing h4 { font-size: .8125rem; font-weight: 700; margin-bottom: .375rem; }
+.review-aspect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; }
+.review-aspect { padding: .625rem .75rem; min-width: 0; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; box-shadow: 0 2px 4px rgb(20 30 56 / 5%); }
+.review-aspect p { margin: .25rem 0 0; color: var(--muted); font-size: .8125rem; }
+.review-disclosure { padding: .65rem .875rem; border: 1px solid var(--border); border-radius: .5rem; min-width: 0; overflow-wrap: anywhere; }
+.review-disclosure summary { cursor: pointer; font-weight: 650; }
+.review-decision { margin: 0; padding: .75rem .875rem; border: 1px solid var(--border); border-radius: .625rem; }
+.review-saved { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .625rem; }
+.review-saved p { margin: .25rem 0 0; color: var(--muted); }
+.review-decision-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .625rem; }
+.review-decision-controls label { flex: 0 1 22rem; }
+</style>

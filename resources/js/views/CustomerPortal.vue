@@ -2,16 +2,26 @@
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
-import { label } from '../casework/types'
 
 type CustomerCase = {
-  reference: string; status: string
+  reference: string; status: string; progress: keyof typeof progressText
   messages: { version: number; message: string; published_at: string }[]
   replies: { id: number; message: string; created_at: string }[]
   validation: { id: number; state: string; follow_ups: number; survey_version: number; rating: number | null } | null
 }
+const progressText = {
+  under_review: { title: 'Under review', next: 'The team is reviewing your feedback. You can add details in the conversation below.' },
+  in_progress: { title: 'Work in progress', next: 'The team is working on your case. Customer updates will appear in the conversation.' },
+  update_available: { title: 'Update available', next: 'Read the organisation’s latest message in the conversation below.' },
+  awaiting_confirmation: { title: 'Your confirmation is needed', next: 'Read the response and tell us whether it resolved your feedback.' },
+  reopened: { title: 'Case reopened', next: 'The team will review the remaining issue. You can add more details below.' },
+  closed_unconfirmed: { title: 'Closed without confirmation', next: 'If the issue remains, you can request reopening below.' },
+  closed: { title: 'Case closed', next: 'You can read the case conversation below.' },
+}
 const base = '/api/v1/customer'
 const record = ref<CustomerCase>()
+const receivedReference = ref('')
+const progress = computed(() => record.value ? progressText[record.value.progress] ?? progressText.under_review : undefined)
 const reference = ref('')
 const method = ref<'tracking' | 'otp'>('tracking')
 const code = ref('')
@@ -66,7 +76,7 @@ async function run(task: () => Promise<unknown>, success: string) {
   } catch (failure) {
     if (axios.isAxiosError(failure) && failure.response?.status === 401) {
       record.value = undefined
-    copyStatus.value = ''
+      copyStatus.value = ''
       error.value = 'Your case session expired. Verify your access again.'
     } else if (axios.isAxiosError(failure) && failure.response?.status === 409) {
       error.value = failure.response.data.message
@@ -81,8 +91,16 @@ async function run(task: () => Promise<unknown>, success: string) {
 
 function signIn() {
   return run(async () => {
-    await api.post(base + '/session', { reference: reference.value.trim(), method: method.value, code: code.value.trim() })
+    const { data } = await api.post<{ progress?: 'received'; reference?: string }>(base + '/session', {
+      reference: reference.value.trim(), method: method.value, code: code.value.trim(),
+    })
     code.value = ''
+    if (data.progress === 'received') {
+      record.value = undefined
+      receivedReference.value = data.reference ?? ''
+      return
+    }
+    receivedReference.value = ''
     await load()
   }, '')
 }
@@ -142,7 +160,13 @@ function signOut() {
       <p v-if="loading" role="status">Checking case access…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
-      <template v-if="!loading && !record">
+      <section v-if="receivedReference" class="customer-progress" aria-labelledby="received-heading">
+        <h2 id="received-heading">Feedback received</h2>
+        <p>Keep your receipt and access code. Check this reference again later for updates.</p>
+        <p><strong class="case-reference">{{ receivedReference }}</strong></p>
+        <button type="button" class="secondary" @click="receivedReference = ''">Back to tracking</button>
+      </section>
+      <template v-else-if="!loading && !record">
         <p class="entry-help">Use the reference from your feedback receipt to view updates and reply privately.</p>
         <form @submit.prevent="signIn">
           <label>Feedback reference <input v-model="reference" maxlength="26" autocapitalize="characters" spellcheck="false" required></label>
@@ -162,10 +186,19 @@ function signOut() {
       </template>
       <template v-else-if="record">
         <div class="section-heading customer-case-summary">
-          <div><span class="case-state">{{ label(record.status) }}</span><strong class="case-reference">{{ record.reference }}</strong><button type="button" class="text-button" @click="copyReference">Copy reference</button><span v-if="copyStatus" role="status">{{ copyStatus }}</span></div>
+          <div><strong class="case-reference">{{ record.reference }}</strong><button type="button" class="text-button" @click="copyReference">Copy reference</button><span v-if="copyStatus" role="status">{{ copyStatus }}</span></div>
           <button class="secondary" :disabled="busy" @click="signOut">Sign out</button>
         </div>
-        <h2>Conversation</h2>
+        <section v-if="progress" class="customer-progress" aria-labelledby="customer-progress-heading">
+          <h2 id="customer-progress-heading">{{ progress.title }}</h2>
+          <p>{{ progress.next }}</p>
+          <div class="button-row">
+            <a v-if="['awaiting_confirmation', 'closed_unconfirmed'].includes(record.progress)" class="secondary workspace-action" href="#validation-title">Review resolution</a>
+            <a v-else-if="record.progress === 'update_available'" class="secondary workspace-action" href="#customer-conversation">Read update</a>
+            <button type="button" class="secondary" :disabled="busy" @click="run(load, 'Status refreshed.')">Refresh status</button>
+          </div>
+        </section>
+        <h2 id="customer-conversation">Conversation</h2>
         <p v-if="!timeline.length">There are no messages yet.</p>
         <ol v-else class="customer-timeline">
           <li v-for="item in timeline" :key="item.key" :class="{ 'customer-own-message': item.from === 'You' }">

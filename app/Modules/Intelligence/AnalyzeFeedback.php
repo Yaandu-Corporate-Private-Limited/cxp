@@ -2,6 +2,7 @@
 
 namespace App\Modules\Intelligence;
 
+use App\Modules\Cases\FeedbackCaseRouting;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -28,7 +29,7 @@ class AnalyzeFeedback implements ShouldBeUnique, ShouldQueue
         return (string) $this->analysisId;
     }
 
-    public function handle(FeedbackAnalysis $feedbackAnalysis, PrivateClassifier $classifier): void
+    public function handle(FeedbackAnalysis $feedbackAnalysis, PrivateClassifier $classifier, FeedbackCaseRouting $caseRouting, LanguageRules $rules): void
     {
         if (! config('feedback_ai.enabled')) {
             return;
@@ -74,25 +75,37 @@ class AnalyzeFeedback implements ShouldBeUnique, ShouldQueue
         try {
             $body = $feedbackAnalysis->servicePayload($record, Crypt::decryptString($record->message));
             $result = $classifier->classify($body);
-            $this->finish($lease, [
-                'state' => 'ready',
-                'critical_hint' => in_array('critical_safety', $result['flags'], true),
-                'requires_review' => $result['requires_review'],
-                'provider' => $result['provider'],
-                'provider_version' => $result['provider_version'],
-                'schema_version' => $result['schema_version'],
-                'duration_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
-                'recommendation' => Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR)),
-            ]);
+            $suggestion = ! in_array('untrusted_instructions', $result['flags'], true) && $rules->isSuggestion($body['text']);
+            DB::transaction(function () use ($lease, $record, $result, $started, $suggestion, $caseRouting): void {
+                $feedback = DB::table('feedback')->where('id', $record->id)->where('expires_at', '>', now())->lockForUpdate()->first();
+                if ($feedback === null) {
+                    $this->finish($lease, ['state' => 'failed']);
+
+                    return;
+                }
+                $completed = $this->finish($lease, [
+                    'state' => 'ready',
+                    'critical_hint' => in_array('critical_safety', $result['flags'], true),
+                    'requires_review' => $result['requires_review'],
+                    'provider' => $result['provider'],
+                    'provider_version' => $result['provider_version'],
+                    'schema_version' => $result['schema_version'],
+                    'duration_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+                    'recommendation' => Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR)),
+                ]);
+                if ($completed) {
+                    $caseRouting->open($feedback, $result, $suggestion);
+                }
+            }, attempts: 3);
         } catch (Throwable) {
             // Queue payloads and error storage contain no customer feedback.
             $this->finish($lease, ['state' => $analysis->attempts >= 2 ? 'failed' : 'pending']);
         }
     }
 
-    private function finish(string $lease, array $values): void
+    private function finish(string $lease, array $values): int
     {
-        DB::table('feedback_analyses')->where('id', $this->analysisId)->where('lease', $lease)
+        return DB::table('feedback_analyses')->where('id', $this->analysisId)->where('lease', $lease)
             ->update([...$values, 'lease' => null, 'claimed_at' => null, 'updated_at' => now()]);
     }
 }
