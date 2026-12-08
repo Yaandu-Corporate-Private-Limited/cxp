@@ -22,7 +22,7 @@ class EnterpriseSsoTest extends TestCase
         $this->get('/sso/callback?'.http_build_query(['state' => $attempt['state'], 'code' => 'synthetic-code']))
             ->assertRedirect('/sso/challenge')->assertSessionHas('login.id', $user->id);
         $this->assertGuest();
-        $this->get('/sso/challenge')->assertOk();
+        $this->withoutVite()->get('/sso/challenge')->assertOk();
         Http::assertSent(fn ($request) => $request['code_verifier'] !== ''
             && $request['redirect_uri'] === 'https://cx.example.test/sso/callback'
             && $this->segment(hash('sha256', $request['code_verifier'], true)) === $attempt['code_challenge']);
