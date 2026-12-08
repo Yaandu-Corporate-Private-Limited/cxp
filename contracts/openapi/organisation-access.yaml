@@ -125,6 +125,96 @@ paths:
       summary: List staff, role definitions and grants for organisation administrators
       responses:
         '200': {description: Staff and grants}
+    post:
+      summary: Create an active staff account with a scoped role
+      description: A pending invitation for the same email is superseded and its token is invalidated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation, role]
+              properties:
+                name: {type: string, maxLength: 255}
+                email: {type: string, format: email, maxLength: 255}
+                password: {type: string, format: password, minLength: 12, maxLength: 72, writeOnly: true}
+                password_confirmation: {type: string, format: password, writeOnly: true}
+                role: {type: string}
+                branch_id: {type: [integer, 'null']}
+                department_id: {type: [integer, 'null']}
+      responses:
+        '201': {description: Staff account and initial role created}
+        '403': {description: Staff administration permission required}
+        '422': {description: Invalid fields or email already belongs to a non-pending account}
+  /api/v1/staff/bulk:
+    post:
+      summary: Create up to 50 staff accounts and their initial scoped grants atomically
+      description: Accepts the same account fields as individual creation. Validation errors identify the zero-based account index. Passwords are write-only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accounts]
+              properties:
+                accounts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    $ref: '#/paths/~1api~1v1~1staff/post/requestBody/content/application~1json/schema'
+      responses:
+        '201': {description: Number of accounts created and their user IDs}
+        '403': {description: Staff administration permission required}
+        '422': {description: Batch rejected with no accounts or grants created}
+        '429': {description: Too many attempts}
+  /api/v1/staff/{user}:
+    put:
+      summary: Update an existing staff account's name and sign-in email
+      description: An email change revokes sessions and password reset links. Installation administrator, self, and pending invitation profiles are protected.
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: {type: string, maxLength: 255}
+                email: {type: string, format: email, maxLength: 255}
+      responses:
+        '200': {description: Profile saved}
+        '403': {description: Staff administration permission required or account is protected}
+        '404': {description: Staff account missing}
+        '409': {description: Account has a pending invitation}
+        '422': {description: Invalid profile values or duplicate email}
+  /api/v1/staff/{user}/password:
+    put:
+      summary: Set a replacement password for an eligible active staff member
+      description: Installation administrators can reset other staff accounts. Existing sessions, remembered sign-ins, and reset links are invalidated.
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, password_confirmation]
+              properties:
+                password: {type: string, format: password, minLength: 12, maxLength: 72, writeOnly: true}
+                password_confirmation: {type: string, format: password, writeOnly: true}
+      responses:
+        '200': {description: Replacement password saved and previous credentials revoked}
+        '403': {description: Installation administrator required or account is protected}
+        '404': {description: Staff account missing}
+        '409': {description: Inactive staff account or pending invitation}
+        '422': {description: Invalid replacement password or confirmation}
+        '429': {description: Too many attempts}
   /api/v1/staff/password:
     put:
       summary: Change a verified staff member's password and revoke their sessions
@@ -182,6 +272,15 @@ paths:
         '403': {description: Installation administrator required}
         '404': {description: Custom role missing}
         '422': {description: Invalid permissions or attempted scope change}
+    delete:
+      summary: Delete a custom role without active grants
+      parameters:
+        - {name: role, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Custom role deleted}
+        '403': {description: Installation administrator required}
+        '404': {description: Custom role missing}
+        '409': {description: Role has active grants}
   /api/v1/staff/invitations:
     post:
       summary: Send or reissue a one-time email invitation

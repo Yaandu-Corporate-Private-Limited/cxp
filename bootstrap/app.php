@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->trimStrings(except: ['accounts.*.password', 'accounts.*.password_confirmation']);
         $middleware->appendToGroup('web', [GenericPasswordResetLink::class, CheckEnterpriseSsoChallenge::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -3,11 +3,13 @@
 namespace App\Modules\Access;
 
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -32,6 +34,104 @@ class StaffController
                 : [],
             'grants' => DB::table('staff_grants')->whereNull('revoked_at')->orderBy('id')->get(),
         ]);
+    }
+
+    public function create(Request $request, StaffRoleCatalogue $catalogue): JsonResponse
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
+        $values = $request->validate($this->accountRules());
+        $user = DB::transaction(function () use ($request, $values, $catalogue): User {
+            $this->lockStaffChanges();
+
+            return $this->createAccount($request, $values, $this->validateGrant($request->all(), $catalogue->definitions()));
+        });
+
+        return response()->json(['message' => 'Staff account created.', 'id' => $user->id], 201);
+    }
+
+    public function bulkCreate(Request $request, StaffRoleCatalogue $catalogue): JsonResponse
+    {
+        $batch = $request->validate(['accounts' => ['required', 'array', 'list', 'min:1', 'max:50']])['accounts'];
+        foreach ($batch as &$row) {
+            if (is_array($row) && is_string($row['email'] ?? null)) {
+                $row['email'] = Str::lower(trim($row['email']));
+            }
+        }
+        unset($row);
+        $rules = ['accounts.*' => ['required', 'array:name,email,password,password_confirmation,role,branch_id,department_id']];
+        foreach ($this->accountRules() as $field => $validators) {
+            $rules['accounts.*.'.$field] = $validators;
+        }
+        $rules['accounts.*.email'][] = 'distinct';
+        Validator::make(['accounts' => $batch], $rules)->validate();
+
+        try {
+            $ids = DB::transaction(function () use ($request, $batch, $catalogue): array {
+                $this->lockStaffChanges();
+                $roles = $catalogue->definitions();
+                $ids = [];
+                foreach ($batch as $index => $row) {
+                    try {
+                        $values = array_intersect_key($row, array_flip(['name', 'email', 'password']));
+                        $ids[] = $this->createAccount($request, $values, $this->validateGrant($row, $roles))->id;
+                    } catch (ValidationException $failure) {
+                        throw ValidationException::withMessages(collect($failure->errors())
+                            ->mapWithKeys(fn (array $messages, string $field): array => ["accounts.$index.$field" => $messages])->all());
+                    }
+                }
+
+                return $ids;
+            }, attempts: 3);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['accounts' => 'An email already belongs to a staff account. Check the batch and try again.']);
+        }
+
+        return response()->json(['count' => count($ids), 'ids' => $ids], 201);
+    }
+
+    private function accountRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
+            'password' => $this->passwordRules(),
+            'expires_at' => ['prohibited'],
+        ];
+    }
+
+    private function passwordRules(): array
+    {
+        return ['bail', 'required', 'string', 'confirmed', 'max:72', Password::min(12), function ($attribute, $value, $fail): void {
+            if (is_string($value) && strlen($value) > 72) {
+                $fail('The password must be at most 72 bytes.');
+            }
+        }];
+    }
+
+    private function lockStaffChanges(): void
+    {
+        DB::table('organisation_settings')->where('id', 1)->lockForUpdate()->firstOrFail();
+    }
+
+    private function createAccount(Request $request, array $values, array $scope): User
+    {
+        $user = User::query()->where('email', $values['email'])->first();
+        if ($user !== null) {
+            $invitation = DB::table('staff_invitations')->where('user_id', $user->id)->lockForUpdate()->first();
+            if ($invitation === null || $user->active || $user->is_administrator) {
+                throw ValidationException::withMessages(['email' => 'This email already belongs to a staff account.']);
+            }
+            DB::table('staff_invitations')->where('id', $invitation->id)->delete();
+        }
+
+        $user ??= new User;
+        $user->fill($values)->forceFill(['active' => true])->save();
+        $this->audit($request, 'staff.created', $user->id);
+        $this->recordGrant($request, $user->id, $scope, allowExisting: true);
+
+        return $user;
     }
 
     public function invite(Request $request): JsonResponse
@@ -98,6 +198,59 @@ class StaffController
         return response()->json(['message' => 'Invitation accepted.']);
     }
 
+    public function update(Request $request, int $user): JsonResponse
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
+        $values = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
+        ]);
+
+        DB::transaction(function () use ($request, $user, $values): void {
+            $this->lockStaffChanges();
+            $staff = User::query()->lockForUpdate()->findOrFail($user);
+            abort_if($staff->is_administrator || $request->user()->id === $staff->id, 403);
+            abort_if(DB::table('staff_invitations')->where('user_id', $user)->exists(), 409, 'Set up this pending account before editing it.');
+            Validator::make($values, ['email' => [Rule::unique('users')->ignore($user)]])->validate();
+
+            $previousEmail = $staff->email;
+            $staff->fill($values);
+            if ($staff->isDirty('email')) {
+                $staff->forceFill(['email_verified_at' => null, 'remember_token' => null]);
+                DB::table('password_reset_tokens')->whereIn('email', [$previousEmail, $staff->email])->delete();
+                DB::table('sessions')->where('user_id', $user)->delete();
+            }
+            if ($staff->isDirty()) {
+                $staff->save();
+                $this->audit($request, 'staff.updated', $user);
+            }
+        }, attempts: 3);
+
+        return response()->json(['message' => 'Staff profile updated.']);
+    }
+
+    public function resetPassword(Request $request, int $user): JsonResponse
+    {
+        abort_unless($request->user()->is_administrator, 403);
+        $values = $request->validate(['password' => $this->passwordRules()]);
+
+        DB::transaction(function () use ($request, $user, $values): void {
+            $staff = User::query()->lockForUpdate()->findOrFail($user);
+            abort_if($staff->is_administrator || $request->user()->id === $staff->id, 403);
+            abort_if(! $staff->active || DB::table('staff_invitations')->where('user_id', $user)->exists(), 409,
+                'Only active staff accounts can have their password reset here.');
+
+            $staff->forceFill(['password' => $values['password'], 'remember_token' => null])->save();
+            DB::table('sessions')->where('user_id', $user)->delete();
+            DB::table('password_reset_tokens')->where('email', $staff->email)->delete();
+            $this->audit($request, 'staff.password.reset', $user);
+        }, attempts: 3);
+
+        return response()->json(['message' => 'Staff password reset.']);
+    }
+
     public function status(Request $request, int $user): JsonResponse
     {
         $values = $request->validate(['active' => ['required', 'boolean']]);
@@ -151,15 +304,42 @@ class StaffController
         });
     }
 
+    public function deleteRole(Request $request, string $role): JsonResponse
+    {
+        abort_unless($request->user()->is_administrator, 403);
+        DB::transaction(function () use ($request, $role): void {
+            $this->lockStaffChanges();
+            $existing = DB::table('custom_staff_roles')->where('key', $role)->lockForUpdate()->firstOrFail();
+            abort_if(DB::table('staff_grants')->where('role', $role)->whereNull('revoked_at')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->exists(), 409, 'Revoke active grants for this role before deleting it.');
+            DB::table('custom_staff_roles')->where('id', $existing->id)->delete();
+            $this->audit($request, 'staff.role.deleted', $existing->id);
+        });
+
+        return response()->json(null, 204);
+    }
+
     public function grant(Request $request, StaffRoleCatalogue $catalogue, int $user): JsonResponse
     {
-        $roles = $catalogue->definitions();
-        $values = $request->validate([
+        DB::transaction(function () use ($request, $user, $catalogue): void {
+            $this->lockStaffChanges();
+            $values = $this->validateGrant($request->all(), $catalogue->definitions());
+            User::query()->lockForUpdate()->findOrFail($user);
+            $this->recordGrant($request, $user, $values);
+        });
+
+        return response()->json(['message' => 'Role granted.'], 201);
+    }
+
+    private function validateGrant(array $input, array $roles): array
+    {
+        $values = Validator::make($input, [
             'role' => ['required', Rule::in(array_keys($roles))],
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')],
-            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('branch_id', (int) $request->input('branch_id'))],
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('branch_id', (int) ($input['branch_id'] ?? 0))],
             'expires_at' => ['nullable', 'date', 'after:now', 'before:1 year'],
-        ]);
+        ])->validate();
         $branch = $values['branch_id'] ?? null;
         $department = $values['department_id'] ?? null;
         $scope = $roles[$values['role']]['scope'];
@@ -171,22 +351,27 @@ class StaffController
             throw ValidationException::withMessages(['role' => 'Select the branch and department scope required by this role.']);
         }
 
-        DB::transaction(function () use ($request, $user, $values, $branch, $department): void {
-            User::query()->lockForUpdate()->findOrFail($user);
-            $match = DB::table('staff_grants')->where('user_id', $user)->where('role', $values['role'])
-                ->where('branch_id', $branch)->where('department_id', $department)->whereNull('revoked_at')
-                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
-            if ($match->exists()) {
-                throw ValidationException::withMessages(['role' => 'This staff member already has an active matching role grant.']);
-            }
-            $id = DB::table('staff_grants')->insertGetId([
-                'user_id' => $user, 'role' => $values['role'], 'branch_id' => $branch, 'department_id' => $department,
-                'expires_at' => isset($values['expires_at']) ? Carbon::parse($values['expires_at'])->utc() : null,
-            ]);
-            $this->audit($request, 'staff.grant.created', $id);
-        });
+        return $values;
+    }
 
-        return response()->json(['message' => 'Role granted.'], 201);
+    private function recordGrant(Request $request, int $user, array $values, bool $allowExisting = false): void
+    {
+        $branch = $values['branch_id'] ?? null;
+        $department = $values['department_id'] ?? null;
+        $match = DB::table('staff_grants')->where('user_id', $user)->where('role', $values['role'])
+            ->where('branch_id', $branch)->where('department_id', $department)->whereNull('revoked_at')
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+        if ($match->exists()) {
+            if ($allowExisting) {
+                return;
+            }
+            throw ValidationException::withMessages(['role' => 'This staff member already has an active matching role grant.']);
+        }
+        $id = DB::table('staff_grants')->insertGetId([
+            'user_id' => $user, 'role' => $values['role'], 'branch_id' => $branch, 'department_id' => $department,
+            'expires_at' => isset($values['expires_at']) ? Carbon::parse($values['expires_at'])->utc() : null,
+        ]);
+        $this->audit($request, 'staff.grant.created', $id);
     }
 
     public function delegate(Request $request, int $grant): JsonResponse

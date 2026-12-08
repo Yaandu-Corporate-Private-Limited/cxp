@@ -96,6 +96,50 @@ class OrganisationAccessTest extends TestCase
         $this->assertStringNotContainsString('South', $csv);
     }
 
+    public function test_direct_staff_creation_requires_authority_and_valid_role_scope(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $branch = DB::table('branches')->insertGetId($this->bareBranch('Direct setup'));
+        $payload = [
+            'name' => 'Synthetic staff', 'email' => 'Direct@example.test',
+            'password' => 'synthetic-initial-password', 'password_confirmation' => 'synthetic-initial-password',
+            'role' => 'branch_manager',
+        ];
+
+        $this->signIn(User::factory()->create());
+        $this->postJson('/api/v1/staff', $payload)->assertForbidden();
+        $this->signIn($admin);
+        $this->postJson('/api/v1/staff', $payload)->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->assertDatabaseMissing('users', ['email' => 'direct@example.test']);
+        $payload['branch_id'] = $branch;
+        $id = $this->postJson('/api/v1/staff', $payload)->assertCreated()->assertJsonMissingPath('password')->json('id');
+        $this->assertDatabaseHas('users', ['id' => $id, 'email' => 'direct@example.test', 'active' => true, 'is_administrator' => false]);
+        $this->assertTrue(Hash::check($payload['password'], User::findOrFail($id)->password));
+        $this->assertDatabaseHas('staff_grants', ['user_id' => $id, 'role' => 'branch_manager', 'branch_id' => $branch]);
+        $this->postJson('/api/v1/staff', $payload)->assertUnprocessable()->assertJsonValidationErrors('email');
+    }
+
+    public function test_direct_staff_setup_reuses_pending_account_and_invalidates_its_invite(): void
+    {
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $staff = User::factory()->create(['active' => false]);
+        $token = str_repeat('x', 64);
+        DB::table('staff_invitations')->insert([
+            'user_id' => $staff->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDay(),
+        ]);
+
+        $this->postJson('/api/v1/staff', [
+            'name' => $staff->name, 'email' => $staff->email,
+            'password' => 'synthetic-initial-password', 'password_confirmation' => 'synthetic-initial-password',
+            'role' => 'executive_management',
+        ])->assertCreated()->assertJsonPath('id', $staff->id);
+        $this->assertTrue($staff->refresh()->active);
+        $this->assertDatabaseMissing('staff_invitations', ['user_id' => $staff->id]);
+        $this->postJson('/api/v1/staff/invitations/accept', [
+            'token' => $token, 'password' => 'synthetic-other-password', 'password_confirmation' => 'synthetic-other-password',
+        ])->assertUnprocessable();
+    }
+
     public function test_invitation_is_single_use_and_deactivation_revokes_sessions(): void
     {
         $admin = User::factory()->create(['is_administrator' => true]);
@@ -167,6 +211,83 @@ class OrganisationAccessTest extends TestCase
         $this->getJson("/api/v1/branches/$north")->assertNotFound();
     }
 
+    public function test_bulk_staff_creation_is_atomic_and_enforces_each_role_scope(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $north = DB::table('branches')->insertGetId($this->bareBranch('Batch North'));
+        $south = DB::table('branches')->insertGetId($this->bareBranch('Batch South'));
+        $department = DB::table('departments')->insertGetId(['branch_id' => $south, 'name' => 'Service desk', 'code' => 'desk']);
+        $batch = [
+            ['name' => 'Synthetic manager', 'email' => 'Manager@example.test', 'role' => 'branch_manager', 'branch_id' => $north,
+                'password' => ' synthetic-manager-password ', 'password_confirmation' => ' synthetic-manager-password '],
+            ['name' => 'Synthetic department head', 'email' => 'department@example.test', 'role' => 'department_head', 'branch_id' => $north,
+                'department_id' => $department, 'password' => 'synthetic-department-password', 'password_confirmation' => 'synthetic-department-password'],
+        ];
+        $this->signIn(User::factory()->create());
+        $this->postJson('/api/v1/staff/bulk', ['accounts' => $batch])->assertForbidden();
+        $this->signIn($admin);
+        $this->postJson('/api/v1/staff/bulk', ['accounts' => $batch])->assertUnprocessable()
+            ->assertJsonValidationErrors('accounts.1.department_id');
+        $this->assertDatabaseMissing('users', ['email' => 'manager@example.test']);
+        $batch[1]['branch_id'] = $south;
+        $this->postJson('/api/v1/staff/bulk', ['accounts' => [$batch[0], [...$batch[1], 'email' => 'MANAGER@example.test']]])
+            ->assertUnprocessable()->assertJsonValidationErrors('accounts.1.email');
+        $this->postJson('/api/v1/staff/bulk', ['accounts' => [$batch[0], [...$batch[1], 'password_confirmation' => 'wrong']]])
+            ->assertUnprocessable()->assertJsonValidationErrors('accounts.1.password');
+        $ids = $this->postJson('/api/v1/staff/bulk', ['accounts' => $batch])->assertCreated()
+            ->assertJsonPath('count', 2)->assertJsonMissingPath('password')->json('ids');
+        $this->assertTrue(Hash::check($batch[0]['password'], User::findOrFail($ids[0])->password));
+        $this->assertDatabaseHas('staff_grants', ['user_id' => $ids[0], 'role' => 'branch_manager', 'branch_id' => $north]);
+        $this->assertDatabaseHas('staff_grants', ['user_id' => $ids[1], 'role' => 'department_head', 'branch_id' => $south, 'department_id' => $department]);
+        $this->postJson('/api/v1/staff/bulk', ['accounts' => [[...$batch[0], 'email' => 'new@example.test'], $batch[1]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('accounts.1.email');
+        $this->assertDatabaseMissing('users', ['email' => 'new@example.test']);
+    }
+
+    public function test_custom_role_deletion_requires_installation_admin_and_no_active_grants(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $staff = User::factory()->create();
+        $this->signIn($admin);
+        $key = $this->postJson('/api/v1/staff/roles', [
+            'name' => 'Synthetic viewer', 'scope' => 'installation', 'permissions' => ['structure.view'],
+        ])->assertCreated()->json('key');
+        $this->postJson("/api/v1/staff/{$staff->id}/grants", ['role' => $key])->assertCreated();
+        $grantId = DB::table('staff_grants')->where('role', $key)->value('id');
+        $this->deleteJson("/api/v1/staff/roles/$key")->assertConflict();
+        $this->deleteJson('/api/v1/staff/roles/branch_manager')->assertNotFound();
+        $this->signIn($staff);
+        $this->deleteJson("/api/v1/staff/roles/$key")->assertForbidden();
+        $this->signIn($admin);
+        $this->deleteJson("/api/v1/staff/grants/$grantId")->assertOk();
+        $this->deleteJson("/api/v1/staff/roles/$key")->assertNoContent();
+        $this->getJson('/api/v1/staff')->assertOk()->assertJsonMissingPath("roles.$key");
+        $this->assertDatabaseHas('staff_grants', ['id' => $grantId, 'role' => $key]);
+        $this->assertDatabaseHas('audit_events', ['action' => 'staff.role.deleted', 'actor_id' => $admin->id]);
+    }
+
+    public function test_staff_profile_edit_is_authorised_and_email_changes_invalidate_credentials(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $staff = User::factory()->create(['remember_token' => 'synthetic-token']);
+        $path = "/api/v1/staff/{$staff->id}";
+        $values = ['name' => 'Updated synthetic staff', 'email' => 'UPDATED@example.test'];
+        $this->signIn($staff);
+        $this->putJson($path, $values)->assertForbidden();
+
+        $this->signIn($admin);
+        $this->putJson($path, [...$values, 'email' => $admin->email])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->putJson("/api/v1/staff/{$admin->id}", $values)->assertForbidden();
+        DB::table('password_reset_tokens')->insert(['email' => $staff->email, 'token' => 'synthetic-reset']);
+        $this->putJson($path, $values)->assertOk();
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $staff->email]);
+        $this->assertDatabaseHas('users', [
+            'id' => $staff->id, 'name' => $values['name'], 'email' => 'updated@example.test',
+            'email_verified_at' => null, 'remember_token' => null,
+        ]);
+        $this->assertDatabaseHas('audit_events', ['action' => 'staff.updated', 'actor_id' => $admin->id]);
+    }
+
     public function test_staff_password_change_requires_the_current_password_and_revokes_sessions(): void
     {
         $staff = User::factory()->create(['password' => 'synthetic-old-password']);
@@ -182,6 +303,28 @@ class OrganisationAccessTest extends TestCase
         $this->assertTrue(Hash::check($change['password'], $staff->fresh()->password));
         $this->assertDatabaseMissing('sessions', ['id' => 'synthetic-other-session']);
         $this->assertGuest('web');
+    }
+
+    public function test_admin_password_reset_revokes_target_credentials_and_protects_privileged_accounts(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $staff = User::factory()->create(['remember_token' => 'synthetic-remember']);
+        $path = "/api/v1/staff/{$staff->id}/password";
+        $values = ['password' => 'synthetic-replacement-password', 'password_confirmation' => 'synthetic-replacement-password'];
+        $this->signIn(User::factory()->create());
+        $this->putJson($path, $values)->assertForbidden();
+        $this->signIn($admin);
+        $this->putJson("/api/v1/staff/{$admin->id}/password", $values)->assertForbidden();
+        $this->putJson($path, [...$values, 'password_confirmation' => 'invalid'])->assertUnprocessable();
+        DB::table('sessions')->insert(['id' => 'target-session', 'user_id' => $staff->id, 'payload' => '', 'last_activity' => time()]);
+        DB::table('password_reset_tokens')->insert(['email' => $staff->email, 'token' => 'synthetic-reset']);
+        $this->putJson($path, $values)->assertOk()->assertJsonMissingPath('password');
+        $this->assertTrue(Hash::check($values['password'], $staff->fresh()->password));
+        $this->assertNull($staff->fresh()->remember_token);
+        $this->assertDatabaseMissing('sessions', ['id' => 'target-session']);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $staff->email]);
+        $this->assertDatabaseHas('audit_events', ['action' => 'staff.password.reset', 'actor_id' => $admin->id]);
+        $this->assertAuthenticatedAs($admin, 'web');
     }
 
     private function signIn(User $staff): void
