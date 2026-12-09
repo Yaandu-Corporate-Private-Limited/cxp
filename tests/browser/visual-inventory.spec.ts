@@ -34,7 +34,7 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
   await expect(page.getByRole('heading', { name: 'Verify your sign-in' })).toBeVisible()
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('authenticator.png') })
   await page.getByRole('button', { name: 'Use a recovery code' }).click()
-  await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
+  await page.getByLabel('Recovery code').fill('synthetic-visual-recovery')
   await page.getByRole('button', { name: 'Verify' }).click()
   await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
 

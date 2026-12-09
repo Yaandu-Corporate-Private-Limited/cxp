@@ -58,7 +58,7 @@ class SyntheticStaffSeeder extends Seeder
             $visual->forceFill([
                 'is_administrator' => true,
                 'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
-                'two_factor_recovery_codes' => encrypt(json_encode(['synthetic-browser-recovery'], JSON_THROW_ON_ERROR)),
+                'two_factor_recovery_codes' => encrypt(json_encode(['synthetic-browser-recovery', 'synthetic-visual-recovery'], JSON_THROW_ON_ERROR)),
                 'two_factor_confirmed_at' => now(),
             ])->save();
 
