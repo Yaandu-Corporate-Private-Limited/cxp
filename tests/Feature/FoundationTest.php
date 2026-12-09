@@ -64,6 +64,25 @@ class FoundationTest extends TestCase
         );
     }
 
+    public function test_verified_administrator_can_save_organisation_profile_and_logo(): void
+    {
+        $admin = $this->administrator();
+        config(['sanctum.stateful' => ['localhost']]);
+        $this->withHeader('Origin', 'http://localhost');
+        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertOk();
+        $this->postJson('/two-factor-challenge', ['recovery_code' => 'synthetic-recovery'])->assertNoContent();
+        $logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=';
+        $profile = [...$this->settings(), 'address' => '1 Synthetic Lane', 'website' => 'https://example.test',
+            'contact_email' => 'office@example.test', 'contact_phone' => '+1 555 0100', 'font' => 'system', 'logo' => $logo];
+        $this->putJson('/api/v1/organisation/settings', $profile)->assertOk()
+            ->assertJsonPath('data.logo', $logo)->assertJsonPath('data.font', 'system');
+        $this->getJson('/api/v1/organisation/settings')->assertOk()->assertJsonPath('data.website', 'https://example.test');
+        $this->putJson('/api/v1/organisation/settings', [...$profile, 'logo' => 'data:image/svg+xml;base64,PHN2Zz4='])
+            ->assertUnprocessable()->assertJsonValidationErrors('logo');
+        $this->putJson('/api/v1/organisation/settings', [...$profile, 'logo' => null])
+            ->assertOk()->assertJsonPath('data.logo', null);
+    }
+
     public function test_enrolling_an_authenticator_requires_a_new_mfa_login_for_privileged_access(): void
     {
         $admin = User::factory()->create(['is_administrator' => true]);

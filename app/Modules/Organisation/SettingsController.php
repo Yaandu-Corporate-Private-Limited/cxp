@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SettingsController
 {
@@ -30,8 +31,18 @@ class SettingsController
             'timezone' => ['required', 'string', Rule::in($options['timezones'])],
             'display_name' => ['nullable', 'string', 'max:120'],
             'accent_colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'website' => ['nullable', 'string', 'max:255', 'url:http,https'],
+            'contact_email' => ['nullable', 'email', 'max:254'],
+            'contact_phone' => ['nullable', 'string', 'max:40'],
+            'font' => ['nullable', Rule::in(['montserrat', 'system', 'serif'])],
+            'logo' => ['nullable', 'string', 'max:350000'],
             'locale' => ['required', Rule::in(['en', 'ta'])],
         ]);
+
+        if (isset($values['logo'])) {
+            $this->validateLogo($values['logo']);
+        }
 
         DB::transaction(function () use ($request, $values): void {
             $current = (array) $this->settings()->lockForUpdate()->first();
@@ -51,6 +62,17 @@ class SettingsController
         });
 
         return $this->show();
+    }
+
+    private function validateLogo(string $logo): void
+    {
+        [$header, $encoded] = array_pad(explode(',', $logo, 2), 2, '');
+        $data = base64_decode($encoded, true);
+        $image = $data !== false && strlen($data) <= 262144 ? @getimagesizefromstring($data) : false;
+        if (! $image || ! in_array($image['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)
+            || $header !== 'data:'.$image['mime'].';base64' || max($image[0], $image[1]) > 2048) {
+            throw ValidationException::withMessages(['logo' => 'Choose a PNG, JPEG or WebP up to 256 KB and 2048 pixels on each side.']);
+        }
     }
 
     private function options(object $settings): array

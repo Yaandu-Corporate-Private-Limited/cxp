@@ -226,3 +226,9 @@ The staff Playwright suite passed all 9 desktop, tablet and mobile scenarios. Th
 - `php artisan test --compact` passed 88 tests with one skipped. The notice test covers case visibility for department staff and metadata redaction for executive-only notices.
 - `npm run test:e2e -- tests/browser/staff.spec.ts` passed all nine checks. Verified the ticket title, current status, case link and read action using synthetic notices across desktop, tablet and mobile.
 - Rebuilt the local Docker images and received `{"status":"ok"}` from localhost readiness.
+
+### Organisation profile and staff appearance
+
+- Type checking, frontend build and Git diff checks passed. The backend suite passed 89 tests with one skipped.
+- A focused Playwright check saved a synthetic address, website, contact details, font, accent and raster logo, then reloaded settings and checked for horizontal overflow. It passed on desktop, tablet and mobile.
+- Rebuilt the local Docker images, applied the organisation profile migration and confirmed local readiness.

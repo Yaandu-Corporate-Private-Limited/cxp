@@ -520,7 +520,7 @@ body { background: #f3f6f8; }
 .workspace-table th:first-child { width: 65%; }
 .workspace-table th:last-child:has(.sr-only), .workspace-table td:last-child:has(button) { width: 4.5rem; text-align: end; }
 .workspace-table td > button { min-height: 2rem; }
-.settings-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.settings-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); align-items: start; }
 .settings-fields > button { grid-column: 1 / -1; }
 @media (max-width: 480px) {
   .workspace-table th, .workspace-table td { padding-inline: .625rem; }
@@ -765,3 +765,7 @@ body { background: #edf1f7; }
 .notice-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem 1rem; margin: .6rem 0 0; font-size: .875rem; }
 .notice-records dt { font-weight: 600; }
 .notice-records dd { margin: 0; }
+
+.organisation-logo { width: 2.5rem; height: 2.5rem; flex: 0 0 2.5rem; object-fit: contain; border-radius: .5rem; background: white; }
+.settings-logo { min-width: 0; }
+.settings-logo input { max-width: 100%; }

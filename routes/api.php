@@ -70,7 +70,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/staff/me', function (Request $request): array {
         $user = $request->user();
 
-        $branding = DB::table('organisation_settings')->where('id', 1)->first(['display_name', 'accent_colour']);
+        $branding = DB::table('organisation_settings')->where('id', 1)->first(['display_name', 'accent_colour', 'logo', 'font']);
 
         return ['data' => [
             'id' => $user->id,

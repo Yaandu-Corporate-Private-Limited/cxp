@@ -58,6 +58,12 @@ paths:
                 timezone: {type: string, description: IANA identifier from options.timezones}
                 display_name: {type: [string, 'null'], maxLength: 120}
                 accent_colour: {type: [string, 'null'], pattern: '^#[0-9a-fA-F]{6}$'}
+                address: {type: [string, 'null'], maxLength: 500}
+                website: {type: [string, 'null'], format: uri, maxLength: 255}
+                contact_email: {type: [string, 'null'], format: email, maxLength: 254}
+                contact_phone: {type: [string, 'null'], maxLength: 40}
+                font: {type: [string, 'null'], enum: [montserrat, system, serif, null]}
+                logo: {type: [string, 'null'], description: PNG JPEG or WebP data URL limited to 256 KiB decoded}
                 locale: {type: string, enum: [en, ta]}
       responses:
         '200':
@@ -84,6 +90,12 @@ components:
             timezone: {type: string}
             display_name: {type: [string, 'null']}
             accent_colour: {type: [string, 'null']}
+            address: {type: [string, 'null'], maxLength: 500}
+            website: {type: [string, 'null'], format: uri, maxLength: 255}
+            contact_email: {type: [string, 'null'], format: email, maxLength: 254}
+            contact_phone: {type: [string, 'null'], maxLength: 40}
+            font: {type: [string, 'null'], enum: [montserrat, system, serif, null]}
+            logo: {type: [string, 'null'], description: PNG JPEG or WebP data URL limited to 256 KiB decoded}
             locale: {type: string, enum: [en, ta]}
         options:
           type: object

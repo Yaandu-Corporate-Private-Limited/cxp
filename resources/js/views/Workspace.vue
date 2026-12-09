@@ -25,7 +25,7 @@ import Casework from './Casework.vue'
 import WorkflowPolicies from './WorkflowPolicies.vue'
 import WorkflowNotices from './WorkflowNotices.vue'
 
-type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null }
+type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null; address: string | null; website: string | null; contact_email: string | null; contact_phone: string | null; font: string | null; logo: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
 type SettingsResponse = { data: Settings; options: SettingsOptions }
 type WorkdayPerformance = {
@@ -37,6 +37,18 @@ const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
+const theme = computed(() => {
+  const brand = session.staff?.branding
+  const fonts = { system: 'system-ui, sans-serif', serif: 'Georgia, serif', montserrat: undefined }
+  const font = fonts[brand?.font as keyof typeof fonts]
+  const hex = brand?.accent_colour
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return { fontFamily: font }
+  const channels = hex.slice(1).match(/../g)!.map(value => parseInt(value, 16) / 255)
+  const luminance = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+  const dark = luminance[0]! * 0.2126 + luminance[1]! * 0.7152 + luminance[2]! * 0.0722 > 0.183
+  const accent = dark ? `color-mix(in srgb, ${hex} 43%, black)` : hex
+  return { fontFamily: font, '--accent': accent, '--accent-hover': `color-mix(in srgb, ${accent} 85%, black)`, '--accent-soft': `color-mix(in srgb, ${hex} 12%, white)` }
+})
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
 const performanceKeys = ['tickets_overdue', 'feedback_critical', 'cases_reopened']
@@ -104,6 +116,24 @@ async function perform(action: () => Promise<void>) {
   }
 }
 
+function selectLogo(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || !settings.value) return
+  input.value = ''
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 262144) {
+    error.value = 'Choose a PNG, JPEG or WebP up to 256 KB.'
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    if (settings.value && typeof reader.result === 'string') settings.value.logo = reader.result
+    error.value = ''
+  }
+  reader.onerror = () => { error.value = 'The logo could not be read.' }
+  reader.readAsDataURL(file)
+}
+
 function saveSettings() {
   return perform(async () => {
     const { data } = await api.put<SettingsResponse>('/api/v1/organisation/settings', settings.value)
@@ -167,11 +197,12 @@ function revoke() {
 
 <template>
   <a class="skip" href="#content" @click.prevent="mainContent?.focus()">Skip to content</a>
-  <div class="workspace" :class="{ 'navigation-collapsed': !navigationOpen }">
+  <div class="workspace" :style="theme" :class="{ 'navigation-collapsed': !navigationOpen }">
     <aside class="rail">
       <div class="rail-heading">
         <div class="brand">
-          <span class="mark" aria-hidden="true" :style="{ boxShadow: session.staff?.branding?.accent_colour ? 'inset 0 -3px ' + session.staff.branding.accent_colour : undefined }">Y</span>
+          <img v-if="session.staff?.branding?.logo" class="organisation-logo" :src="session.staff.branding.logo" alt="">
+          <span v-else class="mark" aria-hidden="true">Y</span>
           <span class="brand-name">{{ session.staff?.branding?.display_name ?? 'Yaandu CX' }}</span>
         </div>
         <button v-if="session.staff" class="nav-toggle secondary" type="button"
@@ -295,6 +326,19 @@ function revoke() {
               <label>Default locale
                 <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
               </label>
+              <label>Address <textarea v-model="settings.address" rows="3" maxlength="500"></textarea></label>
+              <label>Website <input v-model="settings.website" type="url" maxlength="255" placeholder="https://example.org"></label>
+              <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
+              <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
+              <label>Staff interface font
+                <select v-model="settings.font"><option :value="null">Default</option><option value="montserrat">Montserrat</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
+              </label>
+              <div class="settings-logo">
+                <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">
+                <label>Organisation logo <input type="file" accept="image/png,image/jpeg,image/webp" @change="selectLogo"></label>
+                <p class="form-help">PNG, JPEG or WebP, up to 256 KB.</p>
+                <button v-if="settings.logo" type="button" class="secondary" @click="settings.logo = null">Remove logo</button>
+              </div>
               <label>Brand display name <input v-model="settings.display_name" maxlength="120"></label>
               <label>Brand accent colour
                 <input v-model="settings.accent_colour" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">

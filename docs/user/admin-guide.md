@@ -276,3 +276,7 @@ The staff workspace opens new feedback, open cases, active departmental tickets 
 Workflow policies show the four escalation levels. Assign the corresponding permissions to scoped staff roles. At each level, the case owner receives the notice if there is no eligible recipient. A ticket uses the reminder and escalation intervals of its pinned policy version.
 
 Each workflow notice shows when it was created. Linked ticket notices also show the ticket creation date, current status and who has the next action. Use the case and feedback links when those records are available to your role. Case ownership remains visible separately from ticket responsibility.
+
+### Organisation profile and appearance
+
+In **Organisation settings**, administrators can save a logo, office address, website, contact email and phone. The logo accepts PNG, JPEG and WebP up to 256 KB and 2048 pixels per side. The staff workspace uses the selected accent and font. The default locale remains available for English and Tamil. Save settings to apply changes.
