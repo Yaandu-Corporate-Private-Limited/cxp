@@ -61,6 +61,7 @@ jobs:
           trap 'rm -rf -- "$keydir"' EXIT
           printf '%s\n' "$HOSTINGER_SSH_PRIVATE_KEY" > "$keydir/key"
           printf '%s\n' "$HOSTINGER_SSH_KNOWN_HOSTS" > "$keydir/known_hosts"
+          ssh-keygen -lf "$keydir/known_hosts" | awk '{print "Hostinger SSH host fingerprint:", $2, $NF}'
           options=(-i "$keydir/key" -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keydir/known_hosts")
           archive=".yaandu-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
           scp -P 65002 "${options[@]}" "$RUNNER_TEMP/yaandu-release.tar.gz" "$HOSTINGER_SSH_TARGET:$archive"
