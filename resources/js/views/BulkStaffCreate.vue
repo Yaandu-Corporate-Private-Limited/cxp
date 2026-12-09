@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { isAxiosError } from 'axios'
 import { nextTick, onMounted, ref } from 'vue'
+import StaffRoleOptions from '../components/StaffRoleOptions.vue'
 import { api, errorMessage } from '../session'
 
 type Branch = { id: number; name: string }
 type Department = Branch & { branch_id: number }
 defineProps<{
   roles: Record<string, string>
+  customRoles: Record<string, unknown>
   branches: Branch[]
   departments: Department[]
   roleLabel: (role: string) => string
@@ -92,7 +94,7 @@ async function create() {
       <label>Work email<input v-model="row.email" type="email" required maxlength="255"></label>
       <label>Role<select v-model="row.role" required @change="row.branch_id = null; row.department_id = null">
         <option value="" disabled>Select a role</option>
-        <option v-for="(_, key) in roles" :key="key" :value="key">{{ roleLabel(key) }}</option>
+        <StaffRoleOptions :roles="roles" :custom-roles="customRoles" :role-label="roleLabel" />
       </select></label>
       <label v-if="row.role && roles[row.role] !== 'installation'">Branch
         <select v-model="row.branch_id" required @change="row.department_id = null">

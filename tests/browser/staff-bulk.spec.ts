@@ -16,7 +16,7 @@ test('administrator bulk creates scoped staff and manages a custom role', async 
   await page.getByText('Paste names and emails', { exact: true }).click()
   await page.getByLabel('Names and work emails').fill(`Synthetic batch manager\tbatch-manager-${viewport}@example.test\nSynthetic batch lead\tbatch-lead-${viewport}@example.test`)
   await page.getByRole('button', { name: 'Add pasted rows' }).click()
-  for (const [index, role] of ['Branch manager', 'Department head'].entries()) {
+  for (const [index, role] of ['Location administrator', 'Department manager'].entries()) {
     const row = page.getByRole('group', { name: 'Account ' + (index + 1), exact: true })
     await row.getByRole('combobox', { name: 'Role', exact: true }).selectOption({ label: role })
     await row.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: 'Synthetic analysis ' + viewport })

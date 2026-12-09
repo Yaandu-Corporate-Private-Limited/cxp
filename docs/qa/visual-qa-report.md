@@ -196,3 +196,7 @@ The review workspace puts the recommendation, suggested departments and unresolv
 - `php artisan test --compact` passed with 86 tests, 1 skipped and 1,530 assertions. Coverage includes protected accounts, confirmation validation, credential invalidation, and audit recording.
 - `npm run test:e2e -- tests/browser/staff.spec.ts` passed all 9 desktop, tablet and mobile scenarios. The workflow opens edit and reset directly from the directory and saves a replacement password for synthetic staff. Reset form screenshots were captured before entering the password.
 - Type checking, production build, Pint, contract parsing and `git diff --check` passed. The local Docker readiness endpoint returned OK, and the served bundle and route list include the reset controls.
+
+### Industry-neutral staff roles
+
+Type checking, production build, and `git diff --check` passed. The bulk staff Playwright workflow passed on desktop, tablet, and mobile with the renamed role options, mixed scopes, and custom role management. Screenshots are in `test-results/generic-staff-roles`.

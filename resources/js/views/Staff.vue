@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import StaffRoleOptions from '../components/StaffRoleOptions.vue'
 import BulkStaffCreate from './BulkStaffCreate.vue'
 import { api, errorMessage, useSession } from '../session'
 
@@ -53,8 +54,22 @@ function accessLabel(member: Member) {
 }
 const currentGrants = computed(() => grants.value.filter(item => item.user_id === current.value?.id))
 
+const builtInRoleLabels: Record<string, string> = {
+  system_administrator: 'System administrator',
+  organisation_administrator: 'Organisation administrator',
+  executive_management: 'Organisation reporting viewer',
+  branch_manager: 'Location administrator',
+  customer_experience_manager: 'Feedback and case coordinator',
+  quality_assurance_manager: 'Quality reviewer',
+  department_head: 'Department manager',
+  department_supervisor: 'Department supervisor',
+  department_executive: 'Department staff',
+  response_approver: 'Response approver',
+  auditor: 'Location auditor',
+}
+
 function roleLabel(value: string) {
-  return customRoles.value[value]?.name ?? value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
+  return customRoles.value[value]?.name ?? builtInRoleLabels[value] ?? value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
 }
 
 async function load() {
@@ -391,7 +406,7 @@ function selectMember(member: Member) {
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-    <BulkStaffCreate v-if="bulkOpen" :roles="roles" :branches="branches" :departments="departments" :role-label="roleLabel"
+    <BulkStaffCreate v-if="bulkOpen" :roles="roles" :branches="branches" :departments="departments" :role-label="roleLabel" :custom-roles="customRoles"
       @close="bulkOpen = false" @created="bulkCreated" />
     <form v-else-if="createOpen" class="staff-surface staff-create workspace-reveal" @submit.prevent="createStaff">
       <div class="staff-create-heading">
@@ -411,7 +426,7 @@ function selectMember(member: Member) {
         <label>Role
           <select v-model="role" required @change="branch = null; department = null">
             <option value="" disabled>Select a role</option>
-            <option v-for="(_, value) in roles" :key="value" :value="value">{{ roleLabel(value) }}</option>
+            <StaffRoleOptions :roles="roles" :custom-roles="customRoles" :role-label="roleLabel" />
           </select>
         </label>
         <label v-if="role && roles[role] !== 'installation'">Branch
@@ -556,7 +571,7 @@ function selectMember(member: Member) {
       <label>Role
         <select v-model="role" required @change="branch = null; department = null">
           <option value="" disabled>Select a role</option>
-          <option v-for="(_, value) in roles" :key="value" :value="value">{{ roleLabel(value) }}</option>
+          <StaffRoleOptions :roles="roles" :custom-roles="customRoles" :role-label="roleLabel" />
         </select>
       </label>
       <label v-if="role && roles[role] !== 'installation'">Branch
@@ -583,18 +598,13 @@ function selectMember(member: Member) {
       <label v-if="activeRole && !roleDraft">
         <span class="sr-only">Choose a role</span>
         <select :value="activeRole" @change="selectedRole = ($event.target as HTMLSelectElement).value; deletingRole = ''; permissionModule = ''; permissionSearch = ''">
-          <optgroup label="Custom roles" v-if="Object.keys(customRoles).length">
-            <option v-for="(definition, key) in customRoles" :key="key" :value="key">{{ definition.name }}</option>
-          </optgroup>
-          <optgroup label="Built-in roles">
-            <template v-for="(_, key) in roles" :key="key"><option v-if="!customRoles[key]" :value="key">{{ roleLabel(key) }}</option></template>
-          </optgroup>
+          <StaffRoleOptions :roles="roles" :custom-roles="customRoles" :role-label="roleLabel" />
         </select>
       </label>
     </header>
     <form v-if="roleDraft" class="role-body" @submit.prevent="saveRole">
       <div class="role-fields">
-        <label>Role name <input ref="roleNameInput" v-model="roleDraft.name" maxlength="80" required></label>
+        <label>Role name <input ref="roleNameInput" v-model="roleDraft.name" placeholder="e.g. Patient Relations Lead or Student Services Lead" maxlength="80" required></label>
         <label>Role scope
           <select v-model="roleDraft.scope" :disabled="Boolean(editingRole)" @change="roleDraft.permissions = []; permissionModule = ''; permissionSearch = ''">
             <option value="installation">Entire organisation</option><option value="branch">One branch</option><option value="department">One department</option>

@@ -206,7 +206,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByRole('button', { name: 'Create account', exact: true }).click()
   await expect(page.getByRole('status')).toHaveText('Staff account created.')
   await expect(page.getByRole('heading', { name: staffName, exact: true })).toBeVisible()
-  await expect(page.getByText('Branch manager · ' + branchName, { exact: true })).toBeVisible()
+  await expect(page.getByText('Location administrator · ' + branchName, { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Staff directory' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Edit profile' }).click()
   await page.getByLabel('Name', { exact: true }).fill(staffName + ' updated')
