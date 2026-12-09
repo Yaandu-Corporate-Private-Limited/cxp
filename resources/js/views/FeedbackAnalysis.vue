@@ -9,7 +9,7 @@ type Classification = { sentiment: string; priority: string; aspects: Aspect[] }
 type Recommendation = Classification & { provider: string; provider_version: string; confidence: number; language: string; flags: string[]; requires_review: boolean }
 type Review = Classification & { decision: string; reason?: string }
 type Item = { reference: string; branch_id: number; state: string; critical_hint: boolean; requires_review: boolean; provider: string | null }
-type Detail = { reference: string; case_reference: string | null; state: string; message: string; can_review: boolean; can_retry: boolean; revision: number; recommendation: Recommendation | null; review: Review | null; history: { revision: number; decision: string; created_at: string; review: Review }[]; targets: Target[]; topics: string[] }
+type Detail = { reference: string; suggested_priority?: string | null; case_reference: string | null; state: string; message: string; can_review: boolean; can_retry: boolean; revision: number; recommendation: Recommendation | null; review: Review | null; history: { revision: number; decision: string; created_at: string; review: Review }[]; targets: Target[]; topics: string[] }
 
 const route = useRoute()
 const items = ref<Item[]>([])
@@ -90,6 +90,17 @@ function resetReview() {
   reason.value = ''
 }
 
+const hasPrioritySuggestion = computed(() => detail.value?.suggested_priority === 'high' &&
+  (detail.value.review ?? detail.value.recommendation)?.priority === 'normal')
+
+function applySuggestedPriority() {
+  resetReview()
+  if (!edit.value) return
+  edit.value.priority = 'high'
+  decision.value = 'corrected'
+  editingReview.value = true
+}
+
 async function open(reference: string) {
   error.value = ''
   try {
@@ -168,6 +179,10 @@ async function retry() {
         <button type="button" class="secondary" :disabled="busy" @click="closeReview">Back to queue</button>
       </div>
     </header>
+    <div v-if="hasPrioritySuggestion" class="case-progress">
+      <p>Current rules suggest High priority. The original classification and any saved review are retained in history.</p>
+      <button v-if="detail.can_review && !editingReview" type="button" class="secondary" @click="applySuggestedPriority">Revise to High priority</button>
+    </div>
     <p v-if="detail.case_reference">The linked case can proceed. Review this recommendation if the classification needs correction.</p>
 
     <section v-if="detail.recommendation" class="review-recommendation" aria-labelledby="recommendation-heading">

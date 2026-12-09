@@ -6,6 +6,13 @@ use Illuminate\Support\Facades\DB;
 
 class FeedbackAnalysis
 {
+    public static function recommendedPriority(string $sentiment, string $priority, ?int $rating): string
+    {
+        return $priority === 'normal' && ($sentiment === 'negative' || ($rating !== null && $rating <= 2))
+            ? 'high'
+            : $priority;
+    }
+
     public function enqueue(int $feedbackId, string $source, string $text): void
     {
         if (! config('feedback_ai.enabled') || ! in_array($source, config('feedback_ai.sources'), true)) {

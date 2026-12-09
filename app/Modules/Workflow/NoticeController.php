@@ -3,7 +3,9 @@
 namespace App\Modules\Workflow;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Cases\CaseController;
 use App\Modules\Cases\TicketController;
+use App\Modules\Feedback\InboxController;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,18 +16,52 @@ class NoticeController
 {
     public function __construct(private WorkflowNotices $notices) {}
 
-    public function index(Request $request, StaffAccess $access, TicketController $tickets): JsonResponse
+    public function index(Request $request, StaffAccess $access, TicketController $tickets, CaseController $cases, InboxController $inbox): JsonResponse
     {
         abort_unless($access->verified($request->user()), 403);
         $rows = $this->visible($request, $tickets, $access)->orderByDesc('id')->limit(50)
-            ->get(['id', 'ticket_id', 'message', 'template', 'created_at', 'read_at']);
-        $references = $tickets->scope($request)->whereIn('ticket.id', $rows->pluck('ticket_id'))
-            ->pluck('ticket.reference', 'ticket.id');
-        $rows->transform(function (object $row) use ($references): object {
-            $row->ticket_reference = $references[$row->ticket_id] ?? null;
+            ->get(['id', 'ticket_id', 'message', 'template', 'created_at', 'read_at', 'event_key']);
+        $work = $tickets->scope($request)->whereIn('ticket.id', $rows->pluck('ticket_id'))
+            ->join('departments', 'departments.id', '=', 'ticket.department_id')
+            ->join('cases', 'cases.id', '=', 'ticket.case_id')
+            ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')
+            ->get(['ticket.id', 'ticket.reference', 'ticket.title', 'ticket.status', 'ticket.created_at', 'ticket.routing_decision',
+                'ticket.case_id', 'cases.feedback_id', 'departments.name as department', 'assignee.name as assignee'])->keyBy('id');
+        $visibleCases = $cases->scope($request)->whereIn('cases.id', $work->pluck('case_id'))
+            ->join('users as owner', 'owner.id', '=', 'cases.owner_id')
+            ->get(['cases.id', 'cases.reference', 'cases.title', 'cases.status', 'owner.name as owner'])->keyBy('id');
+        $visibleFeedback = $inbox->records($request)->whereIn('id', $work->pluck('feedback_id')->filter())
+            ->get(['id', 'reference', 'status'])->keyBy('id');
+        $escalations = $rows->whereIn('template', ['sla_breached', 'sla_reminder'])
+            ->map(fn (object $row) => (int) substr($row->event_key, 4));
+        $events = DB::table('ticket_sla_events as event')->join('ticket_sla_timers as timer', 'timer.id', '=', 'event.timer_id')
+            ->whereIn('event.id', $escalations)->get(['event.id', 'event.level', 'timer.milestone', 'timer.ticket_id'])->keyBy('id');
+        $rows->transform(function (object $row) use ($work, $visibleCases, $visibleFeedback, $events): object {
+            $ticket = $work->get($row->ticket_id);
+            $case = $ticket ? $visibleCases->get($ticket->case_id) : null;
+            $feedback = $ticket ? $visibleFeedback->get($ticket->feedback_id) : null;
+            $row->ticket_reference = $ticket?->reference;
+            $row->ticket = $ticket ? [
+                'title' => $ticket->title, 'status' => $ticket->status, 'department' => $ticket->department,
+                'assignee' => $ticket->assignee, 'created_at' => Carbon::parse($ticket->created_at, 'UTC')->toISOString(),
+                'pending_with' => match (true) {
+                    $ticket->status === 'resolved' => null,
+                    $ticket->routing_decision === 'rejected' => $case?->owner ?? 'Case owner',
+                    $ticket->status === 'pending_verification' => 'Authorised verifier · '.$ticket->department,
+                    default => $ticket->assignee ?? $ticket->department.' assignment queue',
+                },
+            ] : null;
+            $row->case = $case ? [
+                'reference' => $case->reference, 'title' => $case->title, 'status' => $case->status, 'owner' => $case->owner,
+            ] : null;
+            $row->feedback = $feedback ? ['reference' => $feedback->reference, 'status' => $feedback->status] : null;
             $row->created_at = Carbon::parse($row->created_at, 'UTC')->toISOString();
             $row->read_at = $row->read_at === null ? null : Carbon::parse($row->read_at, 'UTC')->toISOString();
-            unset($row->ticket_id);
+            $event = in_array($row->template, ['sla_breached', 'sla_reminder'], true)
+                ? $events->get((int) substr($row->event_key, 4))
+                : null;
+            $row->sla = $event && (int) $event->ticket_id === (int) $row->ticket_id ? ['milestone' => $event->milestone, 'level' => (int) $event->level] : null;
+            unset($row->ticket_id, $row->event_key);
 
             return $row;
         });

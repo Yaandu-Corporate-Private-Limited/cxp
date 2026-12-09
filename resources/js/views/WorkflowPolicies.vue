@@ -89,6 +89,17 @@ async function validateDraft() {
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="!catalogue && !error" role="status">Loading workflow policies…</p>
   <template v-if="catalogue">
+    <section class="panel structure-editor workflow-panel" aria-labelledby="escalation-matrix">
+      <h2 id="escalation-matrix">Escalation matrix</h2>
+      <dl class="escalation-matrix">
+        <dt>Reminder</dt><dd>The ticket assignee and case owner are notified before the deadline.</dd>
+        <dt>Level 1</dt><dd>At the deadline, notify staff with Level 1 access, such as the department lead.</dd>
+        <dt>Level 2</dt><dd>One escalation interval later, notify staff with Level 2 access, such as the branch lead.</dd>
+        <dt>Level 3</dt><dd>After another interval, notify staff with Level 3 access, such as quality or experience leads.</dd>
+        <dt>Level 4</dt><dd>After another interval, notify staff with Level 4 access, such as executive oversight.</dd>
+      </dl>
+      <p>For each level, the case owner is the fallback when no eligible recipient is configured. Assign escalation permissions in Roles and permissions. The version pinned to the ticket controls the timing.</p>
+    </section>
     <section class="panel structure-editor workflow-panel" aria-labelledby="published-policies">
       <h2 id="published-policies">Published versions</h2>
       <p>New tickets use the most specific published policy. Existing tickets keep their assigned version.</p>
@@ -105,6 +116,7 @@ async function validateDraft() {
     </section>
     <section v-if="preview" class="panel structure-editor workflow-panel" aria-label="Published workflow preview">
       <div class="section-heading"><h2>{{ preview.name }} · Version {{ preview.version }}</h2><button class="secondary" @click="preview = undefined">Close preview</button></div>
+      <p>Reminder {{ preview.definition.reminder_minutes }} minutes before the deadline. Subsequent escalation levels are spaced {{ preview.definition.escalation_minutes }} business minutes apart.</p>
       <WorkflowDesigner :key="preview.id" :model-value="preview.definition.transitions" :edges="catalogue.edges" readonly />
     </section>
     <form v-if="draft" class="panel structure-editor workflow-panel" @submit.prevent="publish">

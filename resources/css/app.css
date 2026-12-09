@@ -731,3 +731,37 @@ body { background: #edf1f7; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.workday-flow, .workday-queues {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.workday-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.workday-flow a {
+  display: block;
+  padding: .875rem;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  text-decoration: none;
+}
+.workday-flow a:hover strong { text-decoration: underline; }
+.workday-flow small, .workday-queues small { display: block; color: var(--muted); }
+.workday-queues li { overflow-wrap: anywhere; }
+.escalation-matrix { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; }
+.escalation-matrix dt { font-weight: 700; }
+.escalation-matrix dd { margin: 0; }
+@media (max-width: 800px) {
+  .workday-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workday-queues { grid-template-columns: minmax(0, 1fr); }
+}
+
+.record-list > .notice-row { align-items: start; }
+.notice-summary { flex: 1 1 20rem; min-width: 0; overflow-wrap: anywhere; }
+.notice-summary > p { margin: .25rem 0; }
+.notice-summary > small, .notice-records dt { color: var(--muted); }
+.notice-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem 1rem; margin: .6rem 0 0; font-size: .875rem; }
+.notice-records dt { font-weight: 600; }
+.notice-records dd { margin: 0; }

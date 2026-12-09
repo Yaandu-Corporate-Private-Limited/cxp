@@ -83,6 +83,9 @@ class AnalyzeFeedback implements ShouldBeUnique, ShouldQueue
 
                     return;
                 }
+                $result['priority'] = FeedbackAnalysis::recommendedPriority(
+                    $result['sentiment'], $result['priority'], $feedback->rating === null ? null : (int) $feedback->rating,
+                );
                 $completed = $this->finish($lease, [
                     'state' => 'ready',
                     'critical_hint' => in_array('critical_safety', $result['flags'], true),

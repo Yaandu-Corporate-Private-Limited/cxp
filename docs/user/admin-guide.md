@@ -250,3 +250,29 @@ Use **Edit** or **Reset password** on the directory row to open the relevant for
 ### Industry-neutral access roles
 
 Built-in role names describe access responsibilities, such as **Location administrator**, **Feedback and case coordinator**, and **Department staff**. A location can be a hospital site, school campus, or business branch. Installation administrators can open **Staff → Roles and permissions → Create role**, choose the scope and permissions, and give the role a local title such as **Patient Relations Lead** or **Student Services Lead**. The new role appears under **Organisation-defined roles** during individual setup, bulk setup, and role assignment. Existing grants retain their scope and permissions when a built-in display name changes.
+
+### Staff-recorded feedback
+
+Use **Feedback inbox → Record feedback** for comments received in person or by telephone. **Intake department** records where the feedback was captured. Staff with case management access can choose **Open a follow-up case** and select up to ten departments in the same branch. Saving creates one case with a ticket for each selected department. Leave the department checklist empty to open a case for triage, or leave follow-up unchecked to record feedback only. Open the linked case from the saved feedback.
+
+Staff can optionally record a mobile number when capturing feedback. It is stored encrypted and appears in the feedback detail only for staff with contact access. Recording the number does not send an SMS.
+
+### Reviewing recorded feedback
+
+Opening a feedback record replaces the inbox list. The detail shows saved triage and, when available, the contextual classification. Select **Edit triage** to correct the suggestions or change status. For new, unclassified feedback, the editor prefills sentiment and priority from analysis and fills missing routing fields when there is a single matching target. Existing department and category selections are retained. Use **Refresh classification** while the worker is processing. Internal notes are optional and intended for extra follow-up context.
+
+Feedback rated 1 or 2 out of 5 starts at high priority. Follow-up cases and their initial tickets inherit this default. Urgent classifier recommendations can raise the priority further. Older saved priorities are preserved. Sentiment measures the tone expressed in the feedback. Category identifies a configured service issue for routing and reporting, and remains empty when a match is unclear.
+
+Classification recommends at least high priority for negative feedback or a rating of 1 or 2 out of 5. An older Normal recommendation or review remains in history. Use **Revise to High priority** in classification review to prepare a correction. Saving that correction updates the review record. To change the operational priority of an existing feedback record or case, use its own controls.
+
+### From feedback to customer follow-up
+
+Open the linked case from feedback to see who coordinates the response. The case owner checks the outstanding departmental tickets and prepares the customer response when the required work is complete. Department staff use **Work** on their ticket to acknowledge it, record findings or corrective action, and submit an outcome for verification. A staff member with verification access reviews the outcome. Use **Deadlines**, **Evidence**, or **Activity** for supporting information.
+
+### Start the workday
+
+The staff workspace opens new feedback, open cases, active departmental tickets and response reviews in sequence. Use **My tickets** and **My cases** to open your own work directly. **Escalations and updates** shows recent unread notices with higher escalation levels first. Open an SLA notice to go directly to the ticket deadlines when you have access to the ticket.
+
+Workflow policies show the four escalation levels. Assign the corresponding permissions to scoped staff roles. At each level, the case owner receives the notice if there is no eligible recipient. A ticket uses the reminder and escalation intervals of its pinned policy version.
+
+Each workflow notice shows when it was created. Linked ticket notices also show the ticket creation date, current status and who has the next action. Use the case and feedback links when those records are available to your role. Case ownership remains visible separately from ticket responsibility.

@@ -139,8 +139,8 @@ function timing(timer: Timer) {
           </li>
         </ul>
       </template>
-      <template v-if="sla.events.length">
-        <h4>Deadline activity</h4>
+      <details v-if="sla.events.length" class="feedback-translation">
+        <summary>Deadline activity ({{ sla.events.length }})</summary>
         <ul class="record-list">
           <li v-for="event in sla.events" :key="event.id">
             <span>{{ label(event.milestone) }} · {{ label(event.kind) }} · Cycle {{ event.cycle }}<template v-if="event.level"> · Level {{ event.level }}</template></span>
@@ -148,7 +148,7 @@ function timing(timer: Timer) {
             <button v-else-if="sla.can_verify && event.kind === 'breach'" class="secondary" :disabled="busy" @click="update('put', 'events/' + event.id)">Acknowledge escalation</button>
           </li>
         </ul>
-      </template>
+      </details>
       <p v-if="sla.verification.length">Latest verification request · {{ label(sla.verification[0]!.state) }}</p>
     </template>
   </section>

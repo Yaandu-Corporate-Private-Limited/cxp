@@ -54,6 +54,8 @@ class InboxController
             'has_more' => $page->hasMorePages(),
             'intake_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'feedback.intake')
                 ->where('active', true)->pluck('id'),
+            'case_creation_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'case.manage')
+                ->where('active', true)->pluck('id'),
             'can_bulk_triage' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'feedback.triage')->exists(),
             'can_manage_channels' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'feedback.channels')->exists(),
         ]);
@@ -68,11 +70,14 @@ class InboxController
             'message' => Crypt::decryptString($row->message),
             'question_answers' => $row->question_answers === null ? []
                 : json_decode(Crypt::decryptString($row->question_answers), true, flags: JSON_THROW_ON_ERROR),
+            'contact_mobile' => $row->contact_mobile !== null && $canViewContact
+                ? Crypt::decryptString($row->contact_mobile) : null,
             'contact_email' => $row->contact_email !== null && $canViewContact
                 ? Crypt::decryptString($row->contact_email) : null,
             'translation_enabled' => $canViewContact && $writing->available() && $writing->canTranslate($row),
             'attachment' => $attachment === null ? null : ['name' => Crypt::decryptString($attachment->name), 'bytes' => $attachment->bytes],
             'consent_version' => $row->consent_version,
+            'analysis_state' => DB::table('feedback_analyses')->where('feedback_id', $row->id)->value('state'),
             'case_reference' => $this->access->allows($request->user(), 'case.view', (int) $row->branch_id)
                 ? DB::table('cases')->where('feedback_id', $row->id)->value('reference') : null,
             'can_create_case' => $this->access->allows($request->user(), 'case.manage', (int) $row->branch_id) && $row->source !== 'google_fixture',
@@ -87,7 +92,7 @@ class InboxController
                 ]),
         ];
         $data['contact_verified'] = $data['contact_email'] !== null && $row->contact_verified_at !== null;
-        if ($data['contact_email'] !== null) {
+        if ($data['contact_email'] !== null || $data['contact_mobile'] !== null) {
             DB::table('audit_events')->insert([
                 'actor_id' => $request->user()->id, 'action' => 'feedback.contact.viewed', 'resource_id' => $row->reference,
                 'changed_fields' => '[]', 'occurred_at' => now(),

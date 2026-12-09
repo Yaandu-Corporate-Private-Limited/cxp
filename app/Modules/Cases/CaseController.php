@@ -27,6 +27,7 @@ class CaseController
             'branch_id' => ['nullable', 'integer'],
             'page' => ['nullable', 'integer', 'min:1'],
             'response_review' => ['sometimes', 'boolean'],
+            'mine' => ['sometimes', 'boolean'],
         ]);
         $cases = $this->scope($request);
         if ($filters['response_review'] ?? false) {
@@ -36,6 +37,7 @@ class CaseController
                     ->where('authored_by', '<>', $request->user()->id));
         }
         $page = $cases
+            ->when($filters['mine'] ?? false, fn (Builder $query) => $query->where('cases.owner_id', $request->user()->id))
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('cases.status', $filters['status']))
             ->when(isset($filters['branch_id']), fn (Builder $query) => $query->where('cases.branch_id', $filters['branch_id']))
             ->join('users as owner', 'owner.id', '=', 'cases.owner_id')
@@ -99,7 +101,7 @@ class CaseController
 
     public function suggestions(Request $request, string $reference): JsonResponse
     {
-        $row = $this->feedback($request, $reference)->firstOrFail(['id', 'branch_id']);
+        $row = $this->feedback($request, $reference)->firstOrFail(['id', 'branch_id', 'priority']);
         abort_unless($this->canManage($request, (int) $row->branch_id), 403);
         $review = $this->review($row->id);
         $suggestions = [];
@@ -113,6 +115,7 @@ class CaseController
 
         return response()->json([
             'branch_id' => $row->branch_id,
+            'priority' => $row->priority,
             'case_reference' => DB::table('cases')->where('feedback_id', $row->id)->value('reference'),
             'tickets' => $suggestions,
             'source_review_id' => $review['id'] ?? null,

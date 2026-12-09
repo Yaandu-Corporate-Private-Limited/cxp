@@ -71,3 +71,15 @@ The staff directory and account profile are now separate full-width views. The p
 ### Staff directory shortcuts and password reset
 
 Directory rows expose direct edit and password reset actions. A verified installation administrator can set a replacement password for another active staff member. Reset clears sessions, remembered sign-ins, and outstanding reset links, and audits the action without recording the password. No migration is required.
+
+### Feedback handoffs and ticket detail
+
+The existing case and ticket workflow now puts the next action ahead of the source feedback. Ticket detail groups work, deadlines, evidence and activity into separate views. This presentation change uses the existing permission flags, workflow transitions and API contracts.
+
+### Daily work and escalation
+
+This increment extends the existing casework and workflow designer acceptance criteria with a personal work queue, direct links between workflow stages, and a readable escalation matrix. Existing assignment rules, permission scopes and versioned SLA policies govern those actions. The dashboard reads the same scoped queues as casework.
+
+### Workflow notice context
+
+The workspace notice preview and the full notices list share a record summary. Ticket, case and feedback metadata use their respective visibility scopes. Notice summaries carry references and statuses without including feedback bodies or contact data.

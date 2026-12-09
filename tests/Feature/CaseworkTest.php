@@ -73,6 +73,8 @@ class CaseworkTest extends TestCase
         $this->signIn($worker);
 
         $this->getJson('/api/v1/cases/'.$case)->assertNotFound();
+        $this->getJson('/api/v1/cases?mine=1&status=open')->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/tickets?active=1')->assertJsonCount(1, 'data')->assertJsonPath('data.0.reference', $tickets[0]['reference']);
         $this->getJson('/api/v1/tickets')->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/tickets/'.$tickets[1]['reference'])->assertNotFound();
         $this->getJson('/api/v1/tickets/'.$tickets[0]['reference'])->assertJsonPath('data.can_view_case', false);

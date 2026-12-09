@@ -3,10 +3,13 @@
 namespace App\Modules\Feedback;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Cases\CaseActivity;
+use App\Modules\Cases\TicketController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class IntakeController
@@ -84,10 +87,52 @@ class IntakeController
         abort_unless($access->allows($request->user(), 'feedback.intake', $branch, $department), 403);
         $this->validateDepartment($branch, $department);
 
-        return $this->persist($intake, $request, new FirstPartyFeedbackSource($values['source'], (string) $request->user()->id), [
-            ...$this->payload($values, $branch, $department),
-            'submitted_by' => $request->user()->id,
-        ]);
+        $followUp = $values['create_case'] ?? false;
+        $departments = array_map('intval', $values['follow_up_department_ids'] ?? []);
+        sort($departments);
+        if ($followUp) {
+            abort_unless($access->allows($request->user(), 'case.manage', $branch), 403);
+            foreach ($departments as $target) {
+                $this->validateDepartment($branch, $target);
+            }
+        }
+
+        $actor = $request->user()->id;
+        $key = $this->submissionKey($request);
+        $source = new FirstPartyFeedbackSource($values['source'], (string) $actor);
+        $payload = [...$this->payload($values, $branch, $department), 'submitted_by' => $actor];
+        if (isset($values['contact_mobile'])) {
+            $payload['contact_mobile'] = preg_replace('/[ ()-]/', '', $values['contact_mobile']);
+        }
+        if (! $followUp) {
+            return $this->receipt($intake->store($source, $payload, $key));
+        }
+
+        $result = DB::transaction(function () use ($intake, $source, $payload, $key, $departments, $branch, $actor): array {
+            $result = $intake->store($source, [...$payload, 'case_departments' => $departments], $key);
+            if (! $result['created']) {
+                return $result;
+            }
+
+            $feedback = DB::table('feedback')->where('reference', $result['reference'])->value('id');
+            $priority = FeedbackIntake::initialPriority($payload['rating']);
+            $case = DB::table('cases')->insertGetId([
+                'reference' => (string) Str::ulid(), 'branch_id' => $branch, 'feedback_id' => $feedback,
+                'owner_id' => $actor, 'title' => 'Staff-recorded feedback follow-up', 'priority' => $priority,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            app(CaseActivity::class)->record($case, null, $actor, 'case_created');
+            foreach ($departments as $target) {
+                app(TicketController::class)->createForCase($case, $branch, $actor, [
+                    'department_id' => $target, 'title' => 'Review staff-recorded feedback',
+                    'priority' => $priority, 'mandatory' => true, 'assignment' => 'automatic',
+                ]);
+            }
+
+            return $result;
+        }, attempts: 3);
+
+        return $this->receipt($result);
     }
 
     public function widget(string $key)
@@ -127,6 +172,14 @@ class IntakeController
             ...$rules,
             'source' => ['required', Rule::in(['manual', 'telephone'])],
             'department_id' => ['nullable', 'integer'],
+            'contact_mobile' => ['nullable', 'string', 'max:32', 'regex:/^\+?[0-9 ()-]+$/D', function ($attribute, $value, $fail): void {
+                if (is_string($value) && ! preg_match('/^\+?[0-9]{7,15}$/D', preg_replace('/[ ()-]/', '', $value))) {
+                    $fail('Enter a mobile number with 7 to 15 digits, including the country code when needed.');
+                }
+            }],
+            'create_case' => ['sometimes', 'boolean'],
+            'follow_up_department_ids' => ['exclude_unless:create_case,true', 'array', 'list', 'max:10'],
+            'follow_up_department_ids.*' => ['required', 'integer', 'distinct'],
         ]);
     }
 

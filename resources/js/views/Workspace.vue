@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
+import DailyWork from '../components/DailyWork.vue'
 import WorkspaceIcon from '../components/WorkspaceIcon.vue'
 import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
 import Organisation from './Organisation.vue'
@@ -37,12 +38,6 @@ const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
-const workLinks = [
-  { path: '/casework', query: { view: 'tickets', mine: '1' }, icon: 'case', title: 'My tickets', description: 'Open the queue assigned to you.' },
-  { path: '/feedback-inbox', query: { status: 'new' }, icon: 'inbox', title: 'New feedback', description: 'Review feedback awaiting triage.' },
-  { path: '/workflow-notices', query: {}, icon: 'bell', title: 'Workflow notices', description: 'Check escalations, reviews and decisions.' },
-]
-const unreadNotices = ref<number>()
 const performance = ref<WorkdayPerformance>()
 const performanceKeys = ['tickets_overdue', 'feedback_critical', 'cases_reopened']
 const performanceMetrics = computed(() => {
@@ -75,15 +70,10 @@ const recovery = ref<string[]>([])
 onMounted(async () => {
   try {
     await session.load()
-    if (page.value === '/' && session.staff?.verified) {
-      void api.get<{ data: { read_at: string | null }[] }>('/api/v1/workflow-notices')
-        .then(({ data }) => { unreadNotices.value = data.data.filter(item => !item.read_at).length })
-        .catch(() => { unreadNotices.value = undefined })
-      if (session.staff.canViewReports) {
-        void api.get<WorkdayPerformance>('/api/v1/role-dashboards')
-          .then(({ data }) => { performance.value = data })
-          .catch(() => { performance.value = undefined })
-      }
+    if (session.staff?.verified && session.staff.canViewReports && page.value === '/') {
+      void api.get<WorkdayPerformance>('/api/v1/role-dashboards')
+        .then(({ data }) => { performance.value = data })
+        .catch(() => { performance.value = undefined })
     }
     if (page.value === '/settings' && session.staff?.canManageOrganisation) {
       const { data } = await api.get<SettingsResponse>('/api/v1/organisation/settings')
@@ -374,16 +364,13 @@ function revoke() {
                 <h1>Staff workspace</h1>
                 <p>{{ today }}</p>
               </div>
-              <div class="workday-grid">
-                <section class="panel workday-panel" aria-labelledby="daily-work">
-                  <h2 id="daily-work">My work</h2>
-                  <RouterLink v-for="item in workLinks" :key="item.path" class="workday-link" :to="{ path: item.path, query: item.query }">
-                    <span class="workday-icon"><WorkspaceIcon :name="item.icon" /></span>
-                    <span><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
-                    <span v-if="item.icon === 'bell' && unreadNotices" class="queue-status">{{ unreadNotices }} unread</span>
-                    <WorkspaceIcon name="arrow" />
-                  </RouterLink>
-                </section>
+              <div class="workday-flow" aria-label="Feedback to resolution">
+                <RouterLink :to="{ path: '/feedback-inbox', query: { status: 'new' } }"><strong>Intake</strong><small>New feedback awaiting triage</small></RouterLink>
+                <RouterLink :to="{ path: '/casework', query: { view: 'cases', status: 'open' } }"><strong>Coordinate</strong><small>Open cases and departmental routing</small></RouterLink>
+                <RouterLink :to="{ path: '/casework', query: { view: 'tickets', active: '1' } }"><strong>Resolve</strong><small>Active departmental tickets</small></RouterLink>
+                <RouterLink :to="{ path: '/casework', query: { view: 'cases', response_review: '1' } }"><strong>Respond</strong><small>Customer responses awaiting your review</small></RouterLink>
+              </div>
+              <DailyWork />
                 <section v-if="session.staff.canViewReports" class="panel workday-panel performance-brief" aria-labelledby="performance-work">
                   <div class="brief-heading"><h2 id="performance-work">Performance</h2><WorkspaceIcon class="brief-icon" name="chart" /></div>
                   <template v-if="performance && performanceMetrics.length">
@@ -399,7 +386,6 @@ function revoke() {
                   <RouterLink class="workday-link" to="/dashboards"><span class="workday-icon"><WorkspaceIcon name="chart" /></span><span><strong>Role dashboards</strong><small>See performance for your role.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
                   <RouterLink class="workday-link" to="/reports"><span class="workday-icon"><WorkspaceIcon name="operations" /></span><span><strong>Reports and actions</strong><small>Investigate trends and work queues.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
                 </section>
-              </div>
             </template>
           </template>
         </template>

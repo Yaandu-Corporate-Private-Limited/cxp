@@ -144,7 +144,10 @@ class WorkflowTest extends TestCase
 
         $this->signIn($reviewer);
         $this->getJson('/api/v1/workflow-notices')->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.ticket_reference', basename($ticket));
+            ->assertJsonPath('data.0.ticket_reference', basename($ticket))
+            ->assertJsonPath('data.0.ticket.status', 'open')
+            ->assertJsonPath('data.0.case', null)
+            ->assertJsonStructure(['data' => [['created_at', 'ticket' => ['title', 'department', 'pending_with', 'created_at']]]]);
         $this->putJson('/api/v1/workflow-notices/'.$id)->assertOk();
         $this->assertNotNull(DB::table('workflow_notices')->find($id)->read_at);
         $event = DB::table('ticket_sla_events')->value('id');
@@ -193,7 +196,9 @@ class WorkflowTest extends TestCase
         app(WorkflowNotices::class)->escalated($ticketRow, $escalation, 4);
         $this->signIn($executive);
         $this->getJson('/api/v1/workflow-notices')->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.ticket_reference', null)->assertJsonPath('data.0.template', 'sla_breached');
+            ->assertJsonPath('data.0.ticket_reference', null)->assertJsonPath('data.0.template', 'sla_breached')
+            ->assertJsonPath('data.0.sla.level', 4)
+            ->assertJsonPath('data.0.ticket', null)->assertJsonPath('data.0.case', null)->assertJsonPath('data.0.feedback', null);
         $this->artisan('workflow:deliver')->assertSuccessful();
         Event::assertDispatchedTimes(StaffNoticeChanged::class, 2);
         $this->assertCount(2, app('mailer')->getSymfonyTransport()->messages());

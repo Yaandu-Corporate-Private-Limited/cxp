@@ -3,6 +3,7 @@
 namespace App\Modules\Cases;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Feedback\FeedbackIntake;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,7 +44,8 @@ class FeedbackCaseRouting
             return;
         }
 
-        $priority = in_array('critical_safety', $result['flags'], true) ? 'urgent' : ($result['priority'] === 'high' ? 'high' : 'normal');
+        $priority = in_array('critical_safety', $result['flags'], true) || $result['priority'] === 'urgent' ? 'urgent'
+            : ($result['priority'] === 'high' ? 'high' : FeedbackIntake::initialPriority($feedback->rating === null ? null : (int) $feedback->rating));
         $title = $complaint ? 'Customer complaint' : ($suggestion ? 'Customer suggestion' : 'Customer rating follow-up');
         $departments = DB::table('departments')->where('branch_id', $branch)->where('active', true)->pluck('name', 'id');
         $targets = collect(in_array('untrusted_instructions', $result['flags'], true) ? [] : $result['aspects'])

@@ -271,6 +271,11 @@ class FeedbackAnalysisTest extends TestCase
                 ->assertJsonPath('data.case_reference', $case?->reference);
             $this->getJson('/api/v1/feedback/'.$reference)->assertOk()
                 ->assertJsonPath('data.case_reference', $case?->reference);
+            if ($text === 'Hello. Billing delay.') {
+                $this->getJson('/api/v1/feedback-analysis/'.$reference)
+                    ->assertOk()->assertJsonPath('data.recommendation.priority', 'high');
+                $this->assertSame('high', $case->priority);
+            }
             if ($opensCase) {
                 $this->assertSame($admin->id, (int) $case->owner_id);
                 $this->assertSame((int) $opensTicket, DB::table('tickets')->where('case_id', $case->id)

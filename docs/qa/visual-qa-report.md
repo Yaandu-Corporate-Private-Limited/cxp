@@ -200,3 +200,29 @@ The review workspace puts the recommendation, suggested departments and unresolv
 ### Industry-neutral staff roles
 
 Type checking, production build, and `git diff --check` passed. The bulk staff Playwright workflow passed on desktop, tablet, and mobile with the renamed role options, mixed scopes, and custom role management. Screenshots are in `test-results/generic-staff-roles`.
+
+### Feedback detail and contextual triage
+
+The staff Playwright suite passed all 9 desktop, tablet and mobile scenarios. The workflow verifies that the inbox stays hidden while detail is open, a synthetic classifier response prefills the triage editor, and an empty note cannot be submitted. Type checking, production build and the backend suite passed with 88 tests and 1 skipped.
+
+### Feedback and casework handoffs
+
+- `npm run typecheck`, `npm run build` and `git diff --check` passed.
+- `php artisan test --compact` passed 88 tests with one skipped.
+- `YAANDU_ROUTING_FIXTURE=1 npm run test:e2e -- tests/browser/routing.spec.ts` passed on desktop, tablet and mobile. Reviewed synthetic ticket screenshots at all three sizes. The routing test checked the case and ticket links, accept and reject actions, and viewport overflow.
+- The local Docker build was rebuilt and `/health/ready` returned `{"status":"ok"}`.
+- `npm run test:e2e -- tests/browser/staff.spec.ts` passed all nine checks against the final build, including keyboard sign-in, ticket investigation, verification, SLA milestone and customer response on desktop, tablet and mobile. An earlier run overlapped a frontend rebuild and failed at the QR image check. The clean rerun passed.
+
+### Daily work and escalation
+
+- `npm run typecheck`, `npm run build` and `git diff --check` passed.
+- `php artisan test --compact` passed 88 tests with one skipped. Scoped casework filters and executive escalation notice visibility were checked.
+- `npm run test:e2e -- tests/browser/staff.spec.ts` passed all nine checks on desktop, tablet and mobile. Reviewed synthetic workspace screenshots at each size. Browser checks included keyboard login, the dashboard's direct links, the active ticket filter, published workflows and the case resolution journey.
+- Local Docker images were rebuilt and localhost readiness returned `{"status":"ok"}`.
+
+### Workflow notice context
+
+- `npm run typecheck`, `npm run build` and `git diff --check` passed.
+- `php artisan test --compact` passed 88 tests with one skipped. The notice test covers case visibility for department staff and metadata redaction for executive-only notices.
+- `npm run test:e2e -- tests/browser/staff.spec.ts` passed all nine checks. Verified the ticket title, current status, case link and read action using synthetic notices across desktop, tablet and mobile.
+- Rebuilt the local Docker images and received `{"status":"ok"}` from localhost readiness.

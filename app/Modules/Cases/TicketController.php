@@ -27,7 +27,7 @@ class TicketController
         $filters = $request->validate([
             'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer'],
             'status' => ['nullable', Rule::in(config('casework.ticket_statuses'))],
-            'mine' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1'],
+            'active' => ['sometimes', 'boolean'], 'mine' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $query = $this->scope($request);
         foreach (['branch_id', 'department_id', 'status'] as $field) {
@@ -37,6 +37,9 @@ class TicketController
         }
         if ($filters['mine'] ?? false) {
             $query->where('ticket.assignee_id', $request->user()->id);
+        }
+        if ($filters['active'] ?? false) {
+            $query->where('ticket.status', '<>', 'resolved');
         }
         $page = $query->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')->orderByDesc('ticket.id')

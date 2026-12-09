@@ -53,9 +53,15 @@ class ReviewController
         $targets = $this->visibleTargets($request, (int) $row->branch_id);
         $recommendation = $this->projection($row->recommendation, $targets);
 
+        $review = $this->projection($row->review, $targets);
+        $classification = $review ?? $recommendation;
+
         return response()->json([
             'data' => [
                 'reference' => $row->reference,
+                'suggested_priority' => ! isset($classification['sentiment'], $classification['priority']) ? null : FeedbackAnalysis::recommendedPriority(
+                    $classification['sentiment'], $classification['priority'], $row->rating === null ? null : (int) $row->rating,
+                ),
                 'state' => $row->state,
                 'message' => Crypt::decryptString($row->message),
                 'case_reference' => $this->access->allows($request->user(), 'case.view', (int) $row->branch_id)
@@ -64,7 +70,7 @@ class ReviewController
                 'can_retry' => config('feedback_ai.enabled') && $this->canReview($request, $row) && $this->canReclassify($row, $recommendation),
                 'revision' => (int) $row->revision,
                 'recommendation' => $recommendation,
-                'review' => $this->projection($row->review, $targets),
+                'review' => $review,
                 'history' => DB::table('feedback_analysis_reviews')->where('analysis_id', $row->id)
                     ->orderByDesc('revision')->limit(20)->get(['revision', 'decision', 'created_at', 'review'])
                     ->map(fn (object $event): array => [
@@ -167,7 +173,7 @@ class ReviewController
     {
         return $this->query($request)->where('feedback.reference', $reference)
             ->when($lock, fn (Builder $query) => $query->lockForUpdate())
-            ->firstOrFail(['analysis.*', 'feedback.reference', 'feedback.branch_id', 'feedback.department_id', 'feedback.message']);
+            ->firstOrFail(['analysis.*', 'feedback.reference', 'feedback.branch_id', 'feedback.department_id', 'feedback.message', 'feedback.rating']);
     }
 
     private function canReview(Request $request, object $row): bool

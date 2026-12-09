@@ -320,6 +320,64 @@ class FeedbackIntakeTest extends TestCase
         $this->assertDatabaseCount('feedback_analyses', 0);
     }
 
+    public function test_staff_intake_can_create_one_case_with_multiple_department_tickets(): void
+    {
+        $branch = $this->branch('staff-follow-up');
+        $first = $this->department($branch, 'First department');
+        $second = $this->department($branch, 'Second department');
+        $outside = $this->department($this->branch('out-of-scope'), 'Other department');
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $payload = [
+            'branch_id' => $branch, 'department_id' => $first, 'source' => 'telephone',
+            'language' => 'en', 'message' => 'Synthetic follow-up across departments.', 'rating' => 2,
+        ];
+        $path = '/api/v1/feedback/staff';
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson($path, $payload)->assertCreated();
+        $this->assertDatabaseCount('cases', 0);
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson($path, [...$payload, 'create_case' => true, 'follow_up_department_ids' => [$outside]])
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('feedback', 1);
+
+        $this->withHeader('Idempotency-Key', (string) Str::uuid());
+        $request = [...$payload, 'create_case' => true, 'follow_up_department_ids' => [$first, $second]];
+        $reference = $this->postJson($path, $request)->assertCreated()->json('reference');
+        $this->postJson($path, $request)->assertOk()->assertJsonPath('reference', $reference);
+        $case = DB::table('cases')->first();
+        $this->assertDatabaseCount('cases', 1);
+        $this->assertDatabaseHas('feedback', ['reference' => $reference, 'priority' => 'high']);
+        $this->assertSame('high', $case->priority);
+        $this->assertSame(['high'], DB::table('tickets')->where('case_id', $case->id)->distinct()->pluck('priority')->all());
+        $this->assertEqualsCanonicalizing([$first, $second], DB::table('tickets')->where('case_id', $case->id)->pluck('department_id')->all());
+    }
+
+    public function test_staff_mobile_number_is_optional_encrypted_and_contact_scoped(): void
+    {
+        $branch = $this->branch('mobile-contact');
+        $department = $this->department($branch, 'Service desk');
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $payload = [
+            'branch_id' => $branch, 'department_id' => $department, 'source' => 'manual',
+            'language' => 'en', 'message' => 'Synthetic contact preference.',
+        ];
+        $path = '/api/v1/feedback/staff';
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson($path, [...$payload, 'contact_mobile' => 'invalid'])->assertUnprocessable();
+        $reference = $this->postJson($path, [...$payload, 'contact_mobile' => '+1 (202) 555-0100'])
+            ->assertCreated()->assertJsonMissingPath('contact_mobile')->json('reference');
+        $detail = '/api/v1/feedback/'.$reference;
+        $encrypted = DB::table('feedback')->where('reference', $reference)->value('contact_mobile');
+        $this->assertSame('+12025550100', Crypt::decryptString($encrypted));
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.contact_mobile', '+12025550100');
+
+        $staff = User::factory()->create();
+        DB::table('staff_grants')->insert([
+            'user_id' => $staff->id, 'branch_id' => $branch, 'department_id' => $department, 'role' => 'department_head',
+        ]);
+        $this->signIn($staff);
+        $this->getJson($detail)->assertOk()->assertJsonPath('data.contact_mobile', null);
+    }
+
     private function signIn(User $staff): void
     {
         $staff->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();

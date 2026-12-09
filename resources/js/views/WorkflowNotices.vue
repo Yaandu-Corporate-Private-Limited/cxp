@@ -2,11 +2,11 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import type Pusher from 'pusher-js'
 import { api, useSession } from '../session'
+import WorkflowNoticeSummary, { type WorkflowNotice } from '../components/WorkflowNoticeSummary.vue'
 import { caseError } from '../casework/types'
 
-type Notice = { template: string; id: number; message: string; created_at: string; read_at: string | null; ticket_reference: string | null }
 const session = useSession()
-const notices = ref<Notice[]>([])
+const notices = ref<WorkflowNotice[]>([])
 const error = ref('')
 const loaded = ref(false)
 const reading = ref<number>()
@@ -16,7 +16,7 @@ let active = true
 
 async function load() {
   try {
-    notices.value = (await api.get<{ data: Notice[] }>('/api/v1/workflow-notices')).data.data
+    notices.value = (await api.get<{ data: WorkflowNotice[] }>('/api/v1/workflow-notices')).data.data
     loaded.value = true
     error.value = ''
   } catch (failure) {
@@ -80,10 +80,9 @@ onUnmounted(() => {
     <p v-if="!loaded && !error" role="status">Loading notices…</p>
     <p v-if="loaded && !notices.length">No workflow notices.</p>
     <ul v-if="notices.length" class="record-list">
-      <li v-for="notice in notices" :key="notice.id">
-        <span>{{ notice.message }}</span>
-        <time :datetime="notice.created_at">{{ new Date(notice.created_at).toLocaleString() }}</time>
-        <RouterLink v-if="notice.ticket_reference" :to="{ path: '/casework', query: { ticket: notice.ticket_reference } }">Open ticket</RouterLink>
+      <li v-for="notice in notices" :key="notice.id" class="notice-row">
+        <WorkflowNoticeSummary :notice="notice" />
+        <RouterLink v-if="notice.ticket_reference" :to="{ path: '/casework', query: { ticket: notice.ticket_reference, section: notice.template.startsWith('sla_') ? 'deadlines' : undefined } }">{{ notice.template.startsWith('sla_') ? 'Open deadlines' : 'Open ticket' }}</RouterLink>
         <RouterLink v-else-if="notice.template === 'recognition_approved'" to="/recognition">Open recognition</RouterLink>
         <RouterLink v-else-if="notice.template === 'scheduled_report' && session.staff?.features.scheduled_reports" to="/scheduled-reports">Open scheduled reports</RouterLink>
         <span v-if="notice.read_at">Read</span>

@@ -21,6 +21,7 @@ test('staff can see and decide automatically routed work before classification r
   await caseDetail.screenshot({ path: testInfo.outputPath('automatically-routed-case.png') })
   await caseDetail.getByRole('button', { name: 'Departmental tickets', exact: true }).click()
   await caseDetail.getByRole('button', { name: 'Billing follow-up' }).click()
+  await page.getByText('Read customer feedback', { exact: true }).click()
   await expect(page.getByRole('region', { name: 'Customer feedback' })).toContainText('Billing delay blocked our visit.')
   await page.getByRole('button', { name: 'Reject ticket' }).click()
   await expect(page.getByRole('heading', { name: 'Routing rejected' })).toBeVisible()

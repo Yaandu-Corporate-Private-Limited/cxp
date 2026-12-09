@@ -12,6 +12,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: branch_id, in: query, schema: {type: integer}}
         - {name: status, in: query, schema: {type: string, enum: [open, closed]}}
+        - {name: mine, in: query, schema: {type: integer, enum: [0, 1]}, description: Limit results to cases owned by the current user}
         - {name: response_review, in: query, schema: {type: boolean}, description: Limit results to cases the current reviewer can independently review}
       responses:
         '200': {description: Case page and branches eligible for case creation}
@@ -49,7 +50,7 @@ paths:
     get:
       summary: Read an existing case reference or staff-reviewed feedback suggestions
       responses:
-        '200': {description: Branch, existing case, optional source review ID, proposed complaint tickets with aspect indexes and recognition count}
+        '200': {description: Branch, feedback priority, existing case, optional source review ID, proposed complaint tickets with aspect indexes and recognition count}
         '404': {description: Feedback missing, expired or outside scope}
   /api/v1/cases/{reference}:
     parameters: [{$ref: '#/components/parameters/Reference'}]
@@ -113,6 +114,7 @@ paths:
         - {name: department_id, in: query, schema: {type: integer}}
         - {name: status, in: query, schema: {$ref: '#/components/schemas/TicketStatus'}}
         - {name: mine, in: query, schema: {type: integer, enum: [0, 1]}}
+        - {name: active, in: query, schema: {type: integer, enum: [0, 1]}, description: Exclude resolved tickets}
       responses:
         '200': {description: Scoped ticket page}
   /api/v1/tickets/{reference}:

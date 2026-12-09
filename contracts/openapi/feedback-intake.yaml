@@ -79,7 +79,7 @@ paths:
         '401': {description: Authentication required}
   /api/v1/feedback/staff:
     post:
-      summary: Record feedback received by staff or telephone
+      summary: Record feedback received by staff or telephone and optionally open a follow-up case
       parameters: [{$ref: '#/components/parameters/SubmissionKey'}]
       requestBody: {$ref: '#/components/requestBodies/StaffFeedback'}
       responses:
@@ -257,7 +257,10 @@ components:
                 required: [source]
                 properties:
                   source: {type: string, enum: [manual, telephone]}
-                  department_id: {type: [integer, 'null']}
+                  department_id: {type: [integer, 'null'], description: Intake department used for feedback access scope}
+                  contact_mobile: {type: [string, 'null'], maxLength: 32, description: Optional mobile number with 7 to 15 digits after removing spaces and punctuation}
+                  create_case: {type: boolean, default: false, description: Requires case management permission for the branch}
+                  follow_up_department_ids: {type: array, maxItems: 10, uniqueItems: true, items: {type: integer}, description: One ticket per selected active department in the branch when create_case is true}
   schemas:
     PublicFeedbackInput:
       allOf:
@@ -290,7 +293,7 @@ components:
         branch_id: {type: integer}
         message: {type: string, minLength: 5, maxLength: 4000}
         language: {type: string, enum: [en, ta]}
-        rating: {type: [integer, 'null'], minimum: 1, maximum: 5}
+        rating: {type: [integer, 'null'], minimum: 1, maximum: 5, description: Ratings of 1 or 2 start at high priority}
   securitySchemes:
     staffSession:
       type: apiKey

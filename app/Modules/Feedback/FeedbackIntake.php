@@ -34,11 +34,13 @@ class FeedbackIntake
                 'question_answers' => isset($input['question_answers'])
                     ? Crypt::encryptString(json_encode($input['question_answers'], JSON_THROW_ON_ERROR)) : null,
                 'contact_verified_at' => ($input['contact_verified'] ?? false) ? $now : null,
+                'contact_mobile' => isset($input['contact_mobile']) ? Crypt::encryptString($input['contact_mobile']) : null,
                 'contact_email' => isset($input['contact_email']) ? Crypt::encryptString($input['contact_email']) : null,
                 'tracking_digest' => $tracking === null ? null : CustomerAccess::digest('customer-tracking-check', $tracking),
                 'consent_version' => $input['consent_version'] ?? null,
                 'language' => $input['language'],
                 'rating' => $input['rating'] ?? null,
+                'priority' => self::initialPriority(isset($input['rating']) ? (int) $input['rating'] : null),
                 'duplicate_fingerprint' => $this->fingerprint('duplicate', Str::lower(Str::squish($input['message']))),
                 'idempotency_scope' => $scope,
                 'idempotency_hash' => $keyHash,
@@ -75,6 +77,11 @@ class FeedbackIntake
 
             return ['reference' => $reference, 'created' => true, 'tracking_code' => $tracking];
         });
+    }
+
+    public static function initialPriority(?int $rating): string
+    {
+        return $rating !== null && $rating <= 2 ? 'high' : 'normal';
     }
 
     private function trackingCode(FeedbackSource $source, array $input, string $key, string $reference): ?string
