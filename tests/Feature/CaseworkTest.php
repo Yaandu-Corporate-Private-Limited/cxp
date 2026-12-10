@@ -62,7 +62,7 @@ class CaseworkTest extends TestCase
         $this->transition($ticket, 'resolved')->assertOk();
     }
 
-    public function test_scoped_staff_cannot_see_siblings_or_transfer_outside_departments(): void
+    public function test_a02_department_staff_cannot_see_siblings_or_transfer_outside_departments(): void
     {
         [$branch, $billing, $insurance] = $this->organisation();
         $this->signIn(User::factory()->create(['is_administrator' => true]));
@@ -76,6 +76,16 @@ class CaseworkTest extends TestCase
         $this->getJson('/api/v1/cases?mine=1&status=open')->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/tickets?active=1')->assertJsonCount(1, 'data')->assertJsonPath('data.0.reference', $tickets[0]['reference']);
         $this->getJson('/api/v1/tickets')->assertJsonCount(1, 'data');
+        $executive = User::factory()->create();
+        $this->grant($executive, 'department_executive', $branch, $billing);
+        DB::table('tickets')->where('reference', $tickets[0]['reference'])->update(['assignee_id' => $executive->id]);
+        $this->signIn($executive);
+        $this->getJson('/api/v1/tickets')->assertJsonCount(1, 'data')->assertDontSee($tickets[1]['reference']);
+        $response = $this->putJson('/api/v1/tickets/'.$tickets[1]['reference'].'/investigation', ['investigation' => 'Synthetic cross-department attempt'])
+            ->assertNotFound()->assertDontSee($tickets[1]['reference'])->assertHeaderMissing('Content-Disposition');
+        $this->assertSame($response->json(), $this->putJson('/api/v1/tickets/'.Str::ulid().'/investigation',
+            ['investigation' => 'Synthetic cross-department attempt'])->assertNotFound()->json());
+        $this->signIn($worker);
         $this->getJson('/api/v1/tickets/'.$tickets[1]['reference'])->assertNotFound();
         $this->getJson('/api/v1/tickets/'.$tickets[0]['reference'])->assertJsonPath('data.can_view_case', false);
         $this->putJson('/api/v1/tickets/'.$tickets[0]['reference'].'/assignment', [
@@ -176,7 +186,7 @@ class CaseworkTest extends TestCase
         $this->assertDatabaseHas('case_recognition_recommendations', ['source_review_id' => null]);
     }
 
-    public function test_evidence_is_scanned_encrypted_and_download_requires_signature_and_scope(): void
+    public function test_a02_evidence_requires_a_current_recipient_bound_signature_and_scope(): void
     {
         [$branch, $billing, $insurance] = $this->organisation();
         $this->signIn(User::factory()->create(['is_administrator' => true]));
@@ -214,10 +224,16 @@ class CaseworkTest extends TestCase
         $this->getJson($link)->assertNotFound();
 
         $this->grant($other, 'department_head', $branch, $billing);
-        $this->getJson($link)->assertOk();
+        $this->getJson($link)->assertNotFound()->assertHeaderMissing('Content-Disposition')->assertDontSee('evidence.txt');
+        $ownLink = $this->getJson($url.'/'.$row->reference.'/link')->assertOk()->json('url');
+        $this->getJson($ownLink)->assertOk();
+        $this->getJson($ownLink.'&tampered=1')->assertForbidden()->assertHeaderMissing('Content-Disposition');
+        $this->travel(6)->minutes();
+        $this->getJson($ownLink)->assertForbidden()->assertHeaderMissing('Content-Disposition');
+        $this->travelBack();
         DB::table('staff_grants')->where('user_id', $other->id)->where('department_id', $billing)
             ->update(['revoked_at' => now()]);
-        $this->getJson($link)->assertNotFound();
+        $this->getJson($ownLink)->assertNotFound();
         $this->getJson('/api/v1/tickets/'.$ticket)->assertNotFound();
         $this->transition($ticket, 'in_progress')->assertNotFound();
     }

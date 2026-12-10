@@ -101,7 +101,9 @@ class ReportScheduleController
         abort_unless($this->access->verified($user), 403);
 
         return DB::table('report_schedules as schedule')->where(function (Builder $query) use ($user): void {
-            $query->where('schedule.user_id', $user->id)->orWhere(fn (Builder $approved) => $this->access->scope(
+            $query->where(fn (Builder $owned) => $this->access->scope(
+                $user, $owned->where('schedule.user_id', $user->id), 'schedule.branch_id', permission: 'report.schedule'
+            ))->orWhere(fn (Builder $approved) => $this->access->scope(
                 $user, $approved->whereRaw('1 = 1'), 'schedule.branch_id', permission: 'report.schedule.approve'
             ));
         });

@@ -13,7 +13,7 @@ class ScheduledReportsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_approved_schedule_matches_branch_counts_and_runs_once(): void
+    public function test_a02_approved_schedule_matches_branch_counts_and_loses_visibility_after_revocation(): void
     {
         $this->travelTo(now('UTC')->startOfDay()->addHours(12));
         [$north, $owner, $approver] = $this->fixture('North');
@@ -61,6 +61,11 @@ class ScheduledReportsTest extends TestCase
         $this->artisan('reports:scheduled')->assertSuccessful();
         $this->assertDatabaseCount('scheduled_report_runs', 1);
         $this->assertDatabaseHas('report_schedules', ['id' => $id, 'state' => 'disabled']);
+        $this->signIn($owner);
+        DB::table('staff_grants')->where('user_id', $owner->id)->update(['revoked_at' => now()]);
+        $this->getJson('/api/v1/report-schedules')->assertOk()->assertJsonCount(0, 'schedules')->assertJsonCount(0, 'runs');
+        $this->putJson($path, ['action' => 'disable'])->assertNotFound();
+
     }
 
     public function test_email_is_opt_in_minimal_and_bound_to_the_approved_address(): void

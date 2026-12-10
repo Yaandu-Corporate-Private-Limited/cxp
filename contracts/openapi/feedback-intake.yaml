@@ -124,7 +124,7 @@ paths:
   /api/v1/feedback/{reference}/attachment/download:
     parameters: [{$ref: '#/components/parameters/Reference'}]
     get:
-      summary: Download the attachment after signed URL and live staff scope checks
+      summary: Download the attachment after recipient-bound signature, expiry, and live staff scope checks
       responses:
         '200': {description: Private attachment download}
         '403': {description: Missing or expired URL signature}

@@ -95,6 +95,9 @@ class ReportQueries
             $query = $this->cases->scope($request);
             $this->access->scope($request->user(), $query, 'cases.branch_id', permission: 'response.review');
         }
+        if ($request !== null) {
+            $this->access->scope($request->user(), $query, $table.'.branch_id', $department, 'report.view');
+        }
         if ($export) {
             $this->access->scope($request->user(), $query, $table.'.branch_id', $department, 'report.export');
         }
