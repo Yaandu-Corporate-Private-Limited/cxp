@@ -292,3 +292,51 @@ docker run --rm --network container:yaandu-r11-pg --workdir /remediation -v "$PW
 Tests:    71 skipped, 118 passed (2357 assertions)
 Duration: 7.16s
 ```
+
+## R1.2 evidence
+
+The authenticated matrix exercises 31 of 93 scoped routes and uses a same-branch, different-department executive on applicable fixtures. The 62 explicit [exceptions](../security/route-exceptions.md) are checked against the registry for completeness and disjointness. Some use dedicated feature tests. The server-database CI budget is **N = 0 skipped tests**. SQLite still intentionally skips two concurrency tests.
+
+```text
+php artisan test --compact --filter='ScopedRouteDenyMatrixTest|RecognitionTest|ImprovementTest|ScheduledReportsTest|test_a02_case_permissions_cannot_be_granted_at_department_scope'
+{"tool":"phpunit","result":"passed","tests":132,"passed":132,"assertions":2538,"duration_ms":2780}
+
+vendor/bin/pint --test
+{"tool":"pint","result":"passed"}
+
+php artisan test --compact --fail-on-skipped --filter=CaseClosureConcurrencyTest
+{"tool":"phpunit","result":"passed","tests":2,"passed":0,"assertions":0,"duration_ms":262,"skipped":2}
+EXIT 1
+```
+
+The SQLite gate probe also logged an unwritable PHPUnit cache warning under the read-only sandbox. PHPUnit's text result uses “passed” for the skipped cases, but the skip gate returned a failing exit code. The direct PHPUnit probe with `--profile` reported `Unknown option "--profile"`. The measurements below use per-case JUnit times.
+
+### Database timing profile
+
+Same checkout, 228 tests, 5,000 assertions and zero skips on each engine. MySQL and MariaDB used host PHP on published ports, while PostgreSQL used the application image. The runs overlapped, so the timings locate expensive tests and do not establish isolated engine performance.
+
+```text
+env DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=55542 DB_DATABASE=r11test DB_USERNAME=root DB_PASSWORD=ci-test-only vendor/bin/phpunit --fail-on-skipped --log-junit /tmp/yaandu-r12-mysql.xml
+{"tool":"phpunit","result":"passed","tests":228,"passed":228,"assertions":5000,"duration_ms":107068}
+
+env DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_PORT=55543 DB_DATABASE=r11test DB_USERNAME=root DB_PASSWORD=ci-test-only vendor/bin/phpunit --fail-on-skipped --log-junit /tmp/yaandu-r12-mariadb.xml
+{"tool":"phpunit","result":"passed","tests":228,"passed":228,"assertions":5000,"duration_ms":87053}
+
+docker exec yaandu-r11-pg createdb -U r11test r12profile
+docker run --rm --network container:yaandu-r11-pg --workdir /remediation -v "$PWD:/remediation" -v /tmp:/evidence -e DB_CONNECTION=pgsql -e DB_HOST=127.0.0.1 -e DB_DATABASE=r12profile -e DB_USERNAME=r11test -e DB_PASSWORD=ci-test-only --entrypoint php yaandu-cx-app:local vendor/bin/phpunit --fail-on-skipped --log-junit /evidence/yaandu-r12-pgsql.xml
+Time: 00:51.325, Memory: 91.00 MB
+OK (228 tests, 5000 assertions)
+```
+
+| JUnit case | MySQL | MariaDB | PostgreSQL |
+|---|---:|---:|---:|
+| Mandatory ticket creation and reopening serialization | 25.26 s | 17.59 s | 4.94 s |
+| A01 dependency write serialization and closure | 16.36 s | 7.35 s | 2.14 s |
+| Casework required ticket and dependency resolution | 14.61 s | 6.20 s | Below 1.04 s |
+| Private customer projection | Outside top six | 7.18 s | Below 1.04 s |
+
+The two concurrency cases explain about 35 s of the 56 s MySQL gap and 18 s of the 36 s MariaDB gap in this profile. They use the `DatabaseMigrations` lifecycle with schema rebuild and rollback for each test, and deliberately wait for locks with 1 s InnoDB and 250 ms PostgreSQL limits. Lock timeout settings alone cannot account for the difference. The split between migration DDL, rollback, fixture SQL, and host-to-container latency remains open. The historical 294 s outlier did not recur.
+
+### Review
+
+[Draft pull request #2](https://github.com/Yaandu-Corporate-Private-Limited/cxp/pull/2) targets `main`. The security owner has the proposed absolute WebSocket age control for review. A01–A09 remain open.
