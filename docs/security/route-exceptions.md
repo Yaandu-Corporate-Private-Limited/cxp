@@ -48,78 +48,71 @@ Scope is the 41 exact exceptions declared in the route registry. A dash in the t
 
 ## Deny matrix exclusions
 
-The guest matrix checks the primary method of every scoped route. The authenticated matrix covers only rows with a valid resource fixture and syntactically valid payload. Collections can legitimately return a scoped empty projection with HTTP 200. Other excluded routes need valid linked state, file upload or signature fixtures, route-specific preconditions, or a scoped collection assertion. A validation failure is not used as authorization evidence. The exact omitted rows follow.
+Every scoped entry has a guest request. The matrix generates authenticated requests only for its resource fixtures. Rows below are the explicit exclusions from that generated dataset. Some have authenticated evidence in a dedicated feature suite, as indicated. A validation response does not count as a denial.
+
+The three generated collections (cases, feedback and tickets) assert zero rows, no remaining page, and no protected identifiers. The same-branch department executive cannot open the target department’s ticket or its branch-owned case. The executive lacks case permission. The two branch-option routes retain their cross-branch tests and are outside the same-branch scenario.
 
 | Method and URI | Why omitted from authenticated matrix |
 |---|---|
-| `POST api/v1/tickets/{reference}/attachments` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/tickets/{reference}/sla/exceptions` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/tickets/{reference}/sla/milestones` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/tickets/{reference}/sla/events/{event}` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/tickets/{reference}/sla/exceptions/{exception}` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/branches` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/branches/{id}` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/improvement-plans` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/improvement-plans` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `GET/HEAD api/v1/improvement-plans/{reference}` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/improvement-plans/{reference}` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/improvement-plans/{reference}/actions` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/improvement-plans/{reference}/actions/{action}` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/improvement-plans/{reference}/monitor` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/improvement-plans/{reference}/tickets` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/improvement-plans/{reference}/review` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/cases` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/cases/{reference}/tickets` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/cases` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `PUT api/v1/cases/{reference}/responses/{response}` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/cases/{reference}/responses` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/branches/{branch}/categories` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/branches/{branch}/categories/{id}` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/branches/{branch}/departments` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/branches/{branch}/departments/{id}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/feedback-channels` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `POST api/v1/feedback-channels` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/feedback-channels/{id}` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/feedback/staff` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/feedback` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `GET/HEAD api/v1/feedback-analysis` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `GET/HEAD api/v1/feedback-analysis/{reference}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/feedback/{reference}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/cases/suggestions/{reference}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/feedback/{reference}/attachment/download` | Requires a valid, recipient-bound signed URL and attachment fixture. |
-| `GET/HEAD api/v1/feedback/{reference}/attachment/link` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/feedback/{reference}/translation` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/feedback-analysis/{reference}/retry` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/feedback-analysis/{reference}/review` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/feedback/bulk` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/feedback/{reference}/notes` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/feedback/{reference}/triage` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/branches/{branch}/template` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/recognition/{suggestion}/decision` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/recognition/{suggestion}/nomination` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/recognition` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `GET/HEAD api/v1/recognition/{suggestion}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/report-schedules` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `POST api/v1/report-schedules` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/report-schedules/{schedule}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/management-assistant` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `POST api/v1/management-assistant/answer` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/reports` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `GET/HEAD api/v1/reports/charts/{chart}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/reports/comparison/{metric}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/reports/{metric}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/role-dashboards` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `GET/HEAD api/v1/reports/{metric}/export` | Requires valid export parameters and a scoped row and header assertion. |
-| `GET/HEAD api/v1/report-builder` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `POST api/v1/report-builder` | Needs endpoint-specific valid payload or linked fixture. |
-| `POST api/v1/report-builder/preview` | Needs endpoint-specific valid payload or linked fixture. |
-| `PUT api/v1/report-builder/{reference}` | Needs endpoint-specific valid payload or linked fixture. |
-| `DELETE api/v1/report-builder/{reference}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/organisation/structure/export` | Requires valid export parameters and a scoped row and header assertion. |
-| `GET/HEAD api/v1/organisation/structure` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `PUT api/v1/ticket-assignment/{department}` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/tickets` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `GET/HEAD api/v1/tickets/{reference}/attachments/{attachment}/download` | Requires a valid, recipient-bound signed URL and attachment fixture. |
-| `GET/HEAD api/v1/tickets/{reference}/attachments/{attachment}/link` | Needs endpoint-specific valid payload or linked fixture. |
-| `GET/HEAD api/v1/workflow-notices` | Collection or account projection may legitimately return HTTP 200. Requires field- and count-level projection checks. |
-| `PUT api/v1/workflow-notices/{notice}` | Needs endpoint-specific valid payload or linked fixture. |
+| `POST api/v1/tickets/{reference}/sla/exceptions` | Seed a ticket timer and exception request in the correct state to distinguish authorization from an unknown exception or invalid timer. |
+| `POST api/v1/tickets/{reference}/sla/milestones` | Seed an open ticket timer at a recordable milestone and provide the milestone key. |
+| `PUT api/v1/tickets/{reference}/sla/events/{event}` | Seed an escalation event bound to the target ticket and assert that its acknowledgement remains unchanged. |
+| `PUT api/v1/tickets/{reference}/sla/exceptions/{exception}` | Seed a ticket timer and exception request in the correct state to distinguish authorization from an unknown exception or invalid timer. |
+| `POST api/v1/branches` | Creating a branch has no existing branch resource. Exercise the installation-level write gate and assert that no directory record was created. |
+| `PUT api/v1/branches/{id}` | Provide a full existing branch update with valid name, code and timezone and assert the target row is unchanged. |
+| `POST api/v1/improvement-plans` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `GET/HEAD api/v1/improvement-plans` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `GET/HEAD api/v1/improvement-plans/{reference}` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `PUT api/v1/improvement-plans/{reference}` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `POST api/v1/improvement-plans/{reference}/actions` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `PUT api/v1/improvement-plans/{reference}/actions/{action}` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `POST api/v1/improvement-plans/{reference}/monitor` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `POST api/v1/improvement-plans/{reference}/tickets` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `POST api/v1/improvement-plans/{reference}/review` | ImprovementTest supplies the linked category, ticket, plan and action records and exercises this endpoint as a wrong-branch manager. The generated fixture does not build a plan workflow. |
+| `POST api/v1/cases` | Requires a valid case title, branch and eligible owner. Assert that an unauthorized branch receives no case. |
+| `POST api/v1/cases/{reference}/tickets` | Requires a valid ticket title and department linked to the parent case, with no ticket inserted on denial. |
+| `PUT api/v1/cases/{reference}/responses/{response}` | Requires a linked draft response and valid review or publication transition input. |
+| `POST api/v1/cases/{reference}/responses` | Requires a valid authored response payload and assertion that the unauthorized case received no draft. |
+| `POST api/v1/branches/{branch}/categories` | Requires a category definition tied to an existing branch department. |
+| `PUT api/v1/branches/{branch}/categories/{id}` | Seed a service category connected to the target department and supply category update fields. |
+| `POST api/v1/branches/{branch}/departments` | Requires a valid department name and code and a check that no department was added to the target branch. |
+| `PUT api/v1/branches/{branch}/departments/{id}` | Requires a valid department update and a check that target department metadata is unchanged. |
+| `GET/HEAD api/v1/feedback-channels` | Seed an active channel owned by the target department and supply channel type and settings for writes. The list also exposes branch and department filter choices. |
+| `POST api/v1/feedback-channels` | Seed an active channel owned by the target department and supply channel type and settings for writes. The list also exposes branch and department filter choices. |
+| `PUT api/v1/feedback-channels/{id}` | Seed an active channel owned by the target department and supply channel type and settings for writes. The list also exposes branch and department filter choices. |
+| `POST api/v1/feedback/staff` | Provide a valid intake payload, idempotency key and target department set. Assert no feedback or analysis job is produced. |
+| `GET/HEAD api/v1/feedback-analysis` | Seed an analysis and supported state. Queue cards and review or retry actions need different state and payload assertions. |
+| `GET/HEAD api/v1/feedback-analysis/{reference}` | Seed an analysis and supported state. Queue cards and review or retry actions need different state and payload assertions. |
+| `GET/HEAD api/v1/cases/suggestions/{reference}` | Seed reviewed routing aspects on the source feedback so an empty suggestions projection cannot pass by default. |
+| `POST api/v1/feedback/{reference}/translation` | Requires source-language content, a translation target and a writing-provider fixture to prove scope wins over provider availability. |
+| `POST api/v1/feedback-analysis/{reference}/retry` | Seed an analysis and supported state. Queue cards and review or retry actions need different state and payload assertions. |
+| `PUT api/v1/feedback-analysis/{reference}/review` | Seed an analysis and supported state. Queue cards and review or retry actions need different state and payload assertions. |
+| `PUT api/v1/feedback/bulk` | Requires selected references and an allowed bulk status or priority operation, with unchanged state checked across both branches. FeedbackIntakeTest exercises atomicity. |
+| `POST api/v1/feedback/{reference}/notes` | Provide a valid internal note and assert no feedback event was inserted. |
+| `PUT api/v1/feedback/{reference}/triage` | Supply valid status, department and category fields and assert both the record and event log remain unchanged. |
+| `POST api/v1/branches/{branch}/template` | Template application needs a valid template key and must assert that no target branch departments or categories were generated. |
+| `POST api/v1/recognition/{suggestion}/decision` | RecognitionTest supplies a recognition suggestion, source and recipient and exercises this endpoint as a wrong-branch manager. |
+| `POST api/v1/recognition/{suggestion}/nomination` | RecognitionTest supplies a recognition suggestion, source and recipient and exercises this endpoint as a wrong-branch manager. |
+| `GET/HEAD api/v1/recognition` | RecognitionTest supplies a recognition suggestion, source and recipient and exercises this endpoint as a wrong-branch manager. |
+| `GET/HEAD api/v1/recognition/{suggestion}` | RecognitionTest supplies a recognition suggestion, source and recipient and exercises this endpoint as a wrong-branch manager. |
+| `GET/HEAD api/v1/report-schedules` | ScheduledReportsTest supplies actual schedule and run records and exercises this endpoint outside the permitted branch. The generated fixture has no schedule owner or approver. |
+| `POST api/v1/report-schedules` | ScheduledReportsTest supplies actual schedule and run records and exercises this endpoint outside the permitted branch. The generated fixture has no schedule owner or approver. |
+| `PUT api/v1/report-schedules/{schedule}` | ScheduledReportsTest supplies actual schedule and run records and exercises this endpoint outside the permitted branch. The generated fixture has no schedule owner or approver. |
+| `GET/HEAD api/v1/management-assistant` | Projects templates and available branch choices. Check allowed branch ids and template metadata independently. |
+| `POST api/v1/management-assistant/answer` | Requires an allowed question and branch/period filters, plus assertions on answer citations and underlying counts. |
+| `GET/HEAD api/v1/reports` | Report responses contain branch choices, dated aggregates, drill-down rows or CSV. ReportingTest supplies dated records and checks isolation in metric counts, detail destinations, export, and period comparisons. A denial-only assertion is insufficient here. |
+| `GET/HEAD api/v1/reports/charts/{chart}` | Report responses contain branch choices, dated aggregates, drill-down rows or CSV. ReportingTest supplies dated records and checks isolation in metric counts, detail destinations, export, and period comparisons. A denial-only assertion is insufficient here. |
+| `GET/HEAD api/v1/reports/comparison/{metric}` | Report responses contain branch choices, dated aggregates, drill-down rows or CSV. ReportingTest supplies dated records and checks isolation in metric counts, detail destinations, export, and period comparisons. A denial-only assertion is insufficient here. |
+| `GET/HEAD api/v1/reports/{metric}` | Report responses contain branch choices, dated aggregates, drill-down rows or CSV. ReportingTest supplies dated records and checks isolation in metric counts, detail destinations, export, and period comparisons. A denial-only assertion is insufficient here. |
+| `GET/HEAD api/v1/role-dashboards` | ReportingTest covers branch dashboard counts and assigned-only ticket presets. The dashboard returns multiple independently scoped counters. |
+| `GET/HEAD api/v1/reports/{metric}/export` | Report responses contain branch choices, dated aggregates, drill-down rows or CSV. ReportingTest supplies dated records and checks isolation in metric counts, detail destinations, export, and period comparisons. A denial-only assertion is insufficient here. |
+| `GET/HEAD api/v1/report-builder` | ReportingTest covers cross-branch definition validation, preview, and another owner’s saved definition. The generated fixture does not create saved definitions or a report query payload. |
+| `POST api/v1/report-builder` | ReportingTest covers cross-branch definition validation, preview, and another owner’s saved definition. The generated fixture does not create saved definitions or a report query payload. |
+| `POST api/v1/report-builder/preview` | ReportingTest covers cross-branch definition validation, preview, and another owner’s saved definition. The generated fixture does not create saved definitions or a report query payload. |
+| `PUT api/v1/report-builder/{reference}` | ReportingTest covers cross-branch definition validation, preview, and another owner’s saved definition. The generated fixture does not create saved definitions or a report query payload. |
+| `DELETE api/v1/report-builder/{reference}` | ReportingTest covers cross-branch definition validation, preview, and another owner’s saved definition. The generated fixture does not create saved definitions or a report query payload. |
+| `GET/HEAD api/v1/organisation/structure/export` | Seed in-scope and out-of-scope branch, department and category values and parse exported CSV sections using an actor with scoped export grants. |
+| `GET/HEAD api/v1/organisation/structure` | Requires a directory projection assertion across separate branch, department and category arrays. A visible branch label can be valid for a department grant. |
+| `PUT api/v1/ticket-assignment/{department}` | Requires an assignment rule with a valid eligible staff member and a check that the department rule stays unchanged. |
+| `GET/HEAD api/v1/workflow-notices` | ReportingTest seeds a notice addressed to the actor but linked to an inaccessible ticket and checks the list and update individually. |
+| `PUT api/v1/workflow-notices/{notice}` | ReportingTest seeds a notice addressed to the actor but linked to an inaccessible ticket and checks the list and update individually. |

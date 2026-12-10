@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,39 +21,65 @@ class ScopedRouteDenyMatrixTest extends TestCase
         $this->assertDenied($this->json($method, self::path($template)), 401);
     }
 
-    #[DataProvider('scopedRoutes')]
+    #[DataProvider('authenticatedRoutes')]
     public function test_staff_cannot_access_seeded_out_of_scope_resources(string $method, string $template): void
     {
-        $entry = self::resourceFixtures()[$method.' '.$template] ?? null;
-        if ($entry === null) {
-            $this->markTestSkipped('This route needs its own valid state/payload or a scoped collection assertion. See route-exceptions.md.');
-        }
+        $entry = self::resourceFixtures()[$method.' '.$template];
 
         [$branch, $department] = $this->location('target');
         [$otherBranch, $otherDepartment] = $this->location('other');
         $owner = User::factory()->create();
         $caseReference = (string) Str::ulid();
         $ticketReference = (string) Str::ulid();
-        $case = DB::table('cases')->insertGetId([
-            'branch_id' => $branch, 'owner_id' => $owner->id, 'reference' => $caseReference, 'title' => 'Synthetic protected case',
+        $feedbackReference = (string) Str::ulid();
+        $feedback = DB::table('feedback')->insertGetId([
+            'branch_id' => $branch, 'department_id' => $department, 'reference' => $feedbackReference,
+            'source' => 'staff', 'language' => 'en', 'message' => encrypt('Synthetic protected feedback', false),
+            'duplicate_fingerprint' => str_repeat('a', 64), 'idempotency_scope' => 'matrix',
+            'idempotency_hash' => str_repeat('b', 64), 'request_hash' => str_repeat('c', 64), 'expires_at' => now()->addDay(),
+            'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('tickets')->insert([
+        $case = DB::table('cases')->insertGetId([
+            'feedback_id' => $feedback, 'branch_id' => $branch, 'owner_id' => $owner->id, 'reference' => $caseReference, 'title' => 'Synthetic protected case',
+        ]);
+        $ticket = DB::table('tickets')->insertGetId([
             'case_id' => $case, 'branch_id' => $branch, 'department_id' => $department,
             'reference' => $ticketReference, 'title' => 'Synthetic protected ticket',
         ]);
 
-        $values = ['case' => $caseReference, 'ticket' => $ticketReference, 'branch' => (string) $branch, 'department' => (string) $department];
+        $attachment = (string) Str::ulid();
+        $filename = 'Synthetic protected file.txt';
+        DB::table('feedback_attachments')->insert([
+            'feedback_id' => $feedback, 'name' => encrypt($filename, false),
+            'bytes' => 4, 'contents' => encrypt(base64_encode('test'), false),
+        ]);
+        DB::table('ticket_attachments')->insert([
+            'ticket_id' => $ticket, 'uploaded_by' => $owner->id, 'reference' => $attachment,
+            'storage_path' => $attachment.'.encrypted', 'name' => encrypt($filename, false), 'bytes' => 4, 'scanned_at' => now(),
+        ]);
+
+        $values = ['collection' => null, 'feedback' => $feedbackReference, 'case' => $caseReference, 'ticket' => $ticketReference, 'branch' => (string) $branch, 'department' => (string) $department];
         [$resource, $payload] = $entry;
         $payload = array_replace($payload, array_intersect_key([
             'owner_id' => $owner->id, 'department_id' => $department, 'depends_on' => $ticketReference,
         ], $payload));
-        $url = self::path($template, $values[$resource]);
-        foreach ([null, 'branch_manager', 'department_executive'] as $role) {
+        $url = self::path(str_replace('{attachment}', $attachment, $template), $values[$resource]);
+        $neighbor = DB::table('departments')->insertGetId(['branch_id' => $branch, 'name' => 'Synthetic neighbor', 'code' => 'neighbor']);
+        foreach ([
+            [null, $otherBranch, null],
+            ['branch_manager', $otherBranch, null],
+            ['department_executive', $otherBranch, $otherDepartment],
+            ['department_executive', $branch, $neighbor],
+        ] as [$role, $grantBranch, $grantDepartment]) {
+            // Branch directory and case creation options are branch-level projections.
+            if ($grantBranch === $branch && $resource === 'branch') {
+                continue;
+            }
             $actor = User::factory()->create();
             if ($role !== null) {
                 DB::table('staff_grants')->insert([
-                    'user_id' => $actor->id, 'role' => $role, 'branch_id' => $otherBranch,
-                    'department_id' => $role === 'department_executive' ? $otherDepartment : null,
+                    'user_id' => $actor->id, 'role' => $role, 'branch_id' => $grantBranch,
+                    'department_id' => $grantDepartment,
                 ]);
             }
             $actor->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
@@ -60,11 +87,39 @@ class ScopedRouteDenyMatrixTest extends TestCase
             app('auth')->forgetGuards();
             $this->actingAs($actor, 'web')->withHeader('Origin', 'http://localhost')
                 ->withSession(['staff.mfa_fingerprint' => $actor->mfaFingerprint()]);
-            $result = $this->json($method, $url, $payload);
-            $this->assertContains($result->status(), [403, 404]);
-            $this->assertDenied($result, $result->status());
-            $result->assertDontSee($caseReference)->assertDontSee($ticketReference)->assertDontSee('Synthetic protected');
+            $requestUrl = match ($template) {
+                'api/v1/feedback/{reference}/attachment/download' => URL::temporarySignedRoute(
+                    'feedback.attachment.download', now()->addMinutes(5),
+                    ['reference' => $feedbackReference, 'recipient' => $actor->id], absolute: false,
+                ),
+                'api/v1/tickets/{reference}/attachments/{attachment}/download' => URL::temporarySignedRoute(
+                    'casework.evidence.download', now()->addMinutes(5),
+                    ['reference' => $ticketReference, 'attachment' => $attachment, 'recipient' => $actor->id], absolute: false,
+                ),
+                default => $url,
+            };
+            $result = $this->json($method, $requestUrl, $payload);
+            if ($resource === 'collection' && $result->status() === 200) {
+                $result->assertJsonCount(0, 'data')->assertJsonPath('has_more', false)->assertJsonMissingPath('total');
+            } else {
+                $this->assertContains($result->status(), [403, 404], "$method $template ($role)");
+                $this->assertDenied($result, $result->status());
+            }
+            $result->assertDontSee($caseReference)->assertDontSee($ticketReference)->assertDontSee($feedbackReference)->assertDontSee($attachment)->assertDontSee('Synthetic protected');
         }
+    }
+
+    public function test_a02_each_scoped_route_has_an_authenticated_fixture_or_a_reviewed_exception(): void
+    {
+        $expected = array_keys(iterator_to_array(self::scopedRoutes()));
+        $covered = array_keys(iterator_to_array(self::authenticatedRoutes()));
+        $review = file_get_contents(dirname(__DIR__, 2).'/docs/security/route-exceptions.md');
+        [, $exclusions] = explode('## Deny matrix exclusions', $review, 2);
+        preg_match_all('/^\| `([^`]+)` \| .+ \|$/m', $exclusions, $matches);
+        $excluded = array_map(fn (string $route): string => str_replace('GET/HEAD ', 'GET|HEAD ', $route), $matches[1]);
+
+        $this->assertSame([], array_intersect($covered, $excluded));
+        $this->assertEqualsCanonicalizing($expected, [...$covered, ...$excluded]);
     }
 
     public static function scopedRoutes(): iterable
@@ -81,9 +136,27 @@ class ScopedRouteDenyMatrixTest extends TestCase
         }
     }
 
+    public static function authenticatedRoutes(): iterable
+    {
+        foreach (self::scopedRoutes() as $key => [$method, $template]) {
+            if (isset(self::resourceFixtures()[$method.' '.$template])) {
+                yield $key => [$method, $template];
+            }
+        }
+    }
+
     public static function resourceFixtures(): array
     {
         return [
+            'GET api/v1/cases' => ['collection', []],
+            'GET api/v1/tickets' => ['collection', []],
+            'GET api/v1/feedback' => ['collection', []],
+            'GET api/v1/feedback/{reference}' => ['feedback', []],
+            'GET api/v1/feedback/{reference}/attachment/download' => ['feedback', []],
+            'GET api/v1/tickets/{reference}/attachments/{attachment}/download' => ['ticket', []],
+            'GET api/v1/tickets/{reference}/attachments/{attachment}/link' => ['ticket', []],
+            'POST api/v1/tickets/{reference}/attachments' => ['ticket', []],
+            'GET api/v1/feedback/{reference}/attachment/link' => ['feedback', []],
             'GET api/v1/branches/{id}' => ['branch', []],
             'GET api/v1/departments/{id}' => ['department', []],
             'GET api/v1/cases/options/{branch}' => ['branch', []],

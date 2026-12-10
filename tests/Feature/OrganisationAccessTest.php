@@ -211,6 +211,32 @@ class OrganisationAccessTest extends TestCase
         $this->getJson("/api/v1/branches/$north")->assertNotFound();
     }
 
+    public function test_a02_case_permissions_cannot_be_granted_at_department_scope(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $staff = User::factory()->create();
+        $branch = DB::table('branches')->insertGetId($this->bareBranch('Scope proof'));
+        $department = DB::table('departments')->insertGetId(['branch_id' => $branch, 'name' => 'Service', 'code' => 'service']);
+        $this->signIn($admin);
+        $endpoint = "/api/v1/staff/{$staff->id}/grants";
+        $scope = ['branch_id' => $branch, 'department_id' => $department];
+
+        foreach (config('staff_roles') as $role => $definition) {
+            if (array_intersect(['case.view', 'case.manage'], $definition['permissions']) !== []) {
+                $this->postJson($endpoint, [...$scope, 'role' => $role])->assertUnprocessable()->assertJsonValidationErrors('role');
+            }
+        }
+
+        foreach (['case.view', 'case.manage'] as $permission) {
+            $definition = ['name' => 'Synthetic '.$permission, 'permissions' => [$permission]];
+            $this->postJson('/api/v1/staff/roles', [...$definition, 'scope' => 'department'])
+                ->assertUnprocessable()->assertJsonValidationErrors('permissions.0');
+            $role = $this->postJson('/api/v1/staff/roles', [...$definition, 'scope' => 'branch'])->assertCreated()->json('key');
+            $this->postJson($endpoint, [...$scope, 'role' => $role])->assertUnprocessable()->assertJsonValidationErrors('role');
+        }
+        $this->assertDatabaseMissing('staff_grants', ['user_id' => $staff->id]);
+    }
+
     public function test_bulk_staff_creation_is_atomic_and_enforces_each_role_scope(): void
     {
         $admin = User::factory()->create(['is_administrator' => true]);

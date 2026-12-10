@@ -35,7 +35,8 @@ class ScheduledReportsTest extends TestCase
         $this->artisan('reports:scheduled')->assertSuccessful();
         $this->assertDatabaseCount('scheduled_report_runs', 0);
         $this->signIn($outsider);
-        $this->putJson($path, ['action' => 'approve'])->assertNotFound();
+        $this->getJson('/api/v1/report-schedules')->assertOk()->assertJsonCount(0, 'schedules')->assertJsonCount(0, 'runs');
+        $this->putJson($path, ['action' => 'approve'])->assertNotFound()->assertJsonMissingPath('data');
 
         $this->signIn($approver);
         $this->putJson($path, ['action' => 'approve'])->assertOk();

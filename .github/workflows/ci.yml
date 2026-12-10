@@ -35,7 +35,7 @@ jobs:
       - run: composer validate --strict
       - run: composer audit
       - run: vendor/bin/pint --test
-      - run: php artisan test
+      - run: php artisan test --fail-on-skipped
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
@@ -90,7 +90,7 @@ jobs:
           extensions: pdo_mysql, pdo_sqlite, pcntl, bcmath, redis
           coverage: none
       - run: composer install --no-interaction --prefer-dist
-      - run: php artisan test
+      - run: php artisan test --fail-on-skipped
         env:
           DB_CONNECTION: ${{ matrix.driver }}
           DB_HOST: 127.0.0.1
