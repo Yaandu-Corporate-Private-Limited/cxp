@@ -39,6 +39,8 @@ Ticket notice delivery checks the recipient’s current grants, scope and active
 
 **Residual WebSocket window:** revocation does not disconnect an already subscribed socket. Reverb ping and activity timeouts detect inactive peers; the application has **no enforced maximum lifetime for an active connection**. An active subscription can therefore remain open indefinitely. A finite maximum connection lifetime or explicit disconnect-on-revocation is a security-owner decision.
 
+Reverb v1.14.0 exposes ping interval and activity timeout in its app configuration. The installed connection implementation evaluates activity against the last-seen timestamp. It exposes no absolute connection age setting. The security owner can approve an absolute age limit at a WebSocket-aware proxy or in the Reverb server, with clients reconnecting and reauthorizing subscriptions. The control must disconnect continuously active clients and reject a revoked user's resubscription. Verify both cases with a shortened limit in integration tests before setting a production value. The owner must select the limit and decide whether grant revocation also needs immediate disconnection.
+
 Security owner ____________________   Date ____________________
 
 Approved baseline SHA ____________________   Exceptions and follow-up owners ____________________
