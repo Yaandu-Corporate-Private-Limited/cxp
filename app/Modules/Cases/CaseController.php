@@ -3,6 +3,7 @@
 namespace App\Modules\Cases;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Recognition\RecognitionController;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,14 +52,14 @@ class CaseController
         ]);
     }
 
-    public function show(Request $request, string $reference, RoutedFeedback $routing): JsonResponse
+    public function show(Request $request, string $reference, RoutedFeedback $routing, RecognitionController $recognition, TicketController $ticketQueries): JsonResponse
     {
         $case = $this->scope($request)->where('cases.reference', $reference)
             ->join('users as owner', 'owner.id', '=', 'cases.owner_id')
             ->leftJoin('feedback', 'feedback.id', '=', 'cases.feedback_id')
             ->firstOrFail(['cases.*', 'owner.name as owner', 'feedback.reference as feedback_reference', 'feedback.expires_at as feedback_expires_at']);
         $manager = $this->canManage($request, (int) $case->branch_id);
-        $tickets = $this->access->scope($request->user(), DB::table('tickets as ticket'), 'ticket.branch_id', 'ticket.department_id', 'ticket.view')
+        $tickets = $ticketQueries->scope($request)
             ->where('ticket.case_id', $case->id)->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->orderBy('ticket.id')->get(['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.mandatory', 'ticket.routing_decision', 'departments.name as department'])
             ->map(fn (object $row): array => [...(array) $row, 'mandatory' => (bool) $row->mandatory]);
@@ -73,8 +74,11 @@ class CaseController
             'feedback_reference' => $sourceVisible ? $case->feedback_reference : null,
             'classification_state' => $sourceVisible ? DB::table('feedback_analyses')->where('feedback_id', $case->feedback_id)->value('state') : null,
             'tickets' => $tickets, 'can_manage' => $manager,
-            'recognition' => DB::table('case_recognition_recommendations')->where('case_id', $case->id)->get(['topic', 'department_id']),
-            'activity' => $this->activity->timeline($case->id, null),
+            'recognition' => $recognition->scoped($request)->where('suggestion.case_id', $case->id)
+                ->get(['suggestion.topic', 'suggestion.department_id']),
+            'activity' => array_values(array_filter($this->activity->timeline($case->id, null),
+                fn (array $event): bool => ! isset($event['detail']['ticket_reference'])
+                    || $tickets->contains('reference', $event['detail']['ticket_reference'] ?? null))),
         ]]);
     }
 
