@@ -29,8 +29,11 @@ class RecognitionTest extends TestCase
         $input = ['recipient_id' => $recipient->id, 'rationale' => 'Synthetic private nomination'];
 
         $this->signIn($outsider);
-        $this->getJson($path)->assertNotFound();
-        $this->getJson('/api/v1/recognition')->assertJsonCount(0, 'data');
+        $this->getJson($path)->assertNotFound()->assertJsonMissingPath('data');
+        $this->getJson('/api/v1/recognition')->assertOk()->assertJsonCount(0, 'data')->assertJsonCount(0, 'mine');
+        $this->postJson($path.'/nomination', $input)->assertNotFound()->assertDontSee('Synthetic private nomination');
+        $this->postJson($path.'/decision', ['action' => 'verify', 'note' => 'Synthetic outside note'])
+            ->assertNotFound()->assertJsonMissingPath('data');
         $this->signIn($nominator);
         $this->getJson($path)->assertJsonPath('data.case_reference', null);
         $this->postJson($path.'/nomination', [...$input, 'recipient_id' => $outsider->id])->assertUnprocessable();

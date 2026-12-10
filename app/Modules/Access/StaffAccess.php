@@ -16,6 +16,13 @@ class StaffAccess
             && hash_equals($user->mfaFingerprint(), (string) request()->session()->get('staff.mfa_fingerprint'));
     }
 
+    public function canSubscribeToNotices(User $user): bool
+    {
+        return $this->verified($user) && ($user->is_administrator || $this->grantQuery([
+            'ticket.view', 'ticket.view_assigned', 'sla.escalation.4', 'recognition.receive', 'report.schedule',
+        ])->where('grant.user_id', $user->id)->exists());
+    }
+
     public function allows(User $user, string $permission, ?int $branch = null, ?int $department = null): bool
     {
         if (! $this->verified($user)) {
@@ -28,7 +35,7 @@ class StaffAccess
         );
     }
 
-    public function scope(User $user, Builder $query, string $branchColumn, ?string $departmentColumn = null, string $permission = 'structure.view'): Builder
+    public function scope(User $user, Builder $query, string $branchColumn, ?string $departmentColumn, string $permission): Builder
     {
         if (! $this->verified($user)) {
             return $query->whereRaw('1 = 0');

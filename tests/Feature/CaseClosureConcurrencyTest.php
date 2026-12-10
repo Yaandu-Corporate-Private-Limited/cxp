@@ -78,6 +78,59 @@ class CaseClosureConcurrencyTest extends TestCase
         }
     }
 
+    public function test_a01_dependency_writes_serialize_at_case_scope_and_reject_cycles_and_unsafe_closure(): void
+    {
+        $owner = User::factory()->create(['is_administrator' => true]);
+        $owner->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
+        config(['sanctum.stateful' => ['localhost']]);
+        $this->actingAs($owner, 'web')->withHeader('Origin', 'http://localhost')
+            ->withSession(['staff.mfa_fingerprint' => $owner->mfaFingerprint()]);
+        $branch = DB::table('branches')->insertGetId(['name' => 'Synthetic branch', 'code' => 'scope-r11', 'timezone' => 'UTC']);
+        $department = DB::table('departments')->insertGetId(['branch_id' => $branch, 'name' => 'Synthetic department', 'code' => 'r11']);
+        $reference = (string) Str::ulid();
+        $case = DB::table('cases')->insertGetId([
+            'reference' => $reference, 'branch_id' => $branch, 'owner_id' => $owner->id, 'title' => 'Synthetic parent',
+        ]);
+        [$first, $second] = [(string) Str::ulid(), (string) Str::ulid()];
+        foreach ([$first, $second] as $ticket) {
+            DB::table('tickets')->insert([
+                'reference' => $ticket, 'case_id' => $case, 'branch_id' => $branch, 'department_id' => $department,
+                'title' => 'Synthetic child', 'mandatory' => true,
+            ]);
+        }
+
+        $url = "/api/v1/tickets/{$first}/dependencies";
+        $add = fn () => $this->postJson($url, ['depends_on' => $second]);
+        $remove = fn () => $this->deleteJson($url.'/'.$second);
+        $primary = DB::connection();
+        $contender = DB::build([...$primary->getConfig(), 'name' => 'dependency_contender']);
+        $postgres = $primary->getDriverName() === 'pgsql';
+        $primary->statement($postgres ? "SET lock_timeout = '250ms'" : 'SET SESSION innodb_lock_wait_timeout = 1');
+        try {
+            foreach ([[$add, 0], [$remove, 1]] as [$operation, $expectedEdges]) {
+                $contender->beginTransaction();
+                $contender->table('cases')->where('id', $case)->lockForUpdate()->first();
+                $this->withoutExceptionHandling();
+                $this->assertSqlState($postgres ? '55P03' : 'HY000', $operation);
+                $this->withExceptionHandling();
+                $this->assertDatabaseCount('ticket_dependencies', $expectedEdges);
+                $contender->commit();
+                $operation()->assertOk();
+            }
+            $add()->assertOk();
+            $this->postJson("/api/v1/tickets/{$second}/dependencies", ['depends_on' => $first])->assertConflict();
+            $this->assertDatabaseCount('ticket_dependencies', 1);
+            $this->putJson('/api/v1/cases/'.$reference, ['status' => 'closed', 'owner_id' => $owner->id, 'reason' => 'Synthetic closure'])
+                ->assertConflict();
+            $this->assertDatabaseHas('cases', ['id' => $case, 'status' => 'open']);
+        } finally {
+            $this->withExceptionHandling();
+            $contender->rollBack(0);
+            $contender->disconnect();
+            $primary->statement($postgres ? 'RESET lock_timeout' : 'SET SESSION innodb_lock_wait_timeout = DEFAULT');
+        }
+    }
+
     private function assertSqlState(string $expected, callable $operation): void
     {
         try {

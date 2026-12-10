@@ -136,6 +136,40 @@ class CustomerPortalTest extends TestCase
         $this->login($receipt['reference'], $next[0], 'otp')->assertUnprocessable();
     }
 
+    public function test_a02_customer_and_staff_realms_are_separate_and_tracking_failures_are_generic(): void
+    {
+        [$case, $receipt, $owner] = $this->fixture();
+        [$other, $otherReceipt] = $this->fixture();
+        DB::table('case_responses')->insert([
+            'case_id' => $case, 'audience' => 'public', 'version' => 1, 'state' => 'release_ready',
+            'body' => Crypt::encryptString('Synthetic private comment'), 'authored_by' => $owner, 'created_at' => now(),
+        ]);
+        $this->release($other, 'Synthetic other customer response');
+        $staff = User::factory()->create(['is_administrator' => true]);
+        $this->actingAs($staff, 'web');
+        $this->getJson(self::API.'/case')->assertUnauthorized()->assertDontSee($receipt['reference']);
+        $this->postJson(self::API.'/replies', ['message' => 'Synthetic staff request'])->assertUnauthorized();
+        app('auth')->forgetGuards();
+        $this->app['session']->invalidate();
+
+        $failures = [];
+        foreach ([$otherReceipt['reference'], (string) Str::ulid()] as $reference) {
+            $start = hrtime(true);
+            $result = $this->login($reference, str_repeat('x', 32))->assertUnprocessable()
+                ->assertHeader('Cache-Control', 'no-store, private')->assertHeaderMissing('Set-Cookie');
+            $this->assertGreaterThanOrEqual(95_000_000, hrtime(true) - $start);
+            $failures[] = $result->json();
+        }
+        $this->assertSame($failures[0], $failures[1]);
+        $caseRef = DB::table('cases')->where('id', $case)->value('reference');
+        $otherRef = DB::table('cases')->where('id', $other)->value('reference');
+        $cookie = $this->login($receipt['reference'], $receipt['tracking_code'])->assertOk()->getCookie(CustomerAccess::COOKIE, false);
+        $this->withUnencryptedCookie(CustomerAccess::COOKIE, $cookie->getValue());
+        $this->getJson('/api/v1/cases/'.$caseRef)->assertUnauthorized()->assertDontSee($caseRef);
+        $this->getJson(self::API.'/case?reference='.$otherRef)->assertOk()->assertJsonPath('reference', $receipt['reference'])
+            ->assertDontSee($otherRef)->assertDontSee('Synthetic private comment')->assertDontSee('Synthetic other customer response');
+    }
+
     private function fixture(?string $email = null): array
     {
         $branch = DB::table('branches')->insertGetId(['name' => 'Synthetic branch', 'code' => Str::random(12), 'timezone' => 'UTC']);

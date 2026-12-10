@@ -146,10 +146,18 @@ class FeedbackIntakeTest extends TestCase
         $this->getJson($path.'/attachment/download')->assertForbidden();
         $this->assertSame($contents, $this->get($link)->assertOk()->streamedContent());
         $this->assertDatabaseHas('audit_events', ['action' => 'feedback.attachment.downloaded', 'resource_id' => $reference]);
+        $this->getJson($link.'&tampered=1')->assertForbidden()->assertHeaderMissing('Content-Disposition');
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->getJson($link)->assertNotFound()->assertHeaderMissing('Content-Disposition')->assertDontSee('synthetic.pdf');
+        $this->signIn($admin);
+        $this->travel(6)->minutes();
+        $this->getJson($link)->assertForbidden()->assertHeaderMissing('Content-Disposition');
+        $this->travelBack();
 
         $staff = User::factory()->create();
         DB::table('staff_grants')->insert(['user_id' => $staff->id, 'role' => 'branch_manager', 'branch_id' => $other]);
         $this->signIn($staff);
+        $this->getJson($path.'/attachment/link')->assertNotFound()->assertHeaderMissing('Content-Disposition');
         $this->get($link)->assertNotFound();
         $this->signIn($admin);
         DB::table('feedback')->where('reference', $reference)->update(['expires_at' => now()->subMinute()]);

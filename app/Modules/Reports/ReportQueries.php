@@ -20,7 +20,7 @@ class ReportQueries
     public function allowed(Request $request, string $permission = 'report.view'): bool
     {
         return $this->access->allows($request->user(), $permission)
-            || $this->access->scope($request->user(), DB::table('branches'), 'id', permission: $permission)->exists();
+            || $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: $permission)->exists();
     }
 
     public function rows(Request $request, array $filters, string $metric, bool $export = false): Builder
@@ -93,7 +93,10 @@ class ReportQueries
 
         if ($metric === 'response_review') {
             $query = $this->cases->scope($request);
-            $this->access->scope($request->user(), $query, 'cases.branch_id', permission: 'response.review');
+            $this->access->scope($request->user(), $query, 'cases.branch_id', departmentColumn: null, permission: 'response.review');
+        }
+        if ($request !== null) {
+            $this->access->scope($request->user(), $query, $table.'.branch_id', $department, 'report.view');
         }
         if ($export) {
             $this->access->scope($request->user(), $query, $table.'.branch_id', $department, 'report.export');

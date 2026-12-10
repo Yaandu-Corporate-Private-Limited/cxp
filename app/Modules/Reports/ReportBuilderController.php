@@ -26,7 +26,7 @@ class ReportBuilderController
         return $this->json([
             'data' => $page->getCollection()->map($this->projection(...)),
             'page' => $page->currentPage(), 'has_more' => $page->hasMorePages(), 'metrics' => $choices,
-            'branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'report.view')
+            'branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'report.view')
                 ->orderBy('name')->get(['id', 'name']),
             'departments' => $this->access->scope($request->user(), DB::table('departments'), 'branch_id', 'id', 'report.view')
                 ->orderBy('name')->get(['id', 'name', 'branch_id']),
@@ -107,7 +107,7 @@ class ReportBuilderController
         $branch = isset($input['branch_id']) ? (int) $input['branch_id'] : null;
         $department = isset($input['department_id']) ? (int) $input['department_id'] : null;
         if ($branch !== null) {
-            abort_unless($this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'report.view')
+            abort_unless($this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'report.view')
                 ->where('id', $branch)->exists(), 403);
         }
         if ($department !== null) {

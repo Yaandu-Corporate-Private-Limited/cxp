@@ -52,12 +52,12 @@ class InboxController
         return response()->json([
             'data' => collect($page->items())->map(fn (object $row) => $this->summary($row, true)),
             'has_more' => $page->hasMorePages(),
-            'intake_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'feedback.intake')
+            'intake_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'feedback.intake')
                 ->where('active', true)->pluck('id'),
-            'case_creation_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'case.manage')
+            'case_creation_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'case.manage')
                 ->where('active', true)->pluck('id'),
-            'can_bulk_triage' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'feedback.triage')->exists(),
-            'can_manage_channels' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'feedback.channels')->exists(),
+            'can_bulk_triage' => $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'feedback.triage')->exists(),
+            'can_manage_channels' => $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'feedback.channels')->exists(),
         ]);
     }
 

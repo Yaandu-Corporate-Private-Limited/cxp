@@ -34,7 +34,7 @@ paths:
                 code: {type: string, maxLength: 64}
       responses:
         '200': {description: Sets an HttpOnly case-bound customer cookie or returns receipt status when a verified tracking code has no linked case}
-        '422': {description: Access credentials could not be verified}
+        '422': {description: Generic credential rejection for an unknown reference or invalid code}
         '429': {description: Request limit reached}
     delete:
       summary: Revoke the browser's customer session

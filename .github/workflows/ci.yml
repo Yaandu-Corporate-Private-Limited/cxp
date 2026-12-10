@@ -21,6 +21,8 @@ jobs:
           --health-cmd "pg_isready -U yaandu_test -d yaandu_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
+      - name: Start job timer
+        run: echo "CI_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
@@ -35,7 +37,7 @@ jobs:
       - run: composer validate --strict
       - run: composer audit
       - run: vendor/bin/pint --test
-      - run: php artisan test
+      - run: php artisan test --fail-on-skipped
         env:
           DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
@@ -61,6 +63,9 @@ jobs:
           name: browser-checks
           path: test-results/
           if-no-files-found: ignore
+      - name: Report job duration
+        if: always()
+        run: echo "${{ github.job }}${{ matrix.driver && format(' ({0})', matrix.driver) || '' }} duration $(( $(date +%s) - CI_STARTED_AT ))s" | tee -a "$GITHUB_STEP_SUMMARY"
 
   mysql:
     runs-on: ubuntu-latest
@@ -83,6 +88,8 @@ jobs:
           --health-cmd "mysqladmin ping -h localhost"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
+      - name: Start job timer
+        run: echo "CI_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
@@ -90,17 +97,22 @@ jobs:
           extensions: pdo_mysql, pdo_sqlite, pcntl, bcmath, redis
           coverage: none
       - run: composer install --no-interaction --prefer-dist
-      - run: php artisan test
+      - run: php artisan test --fail-on-skipped
         env:
           DB_CONNECTION: ${{ matrix.driver }}
           DB_HOST: 127.0.0.1
           DB_DATABASE: yaandu_test
           DB_USERNAME: root
           DB_PASSWORD: ci-test-only
+      - name: Report job duration
+        if: always()
+        run: echo "${{ github.job }}${{ matrix.driver && format(' ({0})', matrix.driver) || '' }} duration $(( $(date +%s) - CI_STARTED_AT ))s" | tee -a "$GITHUB_STEP_SUMMARY"
 
   compose:
     runs-on: ubuntu-latest
     steps:
+      - name: Start job timer
+        run: echo "CI_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s scripts/tests
       - name: Generate disposable development configuration
@@ -134,10 +146,15 @@ jobs:
       - if: always()
         run: docker compose down
 
+      - name: Report job duration
+        if: always()
+        run: echo "${{ github.job }}${{ matrix.driver && format(' ({0})', matrix.driver) || '' }} duration $(( $(date +%s) - CI_STARTED_AT ))s" | tee -a "$GITHUB_STEP_SUMMARY"
 
   intelligence:
     runs-on: ubuntu-latest
     steps:
+      - name: Start job timer
+        run: echo "CI_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -152,3 +169,6 @@ jobs:
         working-directory: services/feedback-ai
       - run: python evaluate.py --dataset tests/readiness_evaluation.json
         working-directory: services/feedback-ai
+      - name: Report job duration
+        if: always()
+        run: echo "${{ github.job }}${{ matrix.driver && format(' ({0})', matrix.driver) || '' }} duration $(( $(date +%s) - CI_STARTED_AT ))s" | tee -a "$GITHUB_STEP_SUMMARY"

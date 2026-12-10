@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Cases\CaseActivity;
 use App\Modules\Cases\EvidenceScanner;
 use App\Modules\Feedback\FeedbackIntake;
 use App\Modules\Feedback\FirstPartyFeedbackSource;
@@ -62,7 +63,7 @@ class CaseworkTest extends TestCase
         $this->transition($ticket, 'resolved')->assertOk();
     }
 
-    public function test_scoped_staff_cannot_see_siblings_or_transfer_outside_departments(): void
+    public function test_a02_department_staff_cannot_see_siblings_or_transfer_outside_departments(): void
     {
         [$branch, $billing, $insurance] = $this->organisation();
         $this->signIn(User::factory()->create(['is_administrator' => true]));
@@ -76,11 +77,46 @@ class CaseworkTest extends TestCase
         $this->getJson('/api/v1/cases?mine=1&status=open')->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/tickets?active=1')->assertJsonCount(1, 'data')->assertJsonPath('data.0.reference', $tickets[0]['reference']);
         $this->getJson('/api/v1/tickets')->assertJsonCount(1, 'data');
+        $executive = User::factory()->create();
+        $this->grant($executive, 'department_executive', $branch, $billing);
+        DB::table('tickets')->where('reference', $tickets[0]['reference'])->update(['assignee_id' => $executive->id]);
+        $this->signIn($executive);
+        $this->getJson('/api/v1/tickets')->assertJsonCount(1, 'data')->assertDontSee($tickets[1]['reference']);
+        $response = $this->putJson('/api/v1/tickets/'.$tickets[1]['reference'].'/investigation', ['investigation' => 'Synthetic cross-department attempt'])
+            ->assertNotFound()->assertDontSee($tickets[1]['reference'])->assertHeaderMissing('Content-Disposition');
+        $this->assertSame($response->json(), $this->putJson('/api/v1/tickets/'.Str::ulid().'/investigation',
+            ['investigation' => 'Synthetic cross-department attempt'])->assertNotFound()->json());
+        $this->signIn($worker);
         $this->getJson('/api/v1/tickets/'.$tickets[1]['reference'])->assertNotFound();
         $this->getJson('/api/v1/tickets/'.$tickets[0]['reference'])->assertJsonPath('data.can_view_case', false);
         $this->putJson('/api/v1/tickets/'.$tickets[0]['reference'].'/assignment', [
             'department_id' => $insurance, 'assignment' => 'manual', 'assignee_id' => $worker->id, 'reason' => 'Synthetic transfer',
         ])->assertForbidden();
+    }
+
+    public function test_a02_case_view_does_not_grant_ticket_activity_or_recognition_scope(): void
+    {
+        [$branch, $billing] = $this->organisation();
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($admin);
+        $reference = $this->createCase($branch, [$this->ticket($billing)]);
+        $case = DB::table('cases')->where('reference', $reference)->value('id');
+        $ticket = DB::table('tickets')->where('case_id', $case)->value('reference');
+        app(CaseActivity::class)->record($case, null, $admin->id, 'ticket_routing_rejected', ['ticket_reference' => $ticket]);
+        DB::table('case_recognition_recommendations')->insert([
+            'case_id' => $case, 'department_id' => $billing, 'topic' => 'Synthetic excluded recognition', 'created_at' => now(),
+        ]);
+        $key = 'custom_'.strtolower((string) Str::ulid());
+        DB::table('custom_staff_roles')->insert([
+            'key' => $key, 'name' => 'Synthetic case-only viewer', 'scope' => 'branch',
+            'permissions' => json_encode(['case.view'], JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $viewer = User::factory()->create();
+        $this->grant($viewer, $key, $branch);
+        $this->signIn($viewer);
+        $this->getJson('/api/v1/cases/'.$reference)->assertOk()
+            ->assertJsonCount(0, 'data.tickets')->assertJsonCount(0, 'data.recognition')
+            ->assertDontSee($ticket)->assertDontSee('Synthetic excluded recognition');
     }
 
     public function test_assignment_uses_round_robin_then_default_and_backup(): void
@@ -176,7 +212,7 @@ class CaseworkTest extends TestCase
         $this->assertDatabaseHas('case_recognition_recommendations', ['source_review_id' => null]);
     }
 
-    public function test_evidence_is_scanned_encrypted_and_download_requires_signature_and_scope(): void
+    public function test_a02_evidence_requires_a_current_recipient_bound_signature_and_scope(): void
     {
         [$branch, $billing, $insurance] = $this->organisation();
         $this->signIn(User::factory()->create(['is_administrator' => true]));
@@ -214,10 +250,16 @@ class CaseworkTest extends TestCase
         $this->getJson($link)->assertNotFound();
 
         $this->grant($other, 'department_head', $branch, $billing);
-        $this->getJson($link)->assertOk();
+        $this->getJson($link)->assertNotFound()->assertHeaderMissing('Content-Disposition')->assertDontSee('evidence.txt');
+        $ownLink = $this->getJson($url.'/'.$row->reference.'/link')->assertOk()->json('url');
+        $this->getJson($ownLink)->assertOk();
+        $this->getJson($ownLink.'&tampered=1')->assertForbidden()->assertHeaderMissing('Content-Disposition');
+        $this->travel(6)->minutes();
+        $this->getJson($ownLink)->assertForbidden()->assertHeaderMissing('Content-Disposition');
+        $this->travelBack();
         DB::table('staff_grants')->where('user_id', $other->id)->where('department_id', $billing)
             ->update(['revoked_at' => now()]);
-        $this->getJson($link)->assertNotFound();
+        $this->getJson($ownLink)->assertNotFound();
         $this->getJson('/api/v1/tickets/'.$ticket)->assertNotFound();
         $this->transition($ticket, 'in_progress')->assertNotFound();
     }
@@ -254,7 +296,7 @@ class CaseworkTest extends TestCase
         return $this->postJson('/api/v1/tickets/'.$reference.'/transition', ['status' => $status, ...$extra]);
     }
 
-    private function grant(User $user, string $role, int $branch, int $department): void
+    private function grant(User $user, string $role, int $branch, ?int $department = null): void
     {
         DB::table('staff_grants')->insert([
             'user_id' => $user->id, 'role' => $role, 'branch_id' => $branch, 'department_id' => $department,

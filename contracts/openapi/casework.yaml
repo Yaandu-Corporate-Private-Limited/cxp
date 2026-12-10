@@ -272,19 +272,20 @@ paths:
       - {$ref: '#/components/parameters/Reference'}
       - {$ref: '#/components/parameters/Attachment'}
     get:
-      summary: Issue a five-minute signed path for evidence download
+      summary: Issue a five-minute recipient-bound signed path for evidence download
       responses:
         '200': {description: Signed relative URL}
   /api/v1/tickets/{reference}/attachments/{attachment}/download:
     parameters:
       - {$ref: '#/components/parameters/Reference'}
       - {$ref: '#/components/parameters/Attachment'}
+      - {name: recipient, in: query, required: true, schema: {type: integer}, description: Issuing staff account bound into the signature}
       - {name: expires, in: query, required: true, schema: {type: integer}}
       - {name: signature, in: query, required: true, schema: {type: string}}
     get:
       summary: Download private evidence with a valid signature and current ticket scope
       responses:
-        '200': {description: Evidence binary download}
+        '200': {description: Evidence binary download for the issuing user with current ticket access}
         '403': {description: Signature invalid or expired}
         '404': {description: Evidence unavailable or outside scope}
   /api/v1/ticket-assignment/{department}:
