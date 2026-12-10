@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -29,6 +30,7 @@ class ScopedRouteDenyMatrixTest extends TestCase
         [$branch, $department] = $this->location('target');
         [$otherBranch, $otherDepartment] = $this->location('other');
         $owner = User::factory()->create();
+        DB::table('staff_grants')->insert(['user_id' => $owner->id, 'role' => 'branch_manager', 'branch_id' => $branch]);
         $caseReference = (string) Str::ulid();
         $ticketReference = (string) Str::ulid();
         $feedbackReference = (string) Str::ulid();
@@ -40,11 +42,12 @@ class ScopedRouteDenyMatrixTest extends TestCase
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $case = DB::table('cases')->insertGetId([
-            'feedback_id' => $feedback, 'branch_id' => $branch, 'owner_id' => $owner->id, 'reference' => $caseReference, 'title' => 'Synthetic protected case',
+            'feedback_id' => $feedback, 'branch_id' => $branch, 'owner_id' => $owner->id, 'reference' => $caseReference, 'title' => 'Synthetic protected case', 'routing_decision' => 'routed',
         ]);
         $ticket = DB::table('tickets')->insertGetId([
             'case_id' => $case, 'branch_id' => $branch, 'department_id' => $department,
             'reference' => $ticketReference, 'title' => 'Synthetic protected ticket',
+            'assignee_id' => $owner->id, 'routing_decision' => 'routed',
         ]);
 
         $attachment = (string) Str::ulid();
@@ -58,13 +61,70 @@ class ScopedRouteDenyMatrixTest extends TestCase
             'storage_path' => $attachment.'.encrypted', 'name' => encrypt($filename, false), 'bytes' => 4, 'scanned_at' => now(),
         ]);
 
+        Storage::fake('case_evidence')->put($attachment.'.encrypted', encrypt('test', false));
+        config(['casework.evidence_scanner_enabled' => true]);
+
+        $requiredReference = (string) Str::ulid();
+        if (str_contains($template, '/dependencies')) {
+            $required = DB::table('tickets')->insertGetId([
+                'case_id' => $case, 'branch_id' => $branch, 'department_id' => $department,
+                'reference' => $requiredReference, 'title' => 'Synthetic prerequisite',
+            ]);
+            if ($method === 'DELETE') {
+                DB::table('ticket_dependencies')->insert(['case_id' => $case, 'ticket_id' => $ticket, 'depends_on_id' => $required]);
+            }
+        }
+
         $values = ['collection' => null, 'feedback' => $feedbackReference, 'case' => $caseReference, 'ticket' => $ticketReference, 'branch' => (string) $branch, 'department' => (string) $department];
         [$resource, $payload] = $entry;
         $payload = array_replace($payload, array_intersect_key([
-            'owner_id' => $owner->id, 'department_id' => $department, 'depends_on' => $ticketReference,
+            'owner_id' => $owner->id, 'department_id' => $department, 'depends_on' => $requiredReference,
         ], $payload));
-        $url = self::path(str_replace('{attachment}', $attachment, $template), $values[$resource]);
+        $url = self::path(strtr($template, ['{attachment}' => $attachment, '{required}' => $requiredReference]), $values[$resource]);
         $neighbor = DB::table('departments')->insertGetId(['branch_id' => $branch, 'name' => 'Synthetic neighbor', 'code' => 'neighbor']);
+        $send = function (User $actor) use ($method, $template, $feedbackReference, $ticketReference, $attachment, $url, $payload): TestResponse {
+            $actor->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
+            config(['sanctum.stateful' => ['localhost']]);
+            app('auth')->forgetGuards();
+            $this->actingAs($actor, 'web')->withHeader('Origin', 'http://localhost')
+                ->withSession(['staff.mfa_fingerprint' => $actor->mfaFingerprint()]);
+            $requestUrl = match ($template) {
+                'api/v1/feedback/{reference}/attachment/download' => URL::temporarySignedRoute(
+                    'feedback.attachment.download', now()->addMinutes(5),
+                    ['reference' => $feedbackReference, 'recipient' => $actor->id], absolute: false,
+                ),
+                'api/v1/tickets/{reference}/attachments/{attachment}/download' => URL::temporarySignedRoute(
+                    'casework.evidence.download', now()->addMinutes(5),
+                    ['reference' => $ticketReference, 'attachment' => $attachment, 'recipient' => $actor->id], absolute: false,
+                ),
+                default => $url,
+            };
+
+            return $this->json($method, $requestUrl, $payload);
+        };
+
+        // Restore the exact fixture before exercising the same request as other actors.
+        DB::beginTransaction();
+        try {
+            $control = $send($owner);
+            match ("$method $template") {
+                'POST api/v1/tickets/{reference}/attachments' => $control->assertUnprocessable()->assertJsonValidationErrors('file'),
+                'GET api/v1/cases/{reference}/response-suggestion' => $control->assertUnprocessable()->assertJsonValidationErrors(['audience', 'locale']),
+                'POST api/v1/tickets/{reference}/comments' => $control->assertCreated(),
+                default => $control->assertOk(),
+            };
+            match ($template) {
+                'api/v1/cases' => $control->assertJsonCount(1, 'data')->assertJsonPath('data.0.reference', $caseReference),
+                'api/v1/tickets' => $control->assertJsonCount(1, 'data')->assertJsonPath('data.0.reference', $ticketReference),
+                'api/v1/feedback' => $control->assertJsonCount(1, 'data')->assertJsonPath('data.0.reference', $feedbackReference),
+                'api/v1/feedback/{reference}/attachment/download',
+                'api/v1/tickets/{reference}/attachments/{attachment}/download' => $control->assertDownload($filename),
+                default => null,
+            };
+        } finally {
+            DB::rollBack();
+        }
+
         foreach ([
             [null, $otherBranch, null],
             ['branch_manager', $otherBranch, null],
@@ -82,23 +142,7 @@ class ScopedRouteDenyMatrixTest extends TestCase
                     'department_id' => $grantDepartment,
                 ]);
             }
-            $actor->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
-            config(['sanctum.stateful' => ['localhost']]);
-            app('auth')->forgetGuards();
-            $this->actingAs($actor, 'web')->withHeader('Origin', 'http://localhost')
-                ->withSession(['staff.mfa_fingerprint' => $actor->mfaFingerprint()]);
-            $requestUrl = match ($template) {
-                'api/v1/feedback/{reference}/attachment/download' => URL::temporarySignedRoute(
-                    'feedback.attachment.download', now()->addMinutes(5),
-                    ['reference' => $feedbackReference, 'recipient' => $actor->id], absolute: false,
-                ),
-                'api/v1/tickets/{reference}/attachments/{attachment}/download' => URL::temporarySignedRoute(
-                    'casework.evidence.download', now()->addMinutes(5),
-                    ['reference' => $ticketReference, 'attachment' => $attachment, 'recipient' => $actor->id], absolute: false,
-                ),
-                default => $url,
-            };
-            $result = $this->json($method, $requestUrl, $payload);
+            $result = $send($actor);
             if ($resource === 'collection' && $result->status() === 200) {
                 $result->assertJsonCount(0, 'data')->assertJsonPath('has_more', false)->assertJsonMissingPath('total');
             } else {

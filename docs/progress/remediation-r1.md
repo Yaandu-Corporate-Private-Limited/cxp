@@ -340,3 +340,16 @@ The two concurrency cases explain about 35 s of the 56 s MySQL gap and 18 s of t
 ### Review
 
 [Draft pull request #2](https://github.com/Yaandu-Corporate-Private-Limited/cxp/pull/2) targets `main`. The security owner has the proposed absolute WebSocket age control for review. A01–A09 remain open.
+
+## R1.3 positive controls
+
+The matrix has **3 distinct test methods**. Two methods use providers with **124 rows** (93 guest and 31 authenticated), and one method checks the registry and exclusions without a provider. PHPUnit reports **125 executions**.
+
+Each authenticated row sends the same request first as an in-scope branch manager, who has access to the target department. Database writes from the control are rolled back before the denial requests. Signed downloads use a fresh signature bound to each actor. The missing upload file and missing response suggestion fields are intentional validation controls. All other controls require success. No product defect was found.
+
+```text
+php artisan test --compact --filter=ScopedRouteDenyMatrixTest
+{"tool":"phpunit","result":"passed","tests":125,"passed":125,"assertions":2426,"duration_ms":2015}
+```
+
+Each Foundation workflow job reports one elapsed-time line from the first step through its last workload step, with no threshold. The server-database rerun was blocked when automatic approval review could not execute due to its usage limit.
