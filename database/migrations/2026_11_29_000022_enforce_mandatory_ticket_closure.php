@@ -26,7 +26,7 @@ return new class extends Migration
             END;
             $$;
 
-            CREATE FUNCTION enforce_case_closure() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE OR REPLACE FUNCTION enforce_case_closure() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
                 IF NEW.status = 'closed' AND EXISTS (
                     SELECT 1 FROM tickets WHERE case_id = NEW.id AND mandatory AND status <> 'resolved'
@@ -38,7 +38,7 @@ return new class extends Migration
             END;
             $$;
 
-            CREATE FUNCTION enforce_mandatory_ticket_parent() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE OR REPLACE FUNCTION enforce_mandatory_ticket_parent() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
                 IF NEW.mandatory AND NEW.status <> 'resolved' THEN
                     -- Create a parent row version so stale snapshots cannot close the case.
