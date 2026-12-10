@@ -113,7 +113,7 @@ class TicketController
     {
         $values = $request->validate($this->creationRules());
         $ticket = DB::transaction(function () use ($request, $reference, $values): string {
-            $case = $this->access->scope($request->user(), DB::table('cases'), 'branch_id', permission: 'case.manage')
+            $case = $this->access->scope($request->user(), DB::table('cases'), 'branch_id', departmentColumn: null, permission: 'case.manage')
                 ->where('reference', $reference)->lockForUpdate()->firstOrFail();
             abort_if($case->status === 'closed', 409, 'Reopen the case before adding tickets.');
 

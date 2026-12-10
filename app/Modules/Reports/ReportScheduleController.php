@@ -35,7 +35,7 @@ class ReportScheduleController
             'schedules' => $rows,
             'metrics' => collect($this->reports->metrics())->map(fn (array $definition) => $definition[0]),
             'email_available' => $this->reports->emailAvailable($user),
-            'branches' => $this->access->scope($user, DB::table('branches'), 'id', permission: 'report.schedule')->where('active', true)->orderBy('name')->get(['id', 'name']),
+            'branches' => $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'report.schedule')->where('active', true)->orderBy('name')->get(['id', 'name']),
             'runs' => DB::table('scheduled_report_runs as run')->join('report_schedules as schedule', 'schedule.id', '=', 'run.report_schedule_id')
                 ->join('branches as branch', 'branch.id', '=', 'schedule.branch_id')->where('branch.active', true)->whereIn('run.report_schedule_id', $runs)
                 ->orderByDesc('run.id')->limit(50)->get(['run.id', 'run.period_from', 'run.period_to', 'run.record_count', 'run.email_state', 'schedule.metric', 'branch.name as branch']),
@@ -102,9 +102,9 @@ class ReportScheduleController
 
         return DB::table('report_schedules as schedule')->where(function (Builder $query) use ($user): void {
             $query->where(fn (Builder $owned) => $this->access->scope(
-                $user, $owned->where('schedule.user_id', $user->id), 'schedule.branch_id', permission: 'report.schedule'
+                $user, $owned->where('schedule.user_id', $user->id), 'schedule.branch_id', departmentColumn: null, permission: 'report.schedule'
             ))->orWhere(fn (Builder $approved) => $this->access->scope(
-                $user, $approved->whereRaw('1 = 1'), 'schedule.branch_id', permission: 'report.schedule.approve'
+                $user, $approved->whereRaw('1 = 1'), 'schedule.branch_id', departmentColumn: null, permission: 'report.schedule.approve'
             ));
         });
     }

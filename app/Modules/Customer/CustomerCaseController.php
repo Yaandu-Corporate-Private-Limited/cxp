@@ -84,7 +84,7 @@ class CustomerCaseController
 
     public function staff(Request $request, string $reference, StaffAccess $access): JsonResponse
     {
-        $case = $access->scope($request->user(), DB::table('cases'), 'branch_id', permission: 'case.view')
+        $case = $access->scope($request->user(), DB::table('cases'), 'branch_id', departmentColumn: null, permission: 'case.view')
             ->where('reference', $reference)->firstOrFail(['id', 'owner_id']);
         $latest = $this->validation->latest($case->id);
 

@@ -35,7 +35,7 @@ class StaffAccess
         );
     }
 
-    public function scope(User $user, Builder $query, string $branchColumn, ?string $departmentColumn = null, string $permission = 'structure.view'): Builder
+    public function scope(User $user, Builder $query, string $branchColumn, ?string $departmentColumn, string $permission): Builder
     {
         if (! $this->verified($user)) {
             return $query->whereRaw('1 = 0');

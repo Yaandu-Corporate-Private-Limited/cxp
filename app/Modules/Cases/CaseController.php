@@ -32,7 +32,7 @@ class CaseController
         ]);
         $cases = $this->scope($request);
         if ($filters['response_review'] ?? false) {
-            $this->access->scope($request->user(), $cases, 'cases.branch_id', permission: 'response.review')
+            $this->access->scope($request->user(), $cases, 'cases.branch_id', departmentColumn: null, permission: 'response.review')
                 ->whereExists(fn (Builder $query) => $query->from('case_responses')
                     ->whereColumn('case_responses.case_id', 'cases.id')->where('state', 'in_review')
                     ->where('authored_by', '<>', $request->user()->id));
@@ -48,7 +48,7 @@ class CaseController
 
         return response()->json([
             'data' => $page->items(), 'has_more' => $page->hasMorePages(),
-            'create_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'case.manage')->where('active', true)->pluck('id'),
+            'create_branches' => $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'case.manage')->where('active', true)->pluck('id'),
         ]);
     }
 
@@ -244,7 +244,7 @@ class CaseController
 
     public function scope(Request $request): Builder
     {
-        return $this->access->scope($request->user(), DB::table('cases'), 'cases.branch_id', permission: 'case.view');
+        return $this->access->scope($request->user(), DB::table('cases'), 'cases.branch_id', departmentColumn: null, permission: 'case.view');
     }
 
     private function feedback(Request $request, string $reference): Builder
