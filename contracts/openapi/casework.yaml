@@ -279,6 +279,7 @@ paths:
     parameters:
       - {$ref: '#/components/parameters/Reference'}
       - {$ref: '#/components/parameters/Attachment'}
+      - {name: recipient, in: query, required: true, schema: {type: integer}, description: Issuing staff account bound into the signature}
       - {name: expires, in: query, required: true, schema: {type: integer}}
       - {name: signature, in: query, required: true, schema: {type: string}}
     get:

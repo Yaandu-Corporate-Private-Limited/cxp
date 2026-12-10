@@ -122,7 +122,11 @@ paths:
         '200': {description: Relative download URL}
         '404': {description: Attachment unavailable, expired or outside sensitive feedback scope}
   /api/v1/feedback/{reference}/attachment/download:
-    parameters: [{$ref: '#/components/parameters/Reference'}]
+    parameters:
+      - {$ref: '#/components/parameters/Reference'}
+      - {name: recipient, in: query, required: true, schema: {type: integer}, description: Issuing staff account bound into the signature}
+      - {name: expires, in: query, required: true, schema: {type: integer}}
+      - {name: signature, in: query, required: true, schema: {type: string}}
     get:
       summary: Download the attachment after recipient-bound signature, expiry, and live staff scope checks
       responses:
