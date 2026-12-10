@@ -183,3 +183,112 @@ EXIT 0 DURATION 69s
 - MySQL and MariaDB baseline runs had zero skips. Their later full suites preceded the final case projection change. Each engine's separate closure proof passed. SQLite explicitly skipped CaseClosureConcurrencyTest.
 - The clean Playwright run and both mobile retries reached the stock 120-second timeout on this host. Two retries failed at different points in the long workflow. This is recorded as a local baseline limitation. The earlier overlapping run was green but is excluded as clean-source evidence. Current main's hosted Foundation workflow was green.
 - No classifier rules changed. Baseline evaluation mismatches and the design/approval gaps in current status remain open.
+
+## R1.1 verification
+
+### Local checks
+
+
+```text
+COMMAND php artisan test --compact
+{"tool":"phpunit","result":"passed","tests":288,"passed":215,"assertions":4089,"duration_ms":7984,"skipped":73}
+EXIT 0 DURATION 9s
+
+
+COMMAND vendor/bin/pint --test
+{"tool":"pint","result":"passed"}EXIT 0 DURATION 2s
+
+
+COMMAND env DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=55542 DB_DATABASE=r11test DB_USERNAME=root DB_PASSWORD=ci-test-only php artisan test --compact --filter=CaseClosureConcurrencyTest
+{"tool":"phpunit","result":"passed","tests":2,"passed":2,"assertions":21,"duration_ms":19744}
+EXIT 0 DURATION 21s
+
+
+COMMAND env DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_PORT=55543 DB_DATABASE=r11test DB_USERNAME=root DB_PASSWORD=ci-test-only php artisan test --compact --filter=CaseClosureConcurrencyTest
+{"tool":"phpunit","result":"passed","tests":2,"passed":2,"assertions":21,"duration_ms":12060}
+EXIT 0 DURATION 13s
+```
+
+PostgreSQL concurrency also passed. SQLite skips both concurrency cases because they require independent competing database transactions.
+
+
+```text
+docker run --rm --network container:yaandu-r11-pg --workdir /remediation -v "$PWD:/remediation" -e DB_CONNECTION=pgsql -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_DATABASE=r11test -e DB_USERNAME=r11test -e DB_PASSWORD=ci-test-only --entrypoint php yaandu-cx-app:local artisan test --compact --filter=CaseClosureConcurrencyTest
+Tests: 2 passed (21 assertions)
+Duration: 28.76s
+```
+
+Targeted grant checks on the host test runner used the MySQL 8.4 port 55542 and MariaDB 10.11 port 55543. The first attempts inside the application container hit `could not find driver`. Both checks were re-run successfully with the host PHP PDO driver.
+
+
+```text
+env DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=55542 DB_DATABASE=r11test DB_USERNAME=root DB_PASSWORD=ci-test-only php artisan test --compact --filter=GrantScopeInvariantTest
+{"tool":"phpunit","result":"passed","tests":2,"passed":2,"assertions":5,"duration_ms":9065}
+env DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_PORT=55543 DB_DATABASE=r11test DB_USERNAME=root DB_PASSWORD=ci-test-only php artisan test --compact --filter=GrantScopeInvariantTest
+{"tool":"phpunit","result":"passed","tests":2,"passed":2,"assertions":5,"duration_ms":5728}
+```
+
+### Baseline and guard mutation
+
+The two new grant checks failed on `26e1212`. The exercised route denials already held on that commit. The two PostgreSQL concurrency cases also reached 21 assertions on the baseline without assertion failures, with two runner warnings. These tests guard existing behavior.
+
+
+```text
+COMMAND php artisan test --compact --filter=GrantScopeInvariantTest\|ScopedRouteDenyMatrixTest
+{"tool":"phpunit","result":"failed","tests":188,"passed":115,"assertions":1539,"duration_ms":2256,"failed":2,"failures":[{"test":"Tests\\Feature\\GrantScopeInvariantTest::test_a02_permission_is_a_required_scope_argument","file":"tests/Feature/GrantScopeInvariantTest.php","line":20,"message":"Failed asserting that true is false."},{"test":"Tests\\Feature\\GrantScopeInvariantTest::test_a02_database_rejects_department_grants_without_a_branch_on_insert_and_update","file":"tests/Feature/GrantScopeInvariantTest.php","line":35,"message":"A department grant without a branch was accepted."}],"skipped":71}
+EXIT 1
+```
+
+```text
+php artisan test --compact --filter=RouteAuthorizationInventoryTest
+Missing Sanctum middleware: GET|HEAD api/v1/tickets/{reference}
+EXIT 1
+```
+
+The mutation added `withoutMiddleware('auth:sanctum')` to the ticket detail route and was restored. See the [route exceptions and deny-matrix exclusions](../security/route-exceptions.md) for the 71 authenticated exclusions. All 93 scoped entries have guest checks.
+
+### Migration and runtime
+
+The upgrade rehearsal applied `26e1212` migrations to a disposable PostgreSQL database, checked for invalid grant rows (zero), then applied the new migration. The trigger function source diff changes two declarations from `CREATE` to `CREATE OR REPLACE`. The PostgreSQL function catalog definitions matched across the tested upgrade.
+
+
+```text
+docker run --rm --network container:yaandu-r11-pg --workdir /remediation -v /tmp/yaandu-r1-clean.O6EJmk:/remediation -e 'DB_CONNECTION=pgsql' -e 'DB_HOST=127.0.0.1' -e 'DB_DATABASE=r11upgrade' -e 'DB_USERNAME=r11test' -e 'DB_PASSWORD=ci-test-only' --entrypoint php yaandu-cx-app:local artisan migrate --force
+docker run --rm --network container:yaandu-r11-pg --workdir /remediation -v /Users/santo/.codex/worktrees/remediation-r1/Health:/remediation -e 'DB_CONNECTION=pgsql' -e 'DB_HOST=127.0.0.1' -e 'DB_DATABASE=r11upgrade' -e 'DB_USERNAME=r11test' -e 'DB_PASSWORD=ci-test-only' --entrypoint php yaandu-cx-app:local artisan migrate --force
+Function catalog definitions identical across upgrade. EXIT 0
+```
+
+The earlier 293.561-second MySQL test verified case locking across four contended operations. MySQL's one-second session lock waits and PostgreSQL's 250 ms waits account for part of the runtime. The elapsed time includes fixture and database overhead, and no query timings were recorded. The earlier full suites took 129.833 to 383.710 seconds on MySQL and 90.436 to 251.066 seconds on MariaDB across different revisions. That comparison includes the added contended test and does not isolate an engine-wide slowdown. The current targeted concurrency timings above cover both tests.
+
+
+```text
+env DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=55431 DB_DATABASE=yaandu_test DB_USERNAME=yaandu_test DB_PASSWORD=ci-test-only php artisan test --display-skipped
+Symfony\Component\Process\Exception\ProcessSignaledException
+The process has been signaled with signal "15".
+EXIT 1 DURATION 866s
+```
+
+The earlier host run was terminated after 866 seconds. The process exit yielded no assertion result. The Docker PostgreSQL runs provide independent evidence.
+
+### Mobile walkthrough
+
+The four serial stages have individual 120-second timeouts. They took 6.5, 49.6, 43.1 and 47.0 seconds locally. The combined duration exceeds the old shared timeout and earlier retries stopped at different steps.
+
+
+```text
+env YAANDU_BROWSER_PORT=8316 YAANDU_BROWSER_OUTPUT=test-results/r11-mobile 'YAANDU_CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/staff.spec.ts --project mobile
+6 passed (2.7m)
+```
+
+### Hosted checks
+
+The initial pushed revision `c8ff6ea` passed Foundation, Intelligence, Compose, MySQL and MariaDB. [GitHub Actions run](https://github.com/Yaandu-Corporate-Private-Limited/cxp/actions/runs/48477516852).
+
+### Final PostgreSQL authorization checks
+
+```text
+docker exec yaandu-r11-pg createdb -U r11test r11matrix
+docker run --rm --network container:yaandu-r11-pg --workdir /remediation -v "$PWD:/remediation" -e DB_CONNECTION=pgsql -e DB_HOST=127.0.0.1 -e DB_DATABASE=r11matrix -e DB_USERNAME=r11test -e DB_PASSWORD=ci-test-only --entrypoint php yaandu-cx-app:local artisan test --compact --filter='GrantScopeInvariantTest|ScopedRouteDenyMatrixTest|RouteAuthorizationInventoryTest'
+Tests:    71 skipped, 118 passed (2357 assertions)
+Duration: 7.16s
+```
