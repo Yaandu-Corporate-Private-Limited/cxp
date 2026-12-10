@@ -2,6 +2,37 @@
 
 Branch `codex/remediation-r1`, cut from main `26e121215d45070a32630fad8457839d2d8e437d`. The existing checkout and its uncommitted work were preserved in place. The database matrix used new loopback-only Docker containers with PostgreSQL 17, MySQL 8.4 and MariaDB 10.11. The SQLite and browser databases were disposable. No production action was taken.
 
+## Final state for sign-off
+
+| Item | Evidence or approval still needed |
+|---|---|
+| Hosted CI at `93f4be2` | All five jobs passed. Job logs reported Foundation 204 s, Intelligence 8 s, Compose 112 s, MySQL 8.4 38 s, MariaDB 10.11 29 s. [Push run](https://github.com/Yaandu-Corporate-Private-Limited/cxp/actions/runs/48518187079) · [PR run](https://github.com/Yaandu-Corporate-Private-Limited/cxp/actions/runs/48518197483) |
+| A01 · Evidence ready · Product sponsor | Closure and dependency invariants exercised on PostgreSQL, MySQL 8.4 and MariaDB 10.11. Server-database CI has a zero-skip gate. |
+| A02 · Security lead review | Accept or require remediation for branch-scoped cases, 62 routes without an authenticated matrix row (some have dedicated coverage), the active WebSocket revocation window pending an absolute age control, and the customer sign-in response floor without network-level timing equivalence. Route-registry CODEOWNERS has one account. [Authorization model](../security/authorization-model.md) · [Route exception register](../security/route-exceptions.md) |
+| A03 · Open · Privacy counsel and sponsor | Approve the data lifecycle contract. |
+| A04–A09 · Open | See the [architecture review](sprint-00-architecture-review.md) for finding-level evidence and outstanding work. |
+| Database performance | Suite timing is explained sufficiently for this review. Follow up on Casework required-ticket closure and dependency resolution (14.61 s MySQL, 6.20 s MariaDB, under 1 s PostgreSQL in the recorded comparison). |
+| Sprint 0 gate | HOLD. The sign-off states above do not close findings. |
+
+The dated evidence below retains intermediate runs and limitations for traceability.
+
+### CI and positive-control isolation
+
+```text
+gh run view 48518187079 --json jobs --jq '.jobs[]|[.name,.conclusion,.databaseId]|@tsv'
+mysql (mariadb:10.11, mariadb)   success   149053668672
+foundation                     success   149053668931
+mysql (mysql:8.4, mysql)         success   149053669199
+compose                        success   149053669293
+intelligence                   success   149053669478
+gh run view 48518187079 --log | rg 'duration [0-9]+s' | tail -8
+```
+
+The duration values in the table are from the five emitted log lines. Hosted server-database CI provides R1.3 verification independent of the blocked local rerun.
+
+The comment controller calls CaseActivity::record, which directly inserts a database row and does not send a notification or dispatch a job or event. The upload control deliberately omits its file, so it confirms file validation after authorization and exits before scanning, storage writes, or activity recording. Ticket download reads a file pre-seeded on a fake disk and streams it. Its feedback counterpart reads the encrypted database fixture and records a database audit row. Database writes during the control revert before the denial requests. These conclusions are from source inspection and the matrix checks.
+
+
 ## A02 resource authorization review
 
 The registry in `config/route_authorization.php` keys exact HTTP method sets and URI templates to scope and ability. The feature test rejects unknown, duplicate and stale entries, verifies Sanctum on the staff inventory, and checks the organisation gate for administrator-only routes. Public shells carry no resource data. The explicit exception list also records Fortify's web-session and password-confirmation boundary, customer case-bound cookies, HMAC webhooks, throttles and public probes.
