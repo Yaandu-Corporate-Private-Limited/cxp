@@ -1,5 +1,31 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-staff-ink: var(--staff-ink);
+  --color-staff-canvas: var(--staff-canvas);
+  --color-staff-surface: var(--staff-surface);
+  --color-staff-border: var(--staff-border);
+  --color-staff-text: var(--staff-text);
+  --color-staff-muted: var(--staff-muted);
+  --color-staff-accent: var(--staff-accent);
+  --color-staff-accent-soft: var(--staff-accent-soft);
+  --color-staff-danger: var(--staff-danger);
+  --color-staff-danger-soft: var(--staff-danger-soft);
+  --color-staff-warning: var(--staff-warning);
+  --color-staff-warning-soft: var(--staff-warning-soft);
+  --color-staff-success: var(--staff-success);
+  --color-staff-success-soft: var(--staff-success-soft);
+  --color-staff-neutral-chip: var(--staff-neutral-chip);
+  --radius-staff-card: var(--staff-card-radius);
+  --radius-staff-control: var(--staff-control-radius);
+  --radius-staff-chip: var(--staff-chip-radius);
+  --radius-staff-icon: var(--staff-icon-radius);
+  --shadow-staff-card: var(--staff-card-shadow);
+  --shadow-staff-popover: var(--staff-popover-shadow);
+  --font-staff: var(--staff-font);
+}
+
+
 :root {
   font-family: "Montserrat Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #182a2e;
@@ -99,40 +125,12 @@ p.error[role="alert"] { padding: .625rem .75rem; background: #fff3f1; border: 1p
 .skip { position: absolute; top: -10rem; left: .5rem; background: white; padding: .5rem; z-index: 2; }
 .skip:focus { top: .5rem; }
 .recovery { margin-top: 1rem; padding-left: 1.25rem; list-style: disc; }
-.workspace-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: grid;
-  align-items: center;
-  min-height: clamp(15rem, 24vw, 20rem);
-  padding: clamp(1.5rem, 4vw, 3.75rem);
-  border-radius: 1.25rem;
-  background: linear-gradient(118deg, #202044 0%, #332c69 62%, #47368d 100%);
-  color: #fff;
-  box-shadow: 0 14px 30px rgb(40 34 78 / 14%);
-}
-.workspace-hero-content { z-index: 1; max-width: 34rem; }
-.workspace-hero h1 { font-size: clamp(2rem, 4.8vw, 4.25rem); font-weight: 720; letter-spacing: -.06em; margin-bottom: .65rem; }
-.workspace-hero p { max-width: 32ch; margin: 0 0 1.375rem; color: #e2defb; font-size: clamp(.9375rem, 1.5vw, 1.125rem); }
-.hero-action { display: inline-flex; align-items: center; gap: .625rem; background: #f3efff; color: #352373; text-decoration: none; padding-inline: 1rem; min-height: 2.75rem; }
-.hero-action:hover { background: #fff; color: #2c1b66; }
 .workspace-hero-art { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .workspace-hero-art::before { content: ""; position: absolute; inset: 0 0 0 48%; background: radial-gradient(ellipse at 70% 40%, rgb(159 128 255 / 34%), transparent 65%); }
 .workspace-hero-art i { position: absolute; top: 52%; right: -2rem; width: min(42%, 25rem); aspect-ratio: 1; border-radius: 28%; border: 1px solid rgb(220 205 255 / 36%); transform: translateY(-50%) rotate(36deg); background: linear-gradient(140deg, rgb(174 145 255 / 14%), transparent 62%); }
 .workspace-hero-art i:nth-child(2) { right: 1rem; transform: translateY(-50%) rotate(49deg); }
 .workspace-hero-art i:nth-child(3) { right: 4rem; transform: translateY(-50%) rotate(62deg); }
 .workspace-hero-art i:nth-child(4) { right: 7rem; transform: translateY(-50%) rotate(75deg); }
-.quick-access { margin-top: 2rem; }
-.quick-access h2 { font-size: 1.25rem; margin-bottom: .75rem; }
-.workspace-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .875rem; }
-.shortcut-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .875rem; text-decoration: none; color: #252742; max-width: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
-.shortcut-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; background: var(--accent-soft); color: var(--accent); border-radius: .75rem; }
-.shortcut-text { display: grid; gap: .15rem; }
-.shortcut-text span { color: var(--muted); font-size: .8125rem; }
-.shortcut-arrow { color: var(--accent); }
-.shortcut-card:hover { border-color: #b5aaf4; box-shadow: 0 8px 24px rgb(69 49 132 / 9%); }
-.workspace-setup { max-width: none; margin-top: 1.25rem; }
 @media (min-width: 801px) {
   .rail { min-height: 100dvh; }
   .navigation-collapsed .rail-heading { flex-direction: column; gap: .625rem; padding-top: .25rem; }
@@ -310,7 +308,6 @@ button[aria-pressed="true"].secondary { border-color: var(--accent); background:
 .staff-entry-layout > .entry-panel .brand { display: none; }
 .staff-entry-layout form { margin-top: 1.375rem; }
 @media (max-width: 650px) {
-  .workspace-shortcuts { grid-template-columns: minmax(0, 1fr); }
   .workspace-hero-art i { width: 60%; opacity: .5; }
   .staff-entry-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; border-radius: 1rem; }
   .staff-entry-brand { padding: 1rem 1.375rem; }

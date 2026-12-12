@@ -1,29 +1,32 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
+import { provideWorkflowNotices } from '../workflow-notices'
+import { staffTimezone } from '../staff-display'
 import DailyWork from '../components/DailyWork.vue'
-import WorkspaceIcon from '../components/WorkspaceIcon.vue'
+import Icon from '../components/Icon.vue'
 import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
-import Organisation from './Organisation.vue'
-import Staff from './Staff.vue'
-import FeedbackInbox from './FeedbackInbox.vue'
-import FeedbackChannels from './FeedbackChannels.vue'
-import FeedbackAnalysis from './FeedbackAnalysis.vue'
-import Reports from './Reports.vue'
-import RoleDashboards from './RoleDashboards.vue'
-import ReportBuilder from './ReportBuilder.vue'
-import IntegrationConnections from './IntegrationConnections.vue'
-import OperationsConsole from './OperationsConsole.vue'
-import SetupWizard from './SetupWizard.vue'
-import NotificationTemplates from './NotificationTemplates.vue'
-import ManagementAssistant from './ManagementAssistant.vue'
-import ScheduledReports from './ScheduledReports.vue'
-import Recognition from './Recognition.vue'
-import ImprovementPlans from './ImprovementPlans.vue'
-import Casework from './Casework.vue'
-import WorkflowPolicies from './WorkflowPolicies.vue'
-import WorkflowNotices from './WorkflowNotices.vue'
+
+const Organisation = defineAsyncComponent(() => import('./Organisation.vue'))
+const Staff = defineAsyncComponent(() => import('./Staff.vue'))
+const FeedbackInbox = defineAsyncComponent(() => import('./FeedbackInbox.vue'))
+const FeedbackChannels = defineAsyncComponent(() => import('./FeedbackChannels.vue'))
+const FeedbackAnalysis = defineAsyncComponent(() => import('./FeedbackAnalysis.vue'))
+const Reports = defineAsyncComponent(() => import('./Reports.vue'))
+const RoleDashboards = defineAsyncComponent(() => import('./RoleDashboards.vue'))
+const ReportBuilder = defineAsyncComponent(() => import('./ReportBuilder.vue'))
+const IntegrationConnections = defineAsyncComponent(() => import('./IntegrationConnections.vue'))
+const OperationsConsole = defineAsyncComponent(() => import('./OperationsConsole.vue'))
+const SetupWizard = defineAsyncComponent(() => import('./SetupWizard.vue'))
+const NotificationTemplates = defineAsyncComponent(() => import('./NotificationTemplates.vue'))
+const ManagementAssistant = defineAsyncComponent(() => import('./ManagementAssistant.vue'))
+const ScheduledReports = defineAsyncComponent(() => import('./ScheduledReports.vue'))
+const Recognition = defineAsyncComponent(() => import('./Recognition.vue'))
+const ImprovementPlans = defineAsyncComponent(() => import('./ImprovementPlans.vue'))
+const Casework = defineAsyncComponent(() => import('./Casework.vue'))
+const WorkflowPolicies = defineAsyncComponent(() => import('./WorkflowPolicies.vue'))
+const WorkflowNotices = defineAsyncComponent(() => import('./WorkflowNotices.vue'))
 
 type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null; address: string | null; website: string | null; contact_email: string | null; contact_phone: string | null; font: string | null; logo: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
@@ -37,9 +40,11 @@ const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
+const timezone = computed(() => settings.value?.timezone)
+provide(staffTimezone, timezone)
 const theme = computed(() => {
   const brand = session.staff?.branding
-  const fonts = { system: 'system-ui, sans-serif', serif: 'Georgia, serif', montserrat: undefined }
+  const fonts = { system: '"Noto Sans Tamil", system-ui, sans-serif', serif: 'Georgia, "Noto Sans Tamil", serif', montserrat: '"Montserrat Variable", "Noto Sans Tamil", system-ui, sans-serif' }
   const font = fonts[brand?.font as keyof typeof fonts]
   const hex = brand?.accent_colour
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return { fontFamily: font }
@@ -51,13 +56,6 @@ const theme = computed(() => {
 })
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
-const performanceKeys = ['tickets_overdue', 'feedback_critical', 'cases_reopened']
-const performanceMetrics = computed(() => {
-  const metrics = performance.value?.metrics ?? []
-  const attention = metrics.filter(metric => performanceKeys.includes(metric.key) && metric.count > 0)
-  return [...attention, ...metrics.filter(metric => !attention.includes(metric))].slice(0, 2)
-})
-const today = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
 const page = computed(() => route.path)
 const systemPages = ['/workflow-policies', '/operations', '/notification-templates', '/integration-connections']
 const ticketsSelected = computed(() => route.query.view === 'tickets' || route.query.view === 'kanban' || typeof route.query.ticket === 'string')
@@ -67,10 +65,76 @@ const notice = ref('')
 const loaded = ref(false)
 const busy = ref(false)
 const mainContent = ref<HTMLElement>()
-const navigationOpen = ref(window.matchMedia('(min-width: 801px)').matches)
-watch(() => route.fullPath, () => {
-  if (navigationOpen.value && window.matchMedia('(max-width: 800px)').matches) {
+const desktop = window.matchMedia('(min-width: 1024px)')
+const mobile = window.matchMedia('(max-width: 767px)')
+const isMobile = ref(mobile.matches)
+const navigationOpen = ref(desktop.matches)
+const openNavigationButton = ref<HTMLButtonElement>()
+const closeNavigationButton = ref<HTMLButtonElement>()
+const accountMenu = ref<HTMLDetailsElement>()
+const branches = ref<{ name: string; active: boolean }[]>([])
+const singleBranch = computed(() => {
+  const active = branches.value.filter(branch => branch.active)
+  return active.length === 1 ? active[0]?.name : undefined
+})
+const organisation = computed(() => session.staff?.branding.display_name ?? 'Yaandu CX')
+const breadcrumbs: Record<string, string> = {
+  '/': 'Workspace', '/feedback-inbox': 'Feedback inbox', '/feedback-analysis': 'AI classification review',
+  '/feedback-channels': 'Feedback channels', '/workflow-notices': 'Workflow notices', '/reports': 'Reports and actions',
+  '/dashboards': 'Role dashboards', '/report-builder': 'Report builder', '/scheduled-reports': 'Scheduled reports',
+  '/improvement': 'Improvement plans', '/recognition': 'Recognition', '/management-assistant': 'Management assistant',
+  '/staff': 'Staff', '/organisation': 'Organisation structure', '/settings': 'Organisation settings', '/setup': 'Guided setup',
+  '/workflow-policies': 'Workflow policies', '/operations': 'Operations', '/integration-connections': 'Integration connections',
+  '/notification-templates': 'Notification templates', '/account': 'My account',
+}
+const breadcrumb = computed(() => page.value === '/casework' ? (ticketsSelected.value ? 'Tickets' : 'Cases') : breadcrumbs[page.value])
+const noticeFeed = provideWorkflowNotices()
+const hasUnread = computed(() => noticeFeed.notices.value.some(item => item.read_at === null))
+let noticePoll: number | undefined
+
+function refreshUnread() {
+  if (session.staff?.verified) void noticeFeed.refresh()
+}
+
+function syncNavigation() {
+  isMobile.value = mobile.matches
+  navigationOpen.value = desktop.matches
+}
+
+async function toggleNavigation() {
+  navigationOpen.value = !navigationOpen.value
+  if (!isMobile.value) return
+  await nextTick()
+  if (navigationOpen.value) closeNavigationButton.value?.focus()
+  else openNavigationButton.value?.focus()
+}
+
+function expandRail(event: MouseEvent) {
+  if (!navigationOpen.value && !isMobile.value && (event.target as Element).closest('summary')) {
+    navigationOpen.value = true
+  }
+}
+
+function keepDrawerFocus(event: KeyboardEvent) {
+  if (!isMobile.value || !navigationOpen.value) return
+  const items = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('a[href], button, summary'))
+    .filter(item => item.getClientRects().length)
+  const first = items[0]
+  const last = items.at(-1)
+  if (event.shiftKey && document.activeElement === first && last) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last && first) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+watch(() => route.fullPath, async () => {
+  if (accountMenu.value) accountMenu.value.open = false
+  if (navigationOpen.value && isMobile.value) {
     navigationOpen.value = false
+    await nextTick()
     mainContent.value?.focus({ preventScroll: true })
   }
 })
@@ -80,17 +144,30 @@ const code = ref('')
 const recovery = ref<string[]>([])
 
 onMounted(async () => {
+  desktop.addEventListener('change', syncNavigation)
+  mobile.addEventListener('change', syncNavigation)
+  document.addEventListener('visibilitychange', refreshUnread)
   try {
     await session.load()
-    if (session.staff?.verified && session.staff.canViewReports && page.value === '/') {
+    if (session.staff?.verified) {
+      void refreshUnread()
+      noticePoll = window.setInterval(refreshUnread, 60_000)
+      void api.get<{ branches: { name: string; active: boolean }[] }>('/api/v1/organisation/structure')
+        .then(({ data }) => { branches.value = data.branches })
+        .catch(() => { branches.value = [] })
+    }
+    if (session.staff?.verified && session.staff.canViewReports) {
       void api.get<WorkdayPerformance>('/api/v1/role-dashboards')
         .then(({ data }) => { performance.value = data })
         .catch(() => { performance.value = undefined })
     }
-    if (page.value === '/settings' && session.staff?.canManageOrganisation) {
-      const { data } = await api.get<SettingsResponse>('/api/v1/organisation/settings')
-      settings.value = data.data
-      settingsOptions.value = data.options
+    if (session.staff?.canManageOrganisation && ['/settings', '/', '/feedback-inbox', '/feedback-analysis', '/feedback-channels', '/casework', '/workflow-notices'].includes(page.value)) {
+      const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
+        settings.value = data.data
+        settingsOptions.value = data.options
+      })
+      if (page.value === '/settings') await loadSettings
+      else void loadSettings.catch(() => undefined)
     }
   } catch (failure) {
     if ((failure as { response?: { status?: number } }).response?.status === 401) {
@@ -102,6 +179,17 @@ onMounted(async () => {
     loaded.value = true
   }
 })
+
+onUnmounted(() => {
+  desktop.removeEventListener('change', syncNavigation)
+  mobile.removeEventListener('change', syncNavigation)
+  document.removeEventListener('visibilitychange', refreshUnread)
+  window.clearInterval(noticePoll)
+})
+
+function metricCount(key: string) {
+  return performance.value?.metrics.find(metric => metric.key === key)?.count
+}
 
 async function perform(action: () => Promise<void>) {
   busy.value = true
@@ -196,45 +284,45 @@ function revoke() {
 </script>
 
 <template>
-  <a class="skip" href="#content" @click.prevent="mainContent?.focus()">Skip to content</a>
-  <div class="workspace" :style="theme" :class="{ 'navigation-collapsed': !navigationOpen }">
-    <aside class="rail">
+  <a class="skip" href="#content" :inert="isMobile && navigationOpen" @click.prevent="mainContent?.focus()">Skip to content</a>
+  <div class="workspace staff-shell" :class="{ 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
+    <div v-if="isMobile && navigationOpen" class="staff-drawer-backdrop" aria-hidden="true" @click="toggleNavigation"></div>
+    <aside class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile ? true : undefined"
+      :aria-label="isMobile ? 'Navigation menu' : undefined" @keydown.esc.stop="isMobile && navigationOpen && toggleNavigation()"
+      @keydown.tab="keepDrawerFocus" @click="expandRail">
       <div class="rail-heading">
         <div class="brand">
-          <img v-if="session.staff?.branding?.logo" class="organisation-logo" :src="session.staff.branding.logo" alt="">
+          <img v-if="session.staff?.branding.logo" class="organisation-logo" :src="session.staff.branding.logo" alt="">
           <span v-else class="mark" aria-hidden="true">Y</span>
-          <span class="brand-name">{{ session.staff?.branding?.display_name ?? 'Yaandu CX' }}</span>
+          <span class="staff-brand-copy"><span class="brand-name">Yaandu CX</span><small v-if="singleBranch">{{ singleBranch }}</small></span>
         </div>
-        <button v-if="session.staff" class="nav-toggle secondary" type="button"
-          :aria-expanded="navigationOpen" aria-controls="staff-navigation"
-          :aria-label="navigationOpen ? 'Hide navigation menu' : 'Show navigation menu'"
-          @click="navigationOpen = !navigationOpen">
-          <span class="menu-icon" aria-hidden="true"></span>
-          <span class="mobile-menu-label" aria-hidden="true">Menu</span>
+        <button v-if="isMobile" ref="closeNavigationButton" class="staff-rail-button" type="button" aria-label="Hide navigation menu"
+          aria-controls="staff-navigation" :aria-expanded="navigationOpen" @click="toggleNavigation">
+          <Icon name="menu" />
         </button>
       </div>
-      <nav v-if="session.staff" v-show="navigationOpen" id="staff-navigation" aria-label="Staff navigation">
+      <nav v-if="session.staff" id="staff-navigation" aria-label="Staff navigation">
         <div class="nav-group">
-          <RouterLink to="/" exact-active-class="selected"><WorkspaceIcon name="home" /><span>Workspace</span></RouterLink>
+          <RouterLink to="/" exact-active-class="selected"><Icon name="home" /><span>Workspace</span></RouterLink>
         </div>
         <div v-if="session.staff.verified" class="nav-group">
           <p class="nav-heading">Daily work</p>
-          <WorkspaceSubmenu label="Feedback" icon="inbox" :active="['/feedback-inbox', '/feedback-analysis', '/feedback-channels'].includes(page)">
+          <WorkspaceSubmenu label="Feedback" icon="inbox" :count="metricCount('feedback_new')" :active="['/feedback-inbox', '/feedback-analysis', '/feedback-channels'].includes(page)">
             <RouterLink to="/feedback-inbox" exact-active-class="selected">Feedback inbox</RouterLink>
             <RouterLink to="/feedback-analysis" exact-active-class="selected">AI classification review</RouterLink>
             <RouterLink v-if="session.staff.canManageOrganisation" to="/feedback-channels" exact-active-class="selected">Feedback channels</RouterLink>
           </WorkspaceSubmenu>
-          <WorkspaceSubmenu label="Casework" icon="case" :active="page === '/casework'">
+          <WorkspaceSubmenu label="Casework" icon="folder" :active="page === '/casework'">
             <RouterLink :to="{ path: '/casework', query: { view: 'cases' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && !ticketsSelected }"
-                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate">Cases</a>
+                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate"><span>Cases</span><span v-if="metricCount('cases_open') !== undefined" class="staff-nav-count" aria-hidden="true">{{ metricCount('cases_open') }}</span></a>
             </RouterLink>
             <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && ticketsSelected }"
-                :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined" @click="navigate">Tickets</a>
+                :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" aria-hidden="true">{{ metricCount('tickets_overdue') }}</span></a>
             </RouterLink>
           </WorkspaceSubmenu>
-          <RouterLink to="/workflow-notices" exact-active-class="selected"><WorkspaceIcon name="bell" /><span>Workflow notices</span></RouterLink>
+          <RouterLink to="/workflow-notices" exact-active-class="selected"><Icon name="bell" /><span>Workflow notices</span></RouterLink>
         </div>
         <div v-if="session.staff.verified || session.staff.canViewReports || session.staff.canViewCapa" class="nav-group">
           <p class="nav-heading">Insights and improvement</p>
@@ -244,13 +332,13 @@ function revoke() {
             <RouterLink v-if="session.staff.features.report_builder" to="/report-builder" exact-active-class="selected">Report builder</RouterLink>
             <RouterLink v-if="session.staff.features.scheduled_reports" to="/scheduled-reports" exact-active-class="selected">Scheduled reports</RouterLink>
           </WorkspaceSubmenu>
-          <RouterLink v-if="session.staff.canViewCapa" to="/improvement" exact-active-class="selected"><WorkspaceIcon name="improve" /><span>Improvement plans</span></RouterLink>
-          <RouterLink v-if="session.staff.verified" to="/recognition" exact-active-class="selected"><WorkspaceIcon name="award" /><span>Recognition</span></RouterLink>
-          <RouterLink v-if="session.staff.canViewReports && session.staff.features.management_assistant" to="/management-assistant" exact-active-class="selected"><WorkspaceIcon name="assistant" /><span>Management assistant</span></RouterLink>
+          <RouterLink v-if="session.staff.canViewCapa" to="/improvement" exact-active-class="selected"><Icon name="improve" /><span>Improvement plans</span></RouterLink>
+          <RouterLink v-if="session.staff.verified" to="/recognition" exact-active-class="selected"><Icon name="award" /><span>Recognition</span></RouterLink>
+          <RouterLink v-if="session.staff.canViewReports && session.staff.features.management_assistant" to="/management-assistant" exact-active-class="selected"><Icon name="assistant" /><span>Management assistant</span></RouterLink>
         </div>
         <div v-if="session.staff.verified || session.staff.canManageOrganisation" class="nav-group">
           <p class="nav-heading">Administration</p>
-          <RouterLink v-if="session.staff.canManageOrganisation" to="/staff" exact-active-class="selected"><WorkspaceIcon name="staff" /><span>Staff</span></RouterLink>
+          <RouterLink v-if="session.staff.canManageOrganisation" to="/staff" exact-active-class="selected"><Icon name="staff" /><span>Staff</span></RouterLink>
           <WorkspaceSubmenu label="Organisation" icon="building" :active="['/organisation', '/settings', '/setup'].includes(page)">
             <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
             <RouterLink v-if="session.staff.canManageOrganisation" to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
@@ -258,20 +346,41 @@ function revoke() {
           </WorkspaceSubmenu>
         </div>
         <details v-if="session.staff.canManageOrganisation" class="nav-group nav-disclosure" :open="systemNavigationActive">
-          <summary class="nav-heading">System settings</summary>
+          <summary class="nav-heading"><Icon name="gear" /><span>System settings</span></summary>
           <div class="nav-disclosure-links">
-            <RouterLink to="/workflow-policies" exact-active-class="selected"><WorkspaceIcon name="workflow" /><span>Workflow policies</span></RouterLink>
-            <RouterLink to="/operations" exact-active-class="selected"><WorkspaceIcon name="operations" /><span>Operations</span></RouterLink>
-            <RouterLink v-if="session.staff.features.managed_connections" to="/integration-connections" exact-active-class="selected"><WorkspaceIcon name="connection" /><span>Integration connections</span></RouterLink>
-            <RouterLink to="/notification-templates" exact-active-class="selected"><WorkspaceIcon name="bell" /><span>Notification templates</span></RouterLink>
+            <RouterLink to="/workflow-policies" exact-active-class="selected"><Icon name="workflow" /><span>Workflow policies</span></RouterLink>
+            <RouterLink to="/operations" exact-active-class="selected"><Icon name="operations" /><span>Operations</span></RouterLink>
+            <RouterLink v-if="session.staff.features.managed_connections" to="/integration-connections" exact-active-class="selected"><Icon name="connection" /><span>Integration connections</span></RouterLink>
+            <RouterLink to="/notification-templates" exact-active-class="selected"><Icon name="bell" /><span>Notification templates</span></RouterLink>
           </div>
         </details>
       </nav>
+      <div v-if="session.staff" class="staff-rail-profile">
+        <span class="staff-avatar" aria-hidden="true">{{ initials }}</span>
+        <span class="staff-rail-profile-copy"><strong>{{ session.staff.name }}</strong><small>{{ organisation }}</small></span>
+      </div>
     </aside>
-    <div class="main-column">
+    <div class="main-column" :inert="isMobile && navigationOpen" :aria-hidden="isMobile && navigationOpen ? true : undefined">
       <header v-if="session.staff" class="workspace-header">
-        <span class="workspace-brand">Staff console</span>
-        <details class="account-menu">
+        <button ref="openNavigationButton" class="staff-rail-button" type="button" aria-controls="staff-navigation"
+          :aria-expanded="navigationOpen" :aria-label="navigationOpen ? 'Hide navigation menu' : 'Show navigation menu'" @click="toggleNavigation">
+          <Icon name="menu" />
+        </button>
+        <nav class="staff-breadcrumb" aria-label="Breadcrumb"><span aria-current="page">{{ breadcrumb }}</span></nav>
+        <div class="staff-shell-controls" v-if="session.staff.verified">
+          <span class="staff-shell-search" tabindex="0" role="group" aria-label="Global search is unavailable. Use the filters on each page." data-help="Global search is unavailable. Use the filters on each page.">
+            <Icon name="search" />
+            <input type="search" aria-label="Search feedback, cases and tickets" placeholder="Search staff records" disabled>
+            <kbd>Ctrl K</kbd>
+          </span>
+          <span class="staff-shell-branch" tabindex="0" role="group" aria-label="Branch switching is unavailable. Use the branch filter on each page." data-help="Branch switching is unavailable. Use the branch filter on each page.">
+            <button type="button" disabled aria-label="Switch branch">{{ singleBranch ?? 'Branch' }} <Icon name="chev" /></button>
+          </span>
+          <RouterLink class="staff-shell-bell" to="/workflow-notices" :aria-label="hasUnread ? 'Workflow notices, unread notices' : 'Workflow notices'">
+            <Icon name="bell" /><span v-if="hasUnread" class="staff-unread-dot"></span>
+          </RouterLink>
+        </div>
+        <details ref="accountMenu" class="account-menu" @keydown.esc.stop="accountMenu?.removeAttribute('open'); accountMenu?.querySelector('summary')?.focus()">
           <summary aria-label="Account menu"><span class="staff-avatar" aria-hidden="true">{{ initials }}</span><span class="account-name">{{ session.staff.name }}</span></summary>
           <div class="account-menu-items">
             <RouterLink to="/account">My account</RouterLink>
@@ -279,7 +388,7 @@ function revoke() {
           </div>
         </details>
       </header>
-      <main id="content" ref="mainContent" tabindex="-1">
+      <main id="content" ref="mainContent" tabindex="-1" :style="theme">
         <p v-if="!loaded" role="status">Loading workspace…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
@@ -404,32 +513,7 @@ function revoke() {
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
             <template v-else>
-              <div class="workday-heading">
-                <h1>Staff workspace</h1>
-                <p>{{ today }}</p>
-              </div>
-              <div class="workday-flow" aria-label="Feedback to resolution">
-                <RouterLink :to="{ path: '/feedback-inbox', query: { status: 'new' } }"><strong>Intake</strong><small>New feedback awaiting triage</small></RouterLink>
-                <RouterLink :to="{ path: '/casework', query: { view: 'cases', status: 'open' } }"><strong>Coordinate</strong><small>Open cases and departmental routing</small></RouterLink>
-                <RouterLink :to="{ path: '/casework', query: { view: 'tickets', active: '1' } }"><strong>Resolve</strong><small>Active departmental tickets</small></RouterLink>
-                <RouterLink :to="{ path: '/casework', query: { view: 'cases', response_review: '1' } }"><strong>Respond</strong><small>Customer responses awaiting your review</small></RouterLink>
-              </div>
-              <DailyWork />
-                <section v-if="session.staff.canViewReports" class="panel workday-panel performance-brief" aria-labelledby="performance-work">
-                  <div class="brief-heading"><h2 id="performance-work">Performance</h2><WorkspaceIcon class="brief-icon" name="chart" /></div>
-                  <template v-if="performance && performanceMetrics.length">
-                    <p class="brief-period"><time :datetime="performance.filters.from">{{ performance.filters.from }}</time> – <time :datetime="performance.filters.to">{{ performance.filters.to }}</time> UTC</p>
-                    <ul class="brief-metrics" aria-label="Performance snapshot">
-                      <li v-for="metric in performanceMetrics" :key="metric.key">
-                        <RouterLink :to="{ path: '/reports', query: { ...performance.filters, metric: metric.key } }">
-                          <strong>{{ metric.count }}</strong><span>{{ metric.label }}</span>
-                        </RouterLink>
-                      </li>
-                    </ul>
-                  </template>
-                  <RouterLink class="workday-link" to="/dashboards"><span class="workday-icon"><WorkspaceIcon name="chart" /></span><span><strong>Role dashboards</strong><small>See performance for your role.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
-                  <RouterLink class="workday-link" to="/reports"><span class="workday-icon"><WorkspaceIcon name="operations" /></span><span><strong>Reports and actions</strong><small>Investigate trends and work queues.</small></span><WorkspaceIcon name="arrow" /></RouterLink>
-                </section>
+              <DailyWork :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
             </template>
           </template>
         </template>

@@ -1,0 +1,64 @@
+.staff-casework-stack,
+.staff-ticket-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.staff-casework-table {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.staff-casework-table table {
+  min-width: 36rem;
+}
+
+.staff-ticket-layout > *,
+.staff-ticket-rail > * {
+  min-width: 0;
+}
+
+.staff-ticket-breadcrumb,
+.staff-ticket-meta,
+.staff-assignment {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.staff-ticket-progress {
+  max-width: 28rem;
+}
+
+.staff-casework-table .staff-record-meta {
+  display: block;
+}
+
+.staff-notice-group > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+
+.staff-notice-group .record-list,
+.staff-ticket-rail .ui-timeline {
+  margin-block: 0;
+}
+
+.staff-ticket-work summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+@media (min-width: 75rem) {
+  .staff-ticket-layout--work {
+    grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+    align-items: start;
+  }
+}

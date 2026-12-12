@@ -1,39 +1,70 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type Pusher from 'pusher-js'
 import { api, useSession } from '../session'
 import WorkflowNoticeSummary, { type WorkflowNotice } from '../components/WorkflowNoticeSummary.vue'
-import { caseError } from '../casework/types'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
+import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
+import PageHeader from '../components/staff-ui/PageHeader.vue'
+import { shortReference } from '../staff-display'
+import { useWorkflowNotices } from '../workflow-notices'
 
 const session = useSession()
-const notices = ref<WorkflowNotice[]>([])
-const error = ref('')
-const loaded = ref(false)
-const reading = ref<number>()
+const { notices, loaded, error: fetchError, refresh } = useWorkflowNotices()
+const updateError = ref('')
+const error = computed(() => updateError.value || fetchError.value)
+const reading = ref(false)
+const expanded = ref(new Set<string>())
+const activeTab = ref('unread')
+const unread = computed(() => notices.value.filter(notice => notice.read_at === null))
+const tabs = computed(() => [
+  { id: 'unread', label: 'Unread', count: unread.value.length },
+  { id: 'escalations', label: 'Escalations', count: notices.value.filter(notice => notice.template === 'sla_breached').length },
+  { id: 'reminders', label: 'Reminders', count: notices.value.filter(notice => notice.template === 'sla_reminder').length },
+  { id: 'all', label: 'All', count: notices.value.length },
+])
+const groups = computed(() => {
+  const matching = notices.value.filter(notice => {
+    if (activeTab.value === 'unread') return notice.read_at === null
+    if (activeTab.value === 'escalations') return notice.template === 'sla_breached'
+    if (activeTab.value === 'reminders') return notice.template === 'sla_reminder'
+    return true
+  })
+  const grouped = new Map<string, { id: string; reference: string | null; title?: string; notices: WorkflowNotice[] }>()
+  for (const notice of matching) {
+    const id = notice.ticket_reference ?? 'notice-' + notice.id
+    let group = grouped.get(id)
+    if (!group) {
+      group = { id, reference: notice.ticket_reference, title: notice.ticket?.title, notices: [] }
+      grouped.set(id, group)
+    }
+    group.notices.push(notice)
+  }
+  return [...grouped.values()]
+})
 let client: Pusher | undefined
-let poll: number | undefined
 let active = true
 
-async function load() {
+async function markRead(ids: number[]) {
+  if (reading.value || !ids.length) return
+  reading.value = true
+  updateError.value = ''
+  let failures = 0
   try {
-    notices.value = (await api.get<{ data: WorkflowNotice[] }>('/api/v1/workflow-notices')).data.data
-    loaded.value = true
-    error.value = ''
-  } catch (failure) {
-    error.value = caseError(failure, 'Workflow notices could not be loaded.')
+    for (let offset = 0; offset < ids.length; offset += 5) {
+      const results = await Promise.allSettled(ids.slice(offset, offset + 5).map(id => api.put('/api/v1/workflow-notices/' + id)))
+      failures += results.filter(result => result.status === 'rejected').length
+    }
+    await refresh(true)
+    if (failures) updateError.value = failures === ids.length ? 'The notices could not be marked as read.' : 'Some notices could not be marked as read.'
+  } finally {
+    reading.value = false
   }
 }
 
-async function markRead(id: number) {
-  reading.value = id
-  try {
-    await api.put('/api/v1/workflow-notices/' + id)
-    await load()
-  } catch (failure) {
-    error.value = caseError(failure, 'The notice could not be marked as read.')
-  } finally {
-    reading.value = undefined
-  }
+function toggleGroup(id: string) {
+  if (expanded.value.has(id)) expanded.value.delete(id)
+  else expanded.value.add(id)
 }
 
 async function subscribe() {
@@ -58,36 +89,53 @@ async function subscribe() {
       },
     },
   })
-  client.subscribe('private-staff.notices.' + staff.id).bind('notices.changed', load)
+  client.subscribe('private-staff.notices.' + staff.id).bind('notices.changed', () => refresh())
 }
 
 onMounted(() => {
-  void load()
-  poll = window.setInterval(load, 25_000)
+  void refresh()
   void subscribe().catch(() => { client?.disconnect() })
 })
 onUnmounted(() => {
   active = false
-  window.clearInterval(poll)
   client?.disconnect()
 })
 </script>
 
 <template>
-  <h1>Workflow notices</h1>
-  <section class="panel structure-editor" aria-label="Recent workflow notices">
+  <PageHeader title="Workflow notices">
+    <template #actions>
+      <button type="button" class="secondary" :disabled="!unread.length || reading" @click="markRead(unread.map(notice => notice.id))">Mark all as read</button>
+    </template>
+  </PageHeader>
+  <section class="staff-casework-stack" aria-label="Recent workflow notices">
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="!loaded && !error" role="status">Loading notices…</p>
-    <p v-if="loaded && !notices.length">No workflow notices.</p>
-    <ul v-if="notices.length" class="record-list">
-      <li v-for="notice in notices" :key="notice.id" class="notice-row">
-        <WorkflowNoticeSummary :notice="notice" />
-        <RouterLink v-if="notice.ticket_reference" :to="{ path: '/casework', query: { ticket: notice.ticket_reference, section: notice.template.startsWith('sla_') ? 'deadlines' : undefined } }">{{ notice.template.startsWith('sla_') ? 'Open deadlines' : 'Open ticket' }}</RouterLink>
-        <RouterLink v-else-if="notice.template === 'recognition_approved'" to="/recognition">Open recognition</RouterLink>
-        <RouterLink v-else-if="notice.template === 'scheduled_report' && session.staff?.features.scheduled_reports" to="/scheduled-reports">Open scheduled reports</RouterLink>
-        <span v-if="notice.read_at">Read</span>
-        <button v-else class="secondary" :disabled="reading !== undefined" @click="markRead(notice.id)">Mark as read</button>
-      </li>
-    </ul>
+    <SegmentedTabs v-model="activeTab" :tabs="tabs" label="Notice filters">
+      <div v-if="!loaded && !error" role="status"><span class="sr-only">Loading notices…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
+      <EmptyState v-else-if="loaded && !groups.length" title="No workflow notices." icon="bell" />
+      <div v-else class="staff-casework-stack">
+        <section v-for="group in groups" :key="group.id" class="ui-card staff-notice-group">
+          <header v-if="group.reference" class="ui-card-header">
+            <h2>{{ group.title }}</h2>
+            <RouterLink :to="{ path: '/casework', query: { ticket: group.reference } }" :title="group.reference">
+              {{ shortReference('TKT', group.reference) }}
+            </RouterLink>
+          </header>
+          <ul class="record-list">
+            <li v-for="notice in (expanded.has(group.id) ? group.notices : group.notices.slice(0, 3))" :key="notice.id" class="notice-row">
+              <WorkflowNoticeSummary :notice="notice" />
+              <RouterLink v-if="notice.ticket_reference" :to="{ path: '/casework', query: { ticket: notice.ticket_reference, section: notice.template.startsWith('sla_') ? 'deadlines' : undefined } }">{{ notice.template.startsWith('sla_') ? 'Open deadlines' : 'Open ticket' }}</RouterLink>
+              <RouterLink v-else-if="notice.template === 'recognition_approved'" to="/recognition">Open recognition</RouterLink>
+              <RouterLink v-else-if="notice.template === 'scheduled_report' && session.staff?.features.scheduled_reports" to="/scheduled-reports">Open scheduled reports</RouterLink>
+              <span v-if="notice.read_at">Read</span>
+              <button v-else type="button" class="secondary" :disabled="reading" @click="markRead([notice.id])">Mark as read</button>
+            </li>
+          </ul>
+          <button v-if="group.notices.length > 3" type="button" class="secondary" :aria-expanded="expanded.has(group.id)" @click="toggleGroup(group.id)">
+            {{ expanded.has(group.id) ? 'Show fewer notices' : 'Show all notices for this ticket' }}
+          </button>
+        </section>
+      </div>
+    </SegmentedTabs>
   </section>
 </template>

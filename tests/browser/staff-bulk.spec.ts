@@ -8,7 +8,7 @@ test('administrator bulk creates scoped staff and manages a custom role', async 
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('button', { name: 'Use a recovery code' }).click()
-  await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
+  await page.getByLabel('Recovery code').fill('synthetic-bulk-recovery')
   await page.getByRole('button', { name: 'Verify' }).click()
   await expect(page.getByLabel('Account menu')).toBeVisible()
   await page.goto('/staff')

@@ -51,6 +51,10 @@ jobs:
       - run: npm run test:e2e
         env:
           YAANDU_ISOLATION_PORT: 8092
+      - run: npm run test:e2e -- tests/browser/department-scope.spec.ts
+        env:
+          YAANDU_SCOPE_FIXTURE: 1
+          YAANDU_BROWSER_OUTPUT: test-results/department-scope
       - run: npm run test:e2e -- tests/browser/product-edition.spec.ts
         env:
           PRODUCT_EDITION: standard

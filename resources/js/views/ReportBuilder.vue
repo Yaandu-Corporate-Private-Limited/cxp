@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { staffReportPeriod } from '../staff-display'
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
@@ -147,7 +148,7 @@ function remove() {
         </div>
       </fieldset>
       <div class="button-row">
-        <button type="button" class="secondary" :disabled="busy || !draft.metrics.length" @click="run">Run report</button>
+        <button type="button" class="secondary" :disabled="busy || !draft.metrics.length || !name" @click="run">Run report</button>
         <button class="primary" :disabled="busy || !draft.metrics.length || !name">Save report</button>
         <button v-if="current && !deleting" type="button" class="secondary" :disabled="busy" @click="deleting = true">Remove saved report</button>
       </div>
@@ -160,7 +161,7 @@ function remove() {
 
     <section v-if="preview" class="panel workspace-surface report-output workspace-reveal" aria-labelledby="report-output">
       <h2 id="report-output">Report results</h2>
-      <p>{{ preview.filters.from }} through {{ preview.filters.to }} UTC</p>
+      <p>{{ staffReportPeriod(preview.filters.from, preview.filters.to) }}</p>
       <ul class="record-list">
         <li v-for="metric in preview.metrics" :key="metric.key">
           <div>

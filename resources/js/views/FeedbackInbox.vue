@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
+import { feedbackSourceIcon, priorityTone, shortReference, useStaffDate } from '../staff-display'
+import Icon from '../components/Icon.vue'
+import BulkBar from '../components/staff-ui/BulkBar.vue'
+import FilterChip from '../components/staff-ui/FilterChip.vue'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
+import Popover from '../components/staff-ui/Popover.vue'
+import ListRow from '../components/staff-ui/ListRow.vue'
+import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 
 type Branch = { id: number; name: string; active: boolean }
 type Department = { id: number; branch_id: number; name: string; active: boolean }
@@ -21,16 +30,36 @@ type Detail = Feedback & {
   events: { action: string; occurred_at: string; note: string | null }[]
 }
 const route = useRoute()
+const formatDate = useStaffDate()
+const queueCounts = ref<Record<string, number>>()
+const queueTabs = computed(() => [
+  { id: 'all', label: 'All' }, { id: 'unclassified', label: 'Unclassified' }, { id: 'high', label: 'High priority' },
+].map(tab => ({ ...tab, count: queueCounts.value?.[tab.id] })))
+const queueTab = ref('all')
+const detailLoading = ref(false)
+let detailRequest = 0
+let listRequest = 0
+
+function selectQueue(id: string) {
+  queueTab.value = id
+  filters.value = { ...filters.value, sentiment: id === 'unclassified' ? 'unclassified' : '', priority: id === 'high' ? 'high' : '' }
+  void load()
+}
 const statuses = ['new', 'reviewed', 'dismissed']
 const sentiments = ['unclassified', 'positive', 'neutral', 'negative', 'mixed']
 const priorities = ['low', 'normal', 'high', 'urgent']
 const sources = ['direct', 'qr', 'widget', 'manual', 'telephone', 'webhook']
+const quickFilters = [
+  { key: 'source', label: 'Source', values: sources },
+  { key: 'sentiment', label: 'Sentiment', values: sentiments },
+  { key: 'priority', label: 'Priority', values: priorities },
+] as const
 const directory = ref<{ branches: Branch[]; departments: Department[]; categories: Category[] }>({ branches: [], departments: [], categories: [] })
 const feedback = ref<Feedback[]>([])
 const lanes = computed(() => statuses.map(status => ({ status, rows: feedback.value.filter(item => item.status === status) })))
 const filters = ref({ q: '', branch_id: '', department_id: '', source: '', status: '', sentiment: '', priority: '', from: '', to: '' })
 const appliedFilters = ref({ ...filters.value })
-const advancedFiltersOpen = ref(false)
+
 type FilterKey = keyof typeof filters.value
 const filterNames: Record<FilterKey, string> = { q: 'Search', branch_id: 'Branch', department_id: 'Department', source: 'Source', status: 'Status', sentiment: 'Sentiment', priority: 'Priority', from: 'From', to: 'To' }
 const chips = computed(() => (Object.keys(filterNames) as FilterKey[]).flatMap(key => {
@@ -56,6 +85,8 @@ const detailHeading = ref<HTMLElement>()
 const inboxSearch = ref<HTMLInputElement>()
 
 async function closeDetail() {
+  ++detailRequest
+  detailLoading.value = false
   detail.value = null
   await nextTick()
   inboxSearch.value?.focus()
@@ -108,18 +139,33 @@ function branchName(id: number) {
   return directory.value.branches.find(branch => branch.id === id)?.name ?? 'Branch'
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(searchTimer))
+function scheduleSearch() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => void load(), 250)
 }
 
 async function load(targetPage = 1) {
+  clearTimeout(searchTimer)
+  const request = ++listRequest
   loading.value = true
   error.value = ''
   try {
     const requested = { ...filters.value }
     const params = { ...Object.fromEntries(Object.entries(requested).filter(([, value]) => value !== '')), page: targetPage }
     const { data } = await api.get<{ data: Feedback[]; has_more: boolean; intake_branches: number[]; case_creation_branches: number[]; can_bulk_triage: boolean; can_manage_channels: boolean }>('/api/v1/feedback', { params })
+    if (request !== listRequest) return
+    if (targetPage === 1 && Object.values(requested).every(value => !value)) {
+      queueCounts.value = data.has_more ? undefined : {
+        all: data.data.length,
+        unclassified: data.data.filter(item => item.sentiment === 'unclassified').length,
+        high: data.data.filter(item => item.priority === 'high').length,
+      }
+    }
     appliedFilters.value = requested
+    queueTab.value = requested.sentiment === 'unclassified' && !requested.priority ? 'unclassified'
+      : requested.priority === 'high' && !requested.sentiment ? 'high' : 'all'
     feedback.value = data.data
     hasMore.value = data.has_more
     intakeBranchIds.value = data.intake_branches
@@ -129,14 +175,19 @@ async function load(targetPage = 1) {
     page.value = targetPage
     checked.value = []
   } catch (failure) {
-    error.value = errorMessage(failure, 'The feedback could not be loaded.')
+    if (request === listRequest) error.value = errorMessage(failure, 'The feedback could not be loaded.')
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
+function changeQuickFilter(key: typeof quickFilters[number]['key'], event: Event) {
+  filters.value = { ...filters.value, [key]: (event.target as HTMLSelectElement).value }
+  void load()
+}
+
 function removeFilter(key: FilterKey) {
-  filters.value = { ...appliedFilters.value, [key]: '' }
+  filters.value = { ...filters.value, [key]: '' }
   if (key === 'branch_id') filters.value.department_id = ''
   void load()
 }
@@ -146,6 +197,7 @@ onMounted(async () => {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
     if (typeof route.query.status === 'string' && statuses.includes(route.query.status)) filters.value.status = route.query.status
     await load()
+    if (route.query.record_new === '1' && intakeBranches.value.length) intakeForm.value = true
     if (typeof route.query.record === 'string' && /^[0-9A-Z]{26}$/.test(route.query.record)) await open(route.query.record)
   } catch (failure) {
     error.value = errorMessage(failure, 'The organisation directory could not be loaded.')
@@ -154,13 +206,19 @@ onMounted(async () => {
 })
 
 async function open(reference: string) {
+  const request = ++detailRequest
+  detailLoading.value = true
+  detail.value = null
   intakeForm.value = false
   error.value = ''
   note.value = ''
   editingTriage.value = false
   recommendation.value = null
   try {
-    detail.value = (await api.get<{ data: Detail }>('/api/v1/feedback/' + reference)).data.data
+    const { data } = await api.get<{ data: Detail }>('/api/v1/feedback/' + reference)
+    if (request !== detailRequest) return
+    detailLoading.value = false
+    detail.value = data.data
     const opened = detail.value
     await nextTick()
     detailHeading.value?.focus()
@@ -173,8 +231,11 @@ async function open(reference: string) {
       }
     }
   } catch (failure) {
+    if (request !== detailRequest) return
     detail.value = null
     error.value = errorMessage(failure, 'This feedback is unavailable.')
+  } finally {
+    if (request === detailRequest) detailLoading.value = false
   }
 }
 
@@ -184,6 +245,7 @@ async function perform(action: () => Promise<void>, message: string) {
   error.value = ''
   notice.value = ''
   try {
+    queueCounts.value = undefined
     await action()
     if (!error.value) notice.value = message
   } catch (failure) {
@@ -283,7 +345,7 @@ async function translate(reference: string) {
   <header class="queue-heading">
     <h1>Feedback inbox</h1>
     <div class="button-row">
-      <button v-if="intakeBranches.length" class="primary" @click="intakeForm = !intakeForm; detail = null">Record feedback</button>
+      <button v-if="intakeBranches.length" class="primary" @click="closeDetail(); intakeForm = !intakeForm">Record feedback</button>
       <RouterLink class="secondary workspace-action" to="/feedback-analysis">AI classification review</RouterLink>
       <RouterLink v-if="canManageChannels" class="secondary workspace-action" to="/feedback-channels">Feedback channels</RouterLink>
     </div>
@@ -317,11 +379,105 @@ async function translate(reference: string) {
     <div class="button-row"><button class="primary" :disabled="busy">{{ followUp ? 'Save feedback and open case' : 'Save feedback' }}</button><button type="button" class="secondary" @click="intakeForm = false">Cancel</button></div>
   </form>
 
-  <section v-if="detail" class="panel feedback-detail structure-editor">
-    <div class="section-heading"><h2 ref="detailHeading" tabindex="-1">Feedback detail</h2><button class="secondary" @click="closeDetail">Close detail</button></div>
-    <p>{{ branchName(detail.branch_id) }} · {{ label(detail.source) }} · {{ formatDate(detail.created_at) }}</p>
-    <p><code>{{ detail.reference }}</code></p>
-    <p class="feedback-message">{{ detail.message }}</p>
+
+  <div v-if="!intakeForm" class="staff-feedback-split staff-inbox-split">
+  <section class="staff-b3-stack staff-feedback-queue" aria-label="Feedback list">
+  <SegmentedTabs :model-value="queueTab" :tabs="queueTabs" label="Feedback queue" @update:model-value="selectQueue">
+  <form class="panel inbox-toolbar structure-editor" @submit.prevent="load()">
+    <label>Search feedback <input ref="inboxSearch" v-model="filters.q" type="search" maxlength="120"
+      placeholder="Keywords or reference" @input="scheduleSearch"></label>
+    <div class="ui-actions" aria-label="Quick filters">
+      <Popover v-for="filter in quickFilters" :key="filter.key" :label="filter.label">
+        <template #default="{ close }">
+          <label>{{ filter.label }}
+            <select :value="filters[filter.key]" @change="changeQuickFilter(filter.key, $event); close(true)">
+              <option value="">All</option>
+              <option v-for="option in filter.values" :key="option" :value="option">{{ label(option) }}</option>
+            </select>
+          </label>
+        </template>
+      </Popover>
+    </div>
+    <details class="inbox-more-filters">
+      <summary>More filters</summary>
+      <div class="feedback-filters">
+        <label>Branch<select v-model="filters.branch_id" @change="filters.department_id = ''; load()"><option value="">All branches</option><option v-for="item in directory.branches" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
+        <label>Department<select @change="load()" v-model="filters.department_id"><option value="">All departments</option><option v-for="item in filterDepartments" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
+        <label>Status<select @change="load()" v-model="filters.status"><option value="">All statuses</option><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
+        <label>From<input @change="load()" v-model="filters.from" type="date"></label>
+        <label>To<input @change="load()" v-model="filters.to" type="date" :min="filters.from || undefined"></label>
+      </div>
+    </details>
+    <ul v-if="chips.length" class="queue-chips" aria-label="Active feedback filters">
+      <li v-for="chip in chips" :key="chip.key">
+        <FilterChip :label="chip.text" removable @remove="removeFilter(chip.key)" />
+      </li>
+    </ul>
+  </form>
+
+  <div class="view-switch structure-editor" role="group" aria-label="Feedback view">
+    <button :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
+    <button :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
+  </div>
+  <div v-if="loading" role="status"><span class="sr-only">Loading feedback…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
+  <EmptyState v-else-if="!feedback.length && !error" title="No feedback matches the selected filters." icon="inbox" />
+  <template v-else>
+    <form v-if="checked.length" @submit.prevent="applyBulk">
+      <BulkBar :count="checked.length">
+        <label>Status for selected<select v-model="bulkStatus"><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
+        <button class="primary" :disabled="busy">Update {{ checked.length }} selected</button>
+      </BulkBar>
+    </form>
+    <ul v-if="view === 'list'" class="ui-card staff-feedback-list" aria-label="Feedback records">
+      <ListRow v-for="record in feedback" :key="record.reference" :selected="detail?.reference === record.reference">
+        <template #leading>
+          <div class="staff-feedback-leading">
+            <label v-if="canBulkTriage" class="check-label">
+              <input v-model="checked" type="checkbox" :value="record.reference"><span class="sr-only">Select feedback {{ record.reference }}</span>
+            </label>
+            <span class="ui-icon-tile"><Icon :name="feedbackSourceIcon(record.source)" /></span>
+          </div>
+        </template>
+        <button type="button" class="text-button staff-two-lines" :aria-pressed="detail?.reference === record.reference"
+          @click="open(record.reference)">{{ record.preview }}</button>
+        <small class="staff-record-meta">
+          <span :title="record.reference">{{ shortReference('FB', record.reference) }}</span> · {{ label(record.source) }}
+          <template v-if="formatDate(record.created_at)"> · <time :datetime="record.created_at">{{ formatDate(record.created_at) }}</time></template>
+        </small>
+        <template #trailing>
+          <div class="staff-feedback-badges"><StatusBadge :label="label(record.priority)" :tone="priorityTone(record.priority)" />
+            <StatusBadge :label="label(record.sentiment)" :tone="record.sentiment === 'unclassified' ? 'neutral' : 'accent'" />
+          </div>
+        </template>
+      </ListRow>
+    </ul>
+    <div v-else class="kanban-board structure-editor">
+      <section v-for="lane in lanes" :key="lane.status" class="panel board-lane">
+        <div class="board-lane-heading"><h2>{{ label(lane.status) }}</h2><span class="lane-count" :aria-label="lane.rows.length + ' on this page'">{{ lane.rows.length }}</span></div>
+        <p v-if="!lane.rows.length" class="lane-empty">No feedback on this page</p>
+        <ul v-else class="record-list">
+          <li v-for="record in lane.rows" :key="record.reference">
+            <button class="text-button feedback-message" @click="open(record.reference)">{{ record.preview }}</button>
+            <span>{{ branchName(record.branch_id) }} · {{ label(record.priority) }}</span>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </template>
+  <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Feedback pages">
+    <button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button>
+    <span>Page {{ page }}</span>
+    <button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button>
+  </nav>
+  </SegmentedTabs>
+  </section>
+  <div v-if="detailLoading" class="ui-card staff-preview" role="status"><span class="sr-only">Loading feedback detail…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
+  <section v-else-if="detail" class="panel feedback-detail staff-preview" aria-label="Feedback detail">
+    <div class="section-heading"><h2 ref="detailHeading" tabindex="-1">Feedback detail</h2>
+      <StatusBadge :label="label(detail.priority) + ' priority'" :tone="priorityTone(detail.priority)" /><button class="secondary" @click="closeDetail">Close detail</button></div>
+    <p>{{ branchName(detail.branch_id) }} · {{ label(detail.source) }}<template v-if="formatDate(detail.created_at)"> · <time :datetime="detail.created_at">{{ formatDate(detail.created_at) }}</time></template></p>
+    <p><code :title="detail.reference">{{ shortReference('FB', detail.reference) }}</code></p>
+    <blockquote class="feedback-message staff-feedback-quote">{{ detail.message }}</blockquote>
     <section class="case-progress" aria-label="Feedback follow-up">
       <h3>Follow-up</h3>
       <template v-if="detail.case_reference">
@@ -330,7 +486,7 @@ async function translate(reference: string) {
       </template>
       <template v-else-if="detail.can_create_case">
         <p>No case is linked yet. Open a case if this feedback needs follow-up.</p>
-        <RouterLink :to="{ path: '/casework', query: { feedback: detail.reference } }">Open or create case</RouterLink>
+        <RouterLink class="ui-button ui-button--primary" :to="{ path: '/casework', query: { feedback: detail.reference } }">Create case</RouterLink>
       </template>
       <p v-else>Follow-up details will appear here when you have access to the linked case.</p>
     </section>
@@ -376,7 +532,7 @@ async function translate(reference: string) {
       <p v-if="recommendation">From feedback context · {{ label(recommendation.sentiment) }} · {{ label(recommendation.priority) }} priority</p>
       <p v-else-if="detail.analysis_state && !['ready', 'reviewed', 'failed'].includes(detail.analysis_state)">Analysis is queued or running.</p>
       <div class="button-row">
-        <button v-if="detail.can_triage && !editingTriage" type="button" class="secondary" @click="editTriage">Edit triage</button>
+        <button v-if="detail.can_triage && !editingTriage" type="button" class="secondary" @click="editTriage">Classify manually</button>
         <button v-if="!editingTriage && detail.analysis_state && !recommendation" type="button" class="secondary" @click="open(detail.reference)">Refresh classification</button>
         <RouterLink v-if="recommendation" :to="{ path: '/feedback-analysis', query: { record: detail.reference } }">View classification details</RouterLink>
       </div>
@@ -392,82 +548,21 @@ async function translate(reference: string) {
     </form>
     <h3 v-if="detail.duplicates.length">Possible duplicates</h3>
     <ul v-if="detail.duplicates.length" class="record-list">
-      <li v-for="item in detail.duplicates" :key="item.reference"><button class="text-button" @click="open(item.reference)">{{ item.reference }}</button><span>{{ label(item.status) }}</span></li>
+      <li v-for="item in detail.duplicates" :key="item.reference"><button class="text-button" @click="open(item.reference)" :title="item.reference">{{ shortReference('FB', item.reference) }}</button><span>{{ label(item.status) }}</span></li>
     </ul>
     <h3>Activity and internal notes</h3>
     <ul class="record-list">
-      <li v-for="(event, index) in detail.events" :key="index"><span>{{ event.note ?? label(event.action) }}</span><time>{{ formatDate(event.occurred_at) }}</time></li>
+      <li v-for="(event, index) in detail.events" :key="index"><span>{{ event.note ?? label(event.action) }}</span><time v-if="formatDate(event.occurred_at)" :datetime="event.occurred_at">{{ formatDate(event.occurred_at) }}</time></li>
     </ul>
     <form v-if="detail.can_triage" @submit.prevent="addNote">
       <label>Internal note<textarea v-model="note" maxlength="2000" rows="3"></textarea></label>
       <button class="secondary" :disabled="busy || !note.trim()">Add note</button>
     </form>
   </section>
-
-  <template v-if="!detail && !intakeForm">
-  <form class="panel inbox-toolbar structure-editor" @submit.prevent="load(); advancedFiltersOpen = false">
-    <div class="inbox-search">
-    <label>Search feedback <input ref="inboxSearch" v-model="filters.q" type="search" maxlength="120" placeholder="Keywords or reference"></label>
-      <button type="submit" class="secondary" :disabled="loading">Apply filters</button>
-      <button type="button" class="secondary" :aria-expanded="advancedFiltersOpen" aria-controls="feedback-filters" @click="advancedFiltersOpen = !advancedFiltersOpen">Filters</button>
-    </div>
-    <div v-show="advancedFiltersOpen" id="feedback-filters" class="feedback-filters">
-      <label>Branch<select v-model="filters.branch_id" @change="filters.department_id = ''"><option value="">All branches</option><option v-for="item in directory.branches" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-      <label>Department<select v-model="filters.department_id"><option value="">All departments</option><option v-for="item in filterDepartments" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-      <label>Source<select v-model="filters.source"><option value="">All sources</option><option v-for="value in sources" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>Status<select v-model="filters.status"><option value="">All statuses</option><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>Sentiment<select v-model="filters.sentiment"><option value="">All sentiments</option><option v-for="value in sentiments" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>Priority<select v-model="filters.priority"><option value="">All priorities</option><option v-for="value in priorities" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>From<input v-model="filters.from" type="date"></label>
-      <label>To<input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
-    </div>
-    <ul v-if="chips.length" class="queue-chips" aria-label="Active feedback filters">
-      <li v-for="chip in chips" :key="chip.key">
-        <button type="button" :aria-label="'Remove filter ' + chip.text" :disabled="loading" @click="removeFilter(chip.key)">{{ chip.text }} <span aria-hidden="true">×</span></button>
-      </li>
-    </ul>
-  </form>
-
-  <div class="view-switch structure-editor" role="group" aria-label="Feedback view">
-    <button :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
-    <button :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
+  <aside v-else class="ui-card staff-preview staff-preview-empty" aria-label="Feedback preview">
+    <EmptyState title="Select feedback to preview" icon="inbox" />
+  </aside>
   </div>
-  <p v-if="loading" role="status">Loading feedback…</p>
-  <p v-else-if="!feedback.length">No feedback matches the selected filters.</p>
-  <template v-else>
-    <form v-if="checked.length" class="button-row structure-editor" @submit.prevent="applyBulk">
-      <label>Status for selected<select v-model="bulkStatus"><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <button class="primary" :disabled="busy">Update {{ checked.length }} selected</button>
-    </form>
-    <ul v-if="view === 'list'" class="record-list feedback-records">
-      <li v-for="record in feedback" :key="record.reference">
-        <label v-if="canBulkTriage" class="check-label"><input v-model="checked" type="checkbox" :value="record.reference"><span class="sr-only">Select feedback {{ record.reference }}</span></label>
-        <div>
-          <button class="text-button feedback-message" @click="open(record.reference)">{{ record.preview }}</button>
-          <p>{{ branchName(record.branch_id) }} · {{ label(record.source) }} · {{ formatDate(record.created_at) }}</p>
-        </div>
-        <span class="queue-status" :class="{ 'queue-urgent': record.priority === 'urgent' || record.priority === 'high' }">{{ label(record.status) }} · {{ label(record.sentiment) }} · {{ label(record.priority) }}</span>
-      </li>
-    </ul>
-    <div v-else class="kanban-board structure-editor">
-      <section v-for="lane in lanes" :key="lane.status" class="panel board-lane">
-        <div class="board-lane-heading"><h2>{{ label(lane.status) }}</h2><span class="lane-count" :aria-label="lane.rows.length + ' on this page'">{{ lane.rows.length }}</span></div>
-        <p v-if="!lane.rows.length" class="lane-empty">No feedback on this page</p>
-        <ul v-else class="record-list">
-          <li v-for="record in lane.rows" :key="record.reference">
-            <button class="text-button feedback-message" @click="open(record.reference)">{{ record.preview }}</button>
-            <span>{{ branchName(record.branch_id) }} · {{ label(record.priority) }}</span>
-          </li>
-        </ul>
-      </section>
-    </div>
-  </template>
-  <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Feedback pages">
-    <button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button>
-    <span>Page {{ page }}</span>
-    <button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button>
-  </nav>
-  </template>
 </template>
 
 <style scoped>
