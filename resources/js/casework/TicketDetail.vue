@@ -18,7 +18,7 @@ type Detail = TicketRow & {
   dependencies: { reference: string; title: string; status: string }[]; has_blockers: boolean; activity: Activity[]
 }
 type Attachment = { reference: string; name: string; bytes: number }
-const props = defineProps<{ reference: string; departments: Department[]; categories: Category[]; showDeadlines?: boolean }>()
+const props = defineProps<{ reference: string; departments: Department[]; categories: Category[]; showDeadlines?: boolean; startAssignment?: boolean }>()
 const emit = defineEmits<{ close: []; openCase: [reference: string]; openTicket: [reference: string]; updated: []; returned: [] }>()
 const detail = ref<Detail>()
 const sections = ['Work', 'Deadlines', 'Evidence', 'Activity'] as const
@@ -83,6 +83,7 @@ async function load() {
 onMounted(async () => {
   try {
     await load()
+    if (props.startAssignment && detail.value?.can_assign && !detail.value.assignee && assignable.value) openAssignment()
   } catch (failure) {
     error.value = caseError(failure, 'This ticket could not be loaded.')
   } finally {

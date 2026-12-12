@@ -1,85 +1,198 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../session'
-import WorkflowNoticeSummary, { type WorkflowNotice } from './WorkflowNoticeSummary.vue'
 import { label } from '../casework/types'
+import { feedbackSourceIcon, priorityTone, shortReference, useStaffDate } from '../staff-display'
+import Icon from './Icon.vue'
+import type { WorkflowNotice } from './WorkflowNoticeSummary.vue'
+import { type Tone } from './staff-ui/types'
+import Avatar from './staff-ui/Avatar.vue'
+import Card from './staff-ui/Card.vue'
+import CardHeader from './staff-ui/CardHeader.vue'
+import DataTable from './staff-ui/DataTable.vue'
+import EmptyState from './staff-ui/EmptyState.vue'
+import KpiCard from './staff-ui/KpiCard.vue'
+import ListRow from './staff-ui/ListRow.vue'
+import PageHeader from './staff-ui/PageHeader.vue'
+import Ring from './staff-ui/Ring.vue'
+import StatusBadge from './staff-ui/StatusBadge.vue'
 
-type Work = { reference: string; title: string; priority: string; status: string; department?: string }
+const props = defineProps<{ name: string; branch?: string; canViewReports: boolean }>()
+type Metric = { key: string; label: string; count: number }
+type WorkCase = { reference: string; title: string; priority: string }
+type Feedback = { reference: string; preview: string; priority: string; source: string; created_at: string }
+type TicketBrief = { title: string; assignee: string | null; can_assign: boolean; status: string }
+type Timer = { state: string; due_at: string | null; escalation_level: number }
+type Deadline = { reference: string; title: string; department: string; assignee: string | null; canAssign: boolean; level: number; milestones: number }
 
-const queues = [
-  { key: 'tickets', title: 'My tickets', params: { mine: 1, active: 1 }, query: { view: 'tickets', mine: '1', active: '1' }, empty: 'No active tickets assigned to you.' },
-  { key: 'cases', title: 'My cases', params: { mine: 1, status: 'open' }, query: { view: 'cases', mine: '1', status: 'open' }, empty: 'No open cases owned by you.' },
-] as const
-const records = ref<Partial<Record<'tickets' | 'cases', Work[]>>>({})
-const unavailable = ref<string[]>([])
-const notices = ref<WorkflowNotice[]>()
-const alerts = computed(() => (notices.value ?? []).filter(item => !item.read_at)
-  .sort((first, second) => (second.sla?.level ?? 0) - (first.sla?.level ?? 0)).slice(0, 4))
+const formatDate = useStaffDate()
+const feedback = ref<Feedback[]>()
+const cases = ref<WorkCase[]>()
+const deadlines = ref<Deadline[]>()
+const metrics = ref<Metric[]>()
+const period = ref<{ from: string; to: string }>()
+const canIntake = ref(false)
+const canCreate = ref(false)
+const errors = ref<string[]>([])
+const cards: readonly { key: string; icon: string; tone: Tone; action: string }[] = [
+  { key: 'feedback_new', icon: 'inbox', tone: 'accent', action: 'Triage' },
+  { key: 'tickets_overdue', icon: 'alert', tone: 'danger', action: 'Review' },
+  { key: 'tickets_unassigned', icon: 'user', tone: 'warning', action: 'Assign' },
+  { key: 'cases_open', icon: 'folder', tone: 'success', action: 'Open' },
+]
+const columns = [{ key: 'ticket', label: 'Ticket' }, { key: 'deadline', label: 'Deadline' }, { key: 'assignee', label: 'Assignee' }, { key: 'action', label: 'Action' }]
+const currentDate = computed(() => formatDate(new Date().toISOString()).split(',')[0])
+const dashboardCards = computed(() => cards.flatMap(card => {
+  const metric = metrics.value?.find(item => item.key === card.key)
+  return metric ? [{ ...card, ...metric }] : []
+}))
+const onTime = computed(() => {
+  const open = metrics.value?.find(item => item.key === 'tickets_open')?.count
+  const overdue = metrics.value?.find(item => item.key === 'tickets_overdue')?.count
+  return open && overdue !== undefined && overdue <= open ? { count: open - overdue, open } : undefined
+})
+const isAssignable = (status: string) => ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(status)
 
-function ticketAction(status: string) {
-  return ({
-    open: 'Open ticket',
-    acknowledged: 'Start investigation',
-    in_progress: 'Continue investigation',
-    action_in_progress: 'Continue corrective action',
-    pending_verification: 'Check verification',
-  } as Record<string, string>)[status] ?? 'Open ticket'
+async function deadlineCandidates() {
+  if (props.canViewReports) {
+    try {
+      const { data } = await api.get<{ data: { reference: string; department: string; destination: unknown }[] }>('/api/v1/reports/tickets_overdue')
+      return data.data.filter(row => row.destination).slice(0, 4)
+    } catch {
+      // Direct ticket and SLA access is still available for candidates from notices.
+    }
+  }
+  const { data } = await api.get<{ data: WorkflowNotice[] }>('/api/v1/workflow-notices')
+  const candidates = new Map<string, { reference: string; department: string; level: number }>()
+  for (const notice of data.data) {
+    const reference = notice.ticket_reference
+    if (!reference || !notice.ticket || !notice.sla?.level || notice.ticket.status === 'resolved') continue
+    if ((candidates.get(reference)?.level ?? 0) < notice.sla.level) {
+      candidates.set(reference, { reference, department: notice.ticket.department, level: notice.sla.level })
+    }
+  }
+  return [...candidates.values()].sort((a, b) => b.level - a.level).slice(0, 4)
 }
 
-onMounted(async () => {
-  await Promise.all([
-    ...queues.map(async queue => {
-      try {
-        const { data } = await api.get<{ data: Work[] }>('/api/v1/' + queue.key, { params: queue.params })
-        records.value[queue.key] = data.data.slice(0, 4)
-      } catch {
-        unavailable.value.push(queue.key)
-      }
-    }),
-    api.get<{ data: WorkflowNotice[] }>('/api/v1/workflow-notices')
-      .then(({ data }) => { notices.value = data.data })
-      .catch(() => { unavailable.value.push('notices') }),
-  ])
+async function loadDeadlines() {
+  const candidates = await deadlineCandidates()
+  const rows = await Promise.allSettled(candidates.map(async ({ reference, department }) => {
+    const [{ data: detail }, { data: workflow }] = await Promise.all([
+      api.get<{ data: TicketBrief }>('/api/v1/tickets/' + reference),
+      api.get<{ timers: Timer[] }>('/api/v1/tickets/' + reference + '/sla'),
+    ])
+    const breached = workflow.timers.filter(timer => timer.state === 'running' && timer.due_at && Date.parse(timer.due_at) <= Date.now())
+    const ticket = detail.data
+    if (!breached.length || ticket.status === 'resolved') return null
+    return {
+      reference, title: ticket.title, department, assignee: ticket.assignee,
+      canAssign: ticket.can_assign && !ticket.assignee && isAssignable(ticket.status),
+      level: Math.max(...breached.map(timer => timer.escalation_level)), milestones: breached.length,
+    }
+  }))
+  if (rows.some(row => row.status === 'rejected')) errors.value.push('deadline-details')
+  deadlines.value = rows.flatMap(row => row.status === 'fulfilled' && row.value ? [row.value] : [])
+    .sort((a, b) => b.level - a.level || b.milestones - a.milestones)
+}
+
+onMounted(() => {
+  void api.get<{ data: Feedback[]; intake_branches: number[] }>('/api/v1/feedback')
+    .then(({ data }) => { feedback.value = data.data.slice(0, 4); canIntake.value = data.intake_branches.length > 0 })
+    .catch(() => errors.value.push('feedback'))
+  void api.get<{ data: WorkCase[]; create_branches: number[] }>('/api/v1/cases', { params: { mine: 1, status: 'open' } })
+    .then(({ data }) => { cases.value = data.data.slice(0, 4); canCreate.value = data.create_branches.length > 0 })
+    .catch(() => errors.value.push('cases'))
+  void loadDeadlines().catch(() => errors.value.push('deadlines'))
+  if (props.canViewReports) void api.get<{ filters: { from: string; to: string }; metrics: Metric[] }>('/api/v1/reports')
+    .then(({ data }) => { period.value = data.filters; metrics.value = data.metrics })
+    .catch(() => errors.value.push('reports'))
 })
 </script>
 
 <template>
-  <section class="panel workday-panel" aria-labelledby="workday-alerts">
-    <div class="section-heading">
-      <h2 id="workday-alerts">Escalations and updates</h2>
-      <RouterLink to="/workflow-notices">All workflow notices</RouterLink>
+  <div class="staff-workday">
+    <PageHeader title="Staff workspace" :description="['Hello, ' + name, currentDate, branch].filter(Boolean).join(' · ')">
+      <template #actions>
+        <RouterLink v-if="canCreate" class="ui-button ui-button--secondary" :to="{ path: '/casework', query: { view: 'cases', create: '1' } }"><Icon name="plus" />Create case</RouterLink>
+        <RouterLink v-if="canIntake" class="ui-button ui-button--primary" :to="{ path: '/feedback-inbox', query: { record_new: '1' } }"><Icon name="plus" />Record feedback</RouterLink>
+      </template>
+    </PageHeader>
+
+    <p v-if="errors.includes('reports')" role="alert">Performance could not be loaded.</p>
+    <div v-else-if="canViewReports && !metrics" class="staff-kpi-grid" role="status">
+      <span class="sr-only">Loading performance…</span><span v-for="index in 4" :key="index" class="staff-skeleton" aria-hidden="true"></span>
     </div>
-    <p v-if="unavailable.includes('notices')">Notices could not be loaded.</p>
-    <p v-else-if="!notices" role="status">Loading notices…</p>
-    <p v-else-if="!alerts.length">You’re up to date on recent notices.</p>
-    <ul v-else class="record-list">
-      <li v-for="item in alerts" :key="item.id" class="notice-row">
-        <WorkflowNoticeSummary :notice="item" />
-        <RouterLink v-if="item.ticket_reference" :to="{ path: '/casework', query: { ticket: item.ticket_reference, section: item.template.startsWith('sla_') ? 'deadlines' : undefined } }">
-          {{ item.template.startsWith('sla_') ? 'Open deadlines' : 'Open ticket' }}
-        </RouterLink>
-        <RouterLink v-else to="/workflow-notices">Read notice</RouterLink>
+    <ul v-else-if="dashboardCards.length" class="staff-kpi-grid" aria-label="Performance snapshot">
+      <li v-for="card in dashboardCards" :key="card.key">
+        <KpiCard :title="card.label" :value="card.count" :icon="card.icon" :tone="card.tone">
+          <template #action>
+            <RouterLink v-if="card.key === 'feedback_new'" :to="{ path: '/feedback-inbox', query: { status: 'new' } }" aria-label="New feedback awaiting triage">{{ card.action }} →</RouterLink>
+            <RouterLink v-else :to="{ path: '/reports', query: { ...period, metric: card.key } }">{{ card.action }} →</RouterLink>
+          </template>
+        </KpiCard>
       </li>
     </ul>
-  </section>
-  <div class="workday-queues">
-    <section v-for="queue in queues" :key="queue.key" class="panel workday-panel" :aria-labelledby="'daily-' + queue.key">
-      <div class="section-heading">
-        <h2 :id="'daily-' + queue.key">{{ queue.title }}</h2>
-        <RouterLink :to="{ path: '/casework', query: queue.query }">View {{ queue.title.toLowerCase() }}</RouterLink>
+
+    <div class="staff-workday-grid">
+      <div class="staff-b3-stack">
+        <Card aria-label="Escalations and updates">
+          <CardHeader title="Needs action">
+            <template #actions><RouterLink to="/workflow-notices">All workflow notices →</RouterLink></template>
+          </CardHeader>
+          <DataTable label="Tickets with breached deadlines" :columns="columns" :rows="deadlines ?? []" :row-key="row => row.reference"
+            :row-label="row => row.title" :loading="!deadlines && !errors.includes('deadlines')"
+            :error="errors.includes('deadlines') ? 'Notices could not be loaded.' : undefined">
+            <template #loading><span class="sr-only">Loading notices…</span><span class="staff-skeleton" aria-hidden="true"></span></template>
+            <template #empty><EmptyState title="No breached tickets to display" icon="check" /></template>
+            <template #cell="{ row, column }">
+              <template v-if="column.key === 'ticket'">
+                <RouterLink :to="{ path: '/casework', query: { ticket: row.reference, section: 'deadlines' } }">{{ row.title }}</RouterLink>
+                <small class="staff-record-meta"><span :title="row.reference">{{ shortReference('TKT', row.reference) }}</span> · {{ row.department }}</small>
+              </template>
+              <template v-else-if="column.key === 'deadline'">
+                <StatusBadge :label="row.level ? 'Overdue · Level ' + row.level : 'Overdue'" tone="danger" />
+                <small class="staff-record-meta">{{ row.milestones }} {{ row.milestones === 1 ? 'milestone' : 'milestones' }} breached</small>
+              </template>
+              <span v-else-if="column.key === 'assignee'" class="staff-assignment"><Avatar :name="row.assignee" /> {{ row.assignee ?? 'Unassigned' }}</span>
+              <RouterLink v-else-if="row.canAssign" class="ui-button ui-button--primary" :to="{ path: '/casework', query: { ticket: row.reference, section: 'assignment' } }">Assign</RouterLink>
+            </template>
+          </DataTable>
+          <p v-if="errors.includes('deadline-details')" role="alert">Some ticket deadlines could not be loaded.</p>
+        </Card>
+        <RouterLink :to="{ path: '/casework', query: { view: 'tickets', mine: '1', active: '1' } }">View my tickets</RouterLink>
       </div>
-      <p v-if="unavailable.includes(queue.key)">This queue could not be loaded.</p>
-      <p v-else-if="!records[queue.key]" role="status">Loading {{ queue.key }}…</p>
-      <p v-else-if="!records[queue.key]?.length">{{ queue.empty }}</p>
-      <ul v-else class="record-list">
-        <li v-for="item in records[queue.key]" :key="item.reference">
-          <RouterLink :to="{ path: '/casework', query: queue.key === 'cases' ? { case: item.reference } : { ticket: item.reference } }">
-            <strong>{{ item.title }}</strong>
-            <small>{{ queue.key === 'tickets' ? ticketAction(item.status) : 'Check follow-up' }}</small>
-          </RouterLink>
-          <span>{{ item.department ? item.department + ' · ' : '' }}{{ label(item.priority) }} priority</span>
-        </li>
-      </ul>
-    </section>
+
+      <aside class="staff-b3-stack" aria-label="Workspace highlights">
+        <Card v-if="onTime" class="staff-on-time">
+          <Ring label="Tickets on time" :value="onTime.count" :max="onTime.open" :tone="onTime.count === onTime.open ? 'success' : 'danger'" />
+          <div><h2>Tickets on time</h2><p>{{ onTime.count }} of {{ onTime.open }} open tickets without a breached deadline in this reporting period.</p></div>
+        </Card>
+        <Card aria-label="Latest feedback">
+          <CardHeader title="Latest feedback"><template #actions><RouterLink to="/feedback-inbox">Inbox →</RouterLink></template></CardHeader>
+          <p v-if="errors.includes('feedback')" role="alert">Feedback could not be loaded.</p>
+          <div v-else-if="!feedback" role="status"><span class="sr-only">Loading feedback…</span><span class="staff-skeleton"></span></div>
+          <EmptyState v-else-if="!feedback.length" title="No feedback available" icon="inbox" />
+          <ul v-else>
+            <ListRow v-for="item in feedback" :key="item.reference">
+              <template #leading><span class="ui-icon-tile"><Icon :name="feedbackSourceIcon(item.source)" /></span></template>
+              <RouterLink class="staff-two-lines" :to="{ path: '/feedback-inbox', query: { record: item.reference } }">{{ item.preview }}</RouterLink>
+              <small class="staff-record-meta"><StatusBadge :label="label(item.priority)" :tone="priorityTone(item.priority)" /> <time v-if="formatDate(item.created_at)" :datetime="item.created_at">{{ formatDate(item.created_at) }}</time></small>
+            </ListRow>
+          </ul>
+        </Card>
+        <Card aria-label="My cases">
+          <CardHeader title="My cases"><template #actions><RouterLink :to="{ path: '/casework', query: { view: 'cases', mine: '1', status: 'open' } }">View my cases →</RouterLink></template></CardHeader>
+          <p v-if="errors.includes('cases')" role="alert">Cases could not be loaded.</p>
+          <div v-else-if="!cases" role="status"><span class="sr-only">Loading cases…</span><span class="staff-skeleton"></span></div>
+          <EmptyState v-else-if="!cases.length" title="No open cases owned by you." icon="folder" />
+          <ul v-else>
+            <ListRow v-for="item in cases" :key="item.reference">
+              <RouterLink :to="{ path: '/casework', query: { case: item.reference } }">{{ item.title }}</RouterLink>
+              <template #trailing><StatusBadge :label="label(item.priority)" :tone="priorityTone(item.priority)" /></template>
+            </ListRow>
+          </ul>
+        </Card>
+      </aside>
+    </div>
   </div>
 </template>

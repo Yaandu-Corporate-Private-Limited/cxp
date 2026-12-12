@@ -11,6 +11,7 @@ import '@fontsource-variable/montserrat'
 import '../css/app.css'
 import '../css/staff-shell.css'
 import '../css/staff-components.css'
+import '../css/staff-feedback.css'
 
 const router = createRouter({
   history: createWebHistory(),

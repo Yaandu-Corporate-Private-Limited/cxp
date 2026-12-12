@@ -206,6 +206,8 @@ onMounted(async () => {
       openTicket(route.query.ticket)
     } else if (typeof route.query.case === 'string' && /^[0-9A-Z]{26}$/.test(route.query.case)) {
       await openCase(route.query.case)
+    } else if (route.query.create === '1' && createBranches.value.length) {
+      await startCase()
     } else if (typeof route.query.feedback === 'string' && createBranches.value.length) {
       await startCase()
       draft.value.feedback_reference = route.query.feedback
@@ -339,7 +341,7 @@ function closeTicket() {
     <div class="button-row"><button class="primary" :disabled="busy">Save case</button><button type="button" class="secondary" @click="creating = false">Cancel</button></div>
   </form>
 
-  <TicketDetail v-if="selectedTicket" :key="selectedTicket" :reference="selectedTicket" :show-deadlines="route.query.ticket === selectedTicket && route.query.section === 'deadlines'" :departments="directory.departments" :categories="directory.categories"
+  <TicketDetail v-if="selectedTicket" :key="selectedTicket" :reference="selectedTicket" :show-deadlines="route.query.ticket === selectedTicket && route.query.section === 'deadlines'" :start-assignment="route.query.ticket === selectedTicket && route.query.section === 'assignment'" :departments="directory.departments" :categories="directory.categories"
     @close="closeTicket" @open-case="openCase" @open-ticket="openTicket" @updated="load(page)" @returned="returnedAssignment" />
   <p v-else-if="openingCase" role="status">Loading case…</p>
   <section v-else-if="detail" class="panel feedback-detail structure-editor" aria-labelledby="case-heading">

@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
+import { useStaffDate } from '../staff-display'
+import Icon from '../components/Icon.vue'
+import Card from '../components/staff-ui/Card.vue'
+import CardHeader from '../components/staff-ui/CardHeader.vue'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
+import ListRow from '../components/staff-ui/ListRow.vue'
+import FormField from '../components/staff-ui/FormField.vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
+const formatDate = useStaffDate()
 
 type Channel = { id: number; public_key: string; name: string; kind: 'qr' | 'widget'; branch_id: number; department_id: number | null; active: boolean; retention_days: number; website_origin: string | null; last_received_at?: string | null }
 type Branch = { id: number; name: string }
@@ -38,13 +47,38 @@ onMounted(async () => {
   }
 })
 
+async function qrImage(channel: Channel) {
+  const { default: QRCode } = await import('qrcode')
+  return QRCode.toDataURL(channelLink(channel), { width: 320, margin: 3 })
+}
+
+async function downloadQr(channel: Channel) {
+  try {
+    const anchor = document.createElement('a')
+    anchor.href = await qrImage(channel)
+    anchor.download = 'feedback-qr.png'
+    anchor.click()
+  } catch {
+    error.value = 'The QR image could not be generated.'
+  }
+}
+
+async function copyLink(channel: Channel) {
+  try {
+    await navigator.clipboard.writeText(channelLink(channel))
+    notice.value = 'Feedback link copied.'
+  } catch {
+    await select(channel)
+    error.value = 'The link could not be copied. Copy it from the feedback form link below.'
+  }
+}
+
 async function select(channel: Channel) {
   editing.value = { ...channel, active: Boolean(channel.active) }
   qr.value = ''
   if (channel.kind === 'qr') {
     try {
-      const { default: QRCode } = await import('qrcode')
-      const image = await QRCode.toDataURL(channelLink(channel), { width: 320, margin: 3 })
+      const image = await qrImage(channel)
       if (editing.value?.id === channel.id) qr.value = image
     } catch {
       error.value = 'The QR image could not be generated. The feedback link is available below.'
@@ -85,23 +119,31 @@ async function save() {
   </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
-  <p v-if="!data && !error" role="status">Loading channels…</p>
+  <div v-if="!data && !error" role="status"><span class="sr-only">Loading channels…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
   <template v-if="data">
-    <div class="channel-workspace" :class="{ 'with-directory': data.channels.length }">
-      <section v-if="data.channels.length || !branches.length" class="panel workspace-surface">
-        <div class="section-heading"><h2>Channels</h2><button v-if="branches.length" class="secondary" @click="editing = null; qr = ''">New channel</button></div>
-        <p v-if="!data.channels.length">No QR or widget channels are available.</p>
-        <ul class="record-list">
-          <li v-for="channel in data.channels" :key="channel.id">
+    <div class="channel-workspace">
+      <Card aria-label="Channels">
+        <CardHeader title="Channels">
+          <template v-if="branches.length" #actions><button type="button" class="secondary" @click="editing = null; qr = ''">New channel</button></template>
+        </CardHeader>
+        <EmptyState v-if="!data.channels.length" title="No QR or widget channels are available." icon="qr" />
+        <ul v-else class="staff-channel-list">
+          <ListRow v-for="channel in data.channels" :key="channel.id" :selected="editing?.id === channel.id">
+            <template #leading><span class="ui-icon-tile"><Icon :name="channel.kind === 'qr' ? 'qr' : 'inbox'" /></span></template>
             <button type="button" class="text-button" :aria-pressed="editing?.id === channel.id" @click="select(channel)">{{ channel.name }}</button>
-            <span>{{ channel.kind === 'qr' ? 'QR' : 'Widget' }} · {{ channel.active ? 'Active' : 'Disabled' }}</span>
-          </li>
+            <small class="staff-record-meta">{{ channel.kind === 'qr' ? 'QR' : 'Widget' }} · {{ channel.retention_days }} days</small>
+            <StatusBadge :label="channel.active ? 'Active' : 'Disabled'" :tone="channel.active ? 'success' : 'neutral'" />
+            <template #trailing><div class="ui-actions">
+              <button v-if="channel.kind === 'qr'" type="button" class="secondary" :aria-label="'Download QR for ' + channel.name" @click="downloadQr(channel)">Download QR</button>
+              <button type="button" class="secondary" :aria-label="'Copy link for ' + channel.name" @click="copyLink(channel)">Copy link</button>
+            </div></template>
+          </ListRow>
         </ul>
-      </section>
+      </Card>
       <form v-if="editing || branches.length" class="panel task-form workspace-reveal" @submit.prevent="save">
         <h2>{{ editing?.name ?? 'Create channel' }}</h2>
         <template v-if="editing">
-          <p v-if="editing.last_received_at">Last feedback {{ new Date(editing.last_received_at).toLocaleString() }}</p>
+          <p v-if="editing.last_received_at && formatDate(editing.last_received_at)">Last feedback <time :datetime="editing.last_received_at">{{ formatDate(editing.last_received_at) }}</time></p>
           <p v-if="editing.website_origin">Allowed website {{ editing.website_origin }}</p>
           <a :href="link" target="_blank" rel="noopener">Open feedback form</a>
           <template v-if="qr">
@@ -122,7 +164,12 @@ async function save() {
           </label>
           <label v-if="kind === 'widget'">Allowed website origin <input v-model="website" type="url" placeholder="https://example.com" required></label>
         </div>
-        <label>Retention days <input v-if="editing" v-model.number="editing.retention_days" type="number" min="1" max="365" required><input v-else v-model.number="retention" type="number" min="1" max="365" required></label>
+        <FormField label="Retention days" hint="Feedback from this channel is removed after this period. Confirm the period with your privacy owner.">
+          <template #default="{ control }">
+            <input v-if="editing" v-model.number="editing.retention_days" v-bind="control" type="number" min="1" max="365" required>
+            <input v-else v-model.number="retention" v-bind="control" type="number" min="1" max="365" required>
+          </template>
+        </FormField>
         <button class="primary" :disabled="busy">{{ editing ? 'Save channel' : 'Create channel' }}</button>
       </form>
     </div>
@@ -132,6 +179,6 @@ async function save() {
 <style scoped>
 .channel-workspace { display: grid; gap: .875rem; align-items: start; }
 @media (min-width: 1040px) {
-  .channel-workspace.with-directory { grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.65fr); }
+  .channel-workspace { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
 </style>

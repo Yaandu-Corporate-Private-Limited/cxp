@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 import type { WorkflowNotice } from '../components/WorkflowNoticeSummary.vue'
+import { staffTimezone } from '../staff-display'
 import DailyWork from '../components/DailyWork.vue'
 import Icon from '../components/Icon.vue'
 import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
@@ -38,6 +39,8 @@ const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
+const timezone = computed(() => settings.value?.timezone)
+provide(staffTimezone, timezone)
 const theme = computed(() => {
   const brand = session.staff?.branding
   const fonts = { system: 'system-ui, sans-serif', serif: 'Georgia, serif', montserrat: '"Montserrat Variable", system-ui, sans-serif' }
@@ -52,13 +55,6 @@ const theme = computed(() => {
 })
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
-const performanceKeys = ['tickets_overdue', 'feedback_critical', 'cases_reopened']
-const performanceMetrics = computed(() => {
-  const metrics = performance.value?.metrics ?? []
-  const attention = metrics.filter(metric => performanceKeys.includes(metric.key) && metric.count > 0)
-  return [...attention, ...metrics.filter(metric => !attention.includes(metric))].slice(0, 2)
-})
-const today = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
 const page = computed(() => route.path)
 const systemPages = ['/workflow-policies', '/operations', '/notification-templates', '/integration-connections']
 const ticketsSelected = computed(() => route.query.view === 'tickets' || route.query.view === 'kanban' || typeof route.query.ticket === 'string')
@@ -170,10 +166,13 @@ onMounted(async () => {
         .then(({ data }) => { performance.value = data })
         .catch(() => { performance.value = undefined })
     }
-    if (page.value === '/settings' && session.staff?.canManageOrganisation) {
-      const { data } = await api.get<SettingsResponse>('/api/v1/organisation/settings')
-      settings.value = data.data
-      settingsOptions.value = data.options
+    if (session.staff?.canManageOrganisation && ['/settings', '/', '/feedback-inbox', '/feedback-analysis', '/feedback-channels'].includes(page.value)) {
+      const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
+        settings.value = data.data
+        settingsOptions.value = data.options
+      })
+      if (page.value === '/settings') await loadSettings
+      else void loadSettings.catch(() => undefined)
     }
   } catch (failure) {
     if ((failure as { response?: { status?: number } }).response?.status === 401) {
@@ -519,32 +518,7 @@ function revoke() {
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
             <template v-else>
-              <div class="workday-heading">
-                <h1>Staff workspace</h1>
-                <p>{{ today }}</p>
-              </div>
-              <div class="workday-flow" aria-label="Feedback to resolution">
-                <RouterLink :to="{ path: '/feedback-inbox', query: { status: 'new' } }"><strong>Intake</strong><small>New feedback awaiting triage</small></RouterLink>
-                <RouterLink :to="{ path: '/casework', query: { view: 'cases', status: 'open' } }"><strong>Coordinate</strong><small>Open cases and departmental routing</small></RouterLink>
-                <RouterLink :to="{ path: '/casework', query: { view: 'tickets', active: '1' } }"><strong>Resolve</strong><small>Active departmental tickets</small></RouterLink>
-                <RouterLink :to="{ path: '/casework', query: { view: 'cases', response_review: '1' } }"><strong>Respond</strong><small>Customer responses awaiting your review</small></RouterLink>
-              </div>
-              <DailyWork />
-                <section v-if="session.staff.canViewReports" class="panel workday-panel performance-brief" aria-labelledby="performance-work">
-                  <div class="brief-heading"><h2 id="performance-work">Performance</h2><Icon class="brief-icon" name="chart" /></div>
-                  <template v-if="performance && performanceMetrics.length">
-                    <p class="brief-period"><time :datetime="performance.filters.from">{{ performance.filters.from }}</time> – <time :datetime="performance.filters.to">{{ performance.filters.to }}</time> UTC</p>
-                    <ul class="brief-metrics" aria-label="Performance snapshot">
-                      <li v-for="metric in performanceMetrics" :key="metric.key">
-                        <RouterLink :to="{ path: '/reports', query: { ...performance.filters, metric: metric.key } }">
-                          <strong>{{ metric.count }}</strong><span>{{ metric.label }}</span>
-                        </RouterLink>
-                      </li>
-                    </ul>
-                  </template>
-                  <RouterLink class="workday-link" to="/dashboards"><span class="workday-icon"><Icon name="chart" /></span><span><strong>Role dashboards</strong><small>See performance for your role.</small></span><Icon name="arrow" /></RouterLink>
-                  <RouterLink class="workday-link" to="/reports"><span class="workday-icon"><Icon name="operations" /></span><span><strong>Reports and actions</strong><small>Investigate trends and work queues.</small></span><Icon name="arrow" /></RouterLink>
-                </section>
+              <DailyWork :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
             </template>
           </template>
         </template>

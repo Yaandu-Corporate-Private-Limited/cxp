@@ -73,3 +73,28 @@ git diff --cached --check           exit 0
 ```
 
 The gallery covers button and badge variants, table loading, empty and error states, filter removal, progress and workflow states, and form errors. Playwright exercised desktop and mobile tab navigation, menu navigation, focus return, and row selection. Desktop and mobile screenshots were checked. A filter chip spacing defect found in the screenshots was fixed and the final suite passed. The first Vitest run exposed an SSR assertion that treated Vue hydration comments as content. The assertion now checks rendered markup after filtering those comments. Main JS gzip remains 139.75 kB against the 158.286 kB ceiling. These primitives are ready for page integration in the following batches. Hosted CI is pending a push.
+
+## B3 Workspace and feedback
+
+```sh
+npm run typecheck && npm test && npm run build
+YAANDU_BROWSER_PORT=8342 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b3-check YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/feedback-redesign.spec.ts --reporter=line
+YAANDU_ROUTING_FIXTURE=1 YAANDU_BROWSER_PORT=8341 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b3-routing YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/routing.spec.ts --project desktop --reporter=line
+git diff --cached --check
+```
+
+```text
+vue-tsc --noEmit                    exit 0
+Test Files  3 passed (3)
+Tests  16 passed (16)
+✓ 251 modules transformed.
+public/build/assets/main-CDKbbvB2.js                                    490.56 kB │ gzip: 146.38 kB
+✓ built in 696ms
+3 passed (25.7s)
+1 passed (10.8s)
+git diff --cached --check           exit 0
+```
+
+The walkthrough covers Workspace metrics and deep links, inbox tabs and quick filters, record preview and manual classification, AI review acceptance, and channel creation and QR download. It checks viewport overflow and uncaught page errors at desktop, tablet and mobile sizes. The routing regression passed before the final mobile CSS adjustment. The initial browser attempt was blocked by a stale Vite hot marker left by the development gallery. After clearing that marker, the walkthrough passed. Screenshot inspection identified tight mobile channel rows. The final gallery of B3 screenshots verifies the channel actions now wrap below the channel details.
+
+The main JS gzip is 146.38 kB against the 158.286 kB ceiling. The longer staff administration walkthrough was outside this targeted run. Hosted CI is pending a push. See the [redesign gaps](../design/redesign-gaps.md) for unavailable fields and the scope of derived metrics.
