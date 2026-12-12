@@ -129,8 +129,8 @@ test('verified administrator can navigate and persist organisation settings', as
   await openStaffScreen(page, 'Workspace')
   await page.getByRole('link', { name: /New feedback awaiting triage/ }).click()
   await expect(page.getByRole('button', { name: 'Remove filter Status: New' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAttribute('aria-expanded', 'false')
-  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toBeHidden()
+  await page.getByText('More filters', { exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Remove filter Status: New' }).click()
   await expect(page.getByRole('button', { name: 'Remove filter Status: New' })).toHaveCount(0)
@@ -308,7 +308,6 @@ test('verified administrator can navigate and persist organisation settings', as
 
     await openStaffScreen(page, 'Feedback inbox')
     await page.getByRole('searchbox', { name: 'Search feedback', exact: true }).fill(feedbackText, { timeout: 8_000 })
-    await page.getByRole('button', { name: 'Apply filters' }).click()
     await page.route('**/api/v1/feedback/' + receipt.reference, async route => {
       const response = await route.fetch()
       const body = await response.json()

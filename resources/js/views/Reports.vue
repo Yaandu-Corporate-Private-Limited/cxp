@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { staffReportDay, staffReportPeriod, useStaffDate } from '../staff-display'
 import axios from 'axios'
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
@@ -80,7 +81,7 @@ const activeScope = computed(() => {
   const applied = summary.value?.filters
   if (!applied) return []
   return [
-    applied.from + ' – ' + applied.to + ' UTC',
+    staffReportPeriod(applied.from, applied.to),
     summary.value?.branches.find(branch => branch.id === applied.branch_id)?.name ?? 'All branches',
     summary.value?.departments.find(dept => dept.id === applied.department_id)?.name ?? 'All departments',
   ]
@@ -90,7 +91,7 @@ function sentimentShare(count: number) {
   const total = summary.value?.sentiment_distribution.total ?? 0
   return total === 0 ? 0 : Math.round(count * 1000 / total) / 10
 }
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+const formatDate = useStaffDate()
 
 function baseQuery(values: Partial<Filters> = routeFilters()): LocationQueryRaw {
   return { from: values.from || undefined, to: values.to || undefined, branch_id: values.branch_id, department_id: values.department_id }
@@ -457,7 +458,7 @@ async function exportRows() {
         </div>
         <p>{{ active.definition }}</p>
         <p v-if="detailFilters && (detailContext || detailFilters.from !== summary.filters.from || detailFilters.to !== summary.filters.to)" class="record-scope">
-          <strong v-if="detailContext">{{ detailContext }} · </strong>{{ detailFilters.from }} – {{ detailFilters.to }} UTC
+          <strong v-if="detailContext">{{ detailContext }} · </strong>{{ staffReportPeriod(detailFilters.from, detailFilters.to) }}
         </p>
         <button v-if="session.staff?.features.report_comparisons" type="button" class="secondary" :disabled="comparing || loading || loadingRows" @click="compare">Compare with previous period</button>
         <p v-if="comparing" role="status">Loading period comparison…</p>
@@ -471,11 +472,11 @@ async function exportRows() {
             <li v-for="(period, name) in { Current: comparison.current, Previous: comparison.previous }" :key="name">
               <strong>{{ name }} · {{ period.count }}</strong>
               <div class="period-track" aria-hidden="true"><span :style="{ width: periodWidth(period.count, comparison) }"></span></div>
-              <p>{{ period.filters.from }} through {{ period.filters.to }} UTC</p>
+              <p>{{ staffReportPeriod(period.filters.from, period.filters.to) }}</p>
               <button type="button" class="text-button" :disabled="loading || loadingRows || comparing" @click="openPeriod(period)">View {{ name.toLowerCase() }} records</button>
               <details>
                 <summary>{{ name }} daily counts</summary>
-                <ul class="record-list"><li v-for="day in period.daily" :key="day.date"><time :datetime="day.date">{{ day.date }}</time><span>{{ day.count }}</span></li></ul>
+                <ul class="record-list"><li v-for="day in period.daily" :key="day.date"><time :datetime="day.date">{{ staffReportDay(day.date) }}</time><span>{{ day.count }}</span></li></ul>
               </details>
             </li>
           </ul>
@@ -492,7 +493,7 @@ async function exportRows() {
               </div>
               <div>
                 <span>{{ label(row.status) }}<template v-if="row.rating !== null"> · {{ row.rating }}/5</template></span>
-                <time :datetime="row.event_time">{{ date.format(new Date(row.event_time)) }} UTC</time>
+                <time :datetime="row.event_time">{{ formatDate(row.event_time) }}</time>
               </div>
             </li>
           </ul>
@@ -543,7 +544,6 @@ async function exportRows() {
 .report-attention p { margin-bottom: 0; }
 .report-trends { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: .875rem; margin-top: .75rem; align-items: start; }
 .metric-search { margin-top: .75rem; max-width: 24rem; }
-.metric-results { margin-bottom: 0; }
 @media (max-width: 810px) { .report-trends { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) {
   .reports-navigation > * { padding-inline: .5rem; }

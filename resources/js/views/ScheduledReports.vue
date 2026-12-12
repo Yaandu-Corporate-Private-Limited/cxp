@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { staffReportPeriod, useStaffDate } from '../staff-display'
 import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
 import EmptyState from '../components/staff-ui/EmptyState.vue'
 import { computed, onMounted, ref } from 'vue'
@@ -20,6 +21,7 @@ const error = ref('')
 const notice = ref('')
 const busy = ref(false)
 const requestOpen = ref(false)
+const formatDate = useStaffDate()
 const scheduleViews = [{ key: 'pending', title: 'Pending approval' }, { key: 'approved', title: 'Active' }, { key: 'disabled', title: 'Disabled' }, { key: 'runs', title: 'Run history' }] as const
 const scheduleTabs = scheduleViews.map(view => ({ id: view.key, label: view.title }))
 function selectSchedule(id: string) {
@@ -118,7 +120,7 @@ function decide(id: number, action: 'approve' | 'disable') {
             <strong>{{ data.metrics[schedule.metric] }}</strong>
             <p>{{ schedule.branch }} · {{ schedule.owner }}</p>
             <p>{{ label(schedule.frequency) }} · {{ label(schedule.channel) }} · {{ label(schedule.state) }}</p>
-            <p v-if="schedule.next_at">Next run {{ schedule.next_at.slice(0, 16).replace('T', ' ') }} UTC</p>
+            <p v-if="schedule.next_at">Next run {{ formatDate(schedule.next_at) }}</p>
           </div>
           <div class="button-row">
             <button v-if="schedule.state === 'pending' && schedule.can_approve" class="primary" :disabled="busy" @click="decide(schedule.id, 'approve')">Approve schedule</button>
@@ -134,7 +136,7 @@ function decide(id: number, action: 'approve' | 'disable') {
         <li v-for="run in data.runs" :key="run.id">
           <div>
             <strong>{{ data.metrics[run.metric] }} · {{ run.record_count }}</strong>
-            <p>{{ run.branch }} · {{ run.period_from }} through {{ run.period_to }} UTC</p>
+            <p>{{ run.branch }} · {{ staffReportPeriod(run.period_from, run.period_to) }}</p>
             <p v-if="run.email_state !== 'none'">Email {{ label(run.email_state).toLowerCase() }}</p>
           </div>
         </li>

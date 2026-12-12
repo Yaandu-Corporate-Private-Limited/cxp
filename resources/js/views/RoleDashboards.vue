@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { staffReportPeriod } from '../staff-display'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
 import Popover from '../components/staff-ui/Popover.vue'
@@ -49,7 +50,7 @@ onMounted(() => load())
       <section class="panel role-intro" aria-labelledby="role-title">
         <div>
           <h2 id="role-title">{{ title }} dashboard</h2>
-          <p>{{ dashboard.filters.from }} through {{ dashboard.filters.to }} UTC</p>
+          <p>{{ staffReportPeriod(dashboard.filters.from, dashboard.filters.to) }}</p>
         </div>
         <Popover v-if="dashboard.roles.length > 1" label="Dashboard role">
           <template #default="{ close }">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { staffReportPeriod } from '../staff-display'
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
@@ -160,7 +161,7 @@ function remove() {
 
     <section v-if="preview" class="panel workspace-surface report-output workspace-reveal" aria-labelledby="report-output">
       <h2 id="report-output">Report results</h2>
-      <p>{{ preview.filters.from }} through {{ preview.filters.to }} UTC</p>
+      <p>{{ staffReportPeriod(preview.filters.from, preview.filters.to) }}</p>
       <ul class="record-list">
         <li v-for="metric in preview.metrics" :key="metric.key">
           <div>

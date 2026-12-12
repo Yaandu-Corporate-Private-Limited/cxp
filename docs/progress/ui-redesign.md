@@ -167,3 +167,26 @@ No security vulnerability advisories found.
 3 passed (1.1m)
 1 passed (40.4s)
 ```
+
+## B6 verification
+
+```sh
+npm run typecheck && npm test && npm run build
+YAANDU_BROWSER_PORT=8402 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b6-focus YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/{report-redesign,feedback-redesign}.spec.ts --project desktop --project mobile --reporter=line
+YAANDU_VISUAL_QA=1 YAANDU_ROUTING_FIXTURE=1 YAANDU_BROWSER_PORT=8403 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b6-final-visual YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/redesign-visual-qa.spec.ts --project desktop --project mobile --reporter=line
+git diff --cached --check
+```
+
+```text
+vue-tsc --noEmit                    exit 0
+Test Files  3 passed (3)
+Tests  16 passed (16)
+public/build/assets/main-7N5vx8mA.js      108.51 kB │ gzip: 41.75 kB
+public/build/assets/NotoSansTamil-tamil-BvcwE0Z9.woff2  80.50 kB
+✓ built in 601ms
+4 passed (21.3s)
+2 passed (22.1s)
+git diff --cached --check           exit 0
+```
+
+The first inventory run reported a desktop rail position of −0.5 px at the end of the page. The rerun allows one pixel for browser rounding and checks that the page scrolls, the rail stays sticky, and its height matches the viewport. See the [36 screen captures](../qa/visual-qa-redesign/README.md#b6-visual-review). The keyboard pass used existing Playwright coverage. Axe-core is pending dependency approval.

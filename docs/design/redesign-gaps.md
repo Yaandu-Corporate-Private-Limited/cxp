@@ -9,7 +9,7 @@
 | Sidebar counts | Pills use the role dashboard's scoped period counts when it returns the relevant metrics. Cases shows open cases. Tickets shows tickets with breached deadlines. Feedback shows feedback awaiting triage. |
 | Unread notifications | The bell reflects unread notices in the current scoped endpoint response, limited to the latest 50. It shares the notice feed described in the pre-B5 follow-up. The API supplies no separate account-wide unread total. |
 | Organisation time zone | The staff identity response omits organisation timezone. Check permitted settings projections and cover the gap before changing page-level date formatting. |
-| Inter coverage | Inter subsets from the reference bundle cover the scripts in the supplied font CSS. Tamil uses the platform fallback. |
+| Inter coverage | Inter subsets from the reference bundle cover the scripts in the supplied font CSS. Tamil uses the bundled Noto Sans Tamil WOFF2. |
 | Compact search field | The placeholder can clip at rail widths. The full disabled-state explanation remains available on hover and keyboard focus. |
 
 ## B3 Workspace and feedback
@@ -38,7 +38,7 @@
 
 - Staff timestamps use the organisation zone when available and the browser zone otherwise, with the selected IANA zone displayed. Proposed backend change: add one read-only `timezone` field to the authenticated staff identity response. Project the existing organisation setting and leave the settings endpoint's authorisation intact.
 - The bell and notices page share a single notice feed. Background requests are spaced at least 60 seconds apart and paused while the document is hidden. A successful read or mark-all action refreshes immediately. Sidebar metric badges use the existing role-dashboard response once per shell mount. The two data sets currently require separate endpoints.
-- Staff Tamil fallback uses Noto Sans Tamil version 2.004 from the pinned [Google Fonts source](https://github.com/google/fonts/tree/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/notosanstamil). The unmodified TTF SHA-256 is `aa3a9b321f4b0bb2c40203ffbde9af89713227866e0e13f76e5b9eeea727cf88`. The [SIL Open Font License](../../resources/fonts/noto-sans-tamil/OFL.txt) ships with the source.
+- Staff Tamil fallback uses the local WOFF2 subset. See [font provenance](font-provenance.md).
 
 ## B5 Reporting
 

@@ -16,11 +16,33 @@ test('reports expose chart values, drill-down and builder controls by keyboard',
   await expect(values).toBeVisible()
   expect(await values.getByRole('row').count()).toBeGreaterThan(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('report-trends.png'), fullPage: true })
+  await expect(page.locator('.trend-figure rect')).toHaveCount(30)
+  await expect(page.locator('.trend-zero').first()).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('trends-sparse.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Show all days' }).press('Enter')
+  await expect(values.getByRole('row')).toHaveCount(31)
+  await page.getByRole('button', { name: 'Show non-zero days' }).press('Enter')
   const drill = values.getByRole('button').first()
   await drill.focus()
   await drill.press('Enter')
   await expect(page).toHaveURL(/metric=/)
+
+  // Keep the sparse capture above live. Provide deterministic dense series for visual comparison.
+  await page.route('**/api/v1/reports/charts/feedback_trend?*', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    await route.fulfill({ response, json: { ...body, entries: body.entries.map((entry: { value: number; records: number }, index: number) => ({
+      ...entry, value: index % 5 === 0 ? 0 : index % 9 + 1, records: index % 5 === 0 ? 0 : index % 9 + 1,
+    })) } })
+  })
+  await page.goto('/reports?view=trends&from=2026-11-13&to=2026-12-12')
+  await expect(page.locator('.trend-figure rect')).toHaveCount(30)
+  await expect(page.locator('.trend-figure text').last()).toHaveText('12 Dec')
+  await page.screenshot({ path: testInfo.outputPath('trends-30.png'), fullPage: true })
+  await page.goto('/reports?view=trends&from=2026-12-06&to=2026-12-12')
+  await expect(page.locator('.trend-figure rect')).toHaveCount(7)
+  await expect(page.locator('.trend-figure text').filter({ hasText: '6 Dec' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('trends-7.png'), fullPage: true })
 
   await page.goto('/report-builder')
   await expect(page.getByRole('button', { name: 'Run report' })).toBeDisabled()

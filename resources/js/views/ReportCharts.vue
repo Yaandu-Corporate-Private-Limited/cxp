@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { api, errorMessage } from '../session'
+import { staffReportDay } from '../staff-display'
 
 type Filters = { from: string; to: string; branch_id?: number; department_id?: number; category_id?: number; aspect_topic?: string }
 type Chart = {
@@ -34,15 +35,26 @@ const scale = computed(() => chart.value?.unit === 'percent' ? 100 : chart.value
 
 const chartId = useId()
 const plotWidth = 640
-const plotHeight = 160
-const slotWidth = computed(() => plotWidth / Math.max(1, chart.value?.entries.length ?? 0))
+const plotTop = 18
+const plotHeight = 140
+const baseline = plotTop + plotHeight
+const plotLeft = 45
+const slotWidth = computed(() => (plotWidth - plotLeft) / Math.max(1, chart.value?.entries.length ?? 0))
 const measured = computed(() => chart.value?.entries.filter(entry => entry.value !== null) ?? [])
+
+const showAllDays = ref(false)
+const daily = computed(() => Boolean(chart.value?.entries.length && chart.value.entries.every(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.label))))
+const shownEntries = computed(() => chart.value?.entries.filter(entry => !daily.value || showAllDays.value || (entry.value !== null && entry.value !== 0)) ?? [])
+function barHeight(value: number | null) {
+  return value === 0 ? 4 : (value ?? 0) / scale.value * plotHeight
+}
 
 watch(() => [selected.value, props.filters] as const, async ([key, filters], _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   busy.value = true
   chart.value = undefined
+  showAllDays.value = false
   error.value = ''
   try {
     const response = await api.get<Chart>('/api/v1/reports/charts/' + key, { params: filters, signal: controller.signal })
@@ -71,25 +83,36 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
       <p v-if="!chart.entries.length">No records in this scope and period.</p>
       <template v-else>
         <figure v-if="measured.length" class="trend-figure">
-          <svg role="img" :aria-labelledby="chartId + '-title ' + chartId + '-summary'" :viewBox="`0 0 ${plotWidth} ${plotHeight + 2}`">
+          <svg role="img" :aria-labelledby="chartId + '-title ' + chartId + '-summary'" :viewBox="`0 0 ${plotWidth} ${baseline + 28}`">
             <title :id="chartId + '-title'">{{ selections[selected] }}</title>
-            <path :d="`M0 ${plotHeight}H${plotWidth}`" class="trend-baseline" />
+            <path :d="`M${plotLeft} ${plotTop}H${plotWidth} M${plotLeft} ${baseline}H${plotWidth}`" class="trend-baseline" />
+            <text :x="plotLeft - 6" :y="plotTop + 5" text-anchor="end">{{ scale }}{{ chart.unit === 'percent' ? '%' : '' }}</text>
+            <text :x="plotLeft - 6" :y="baseline" text-anchor="end">0</text>
             <rect v-for="(entry, index) in chart.entries" v-show="entry.value !== null" :key="index"
-              :x="index * slotWidth + slotWidth * .15" :width="slotWidth * .7"
-              :height="(entry.value ?? 0) / scale * plotHeight"
-              :y="plotHeight - (entry.value ?? 0) / scale * plotHeight">
-              <title>{{ entry.label }} · {{ entry.value }}</title>
+              :class="{ 'trend-zero': entry.value === 0 }"
+              :x="plotLeft + index * slotWidth + slotWidth * .15" :width="slotWidth * .7"
+              :height="barHeight(entry.value)" :y="baseline - barHeight(entry.value)">
+              <title>{{ staffReportDay(entry.label) }} · {{ entry.value }}</title>
             </rect>
+            <template v-if="daily">
+              <text :x="plotLeft" :y="baseline + 22">{{ staffReportDay(chart.entries[0]!.label) }}</text>
+              <text :x="plotWidth - 1" :y="baseline + 22" text-anchor="end">{{ staffReportDay(chart.entries.at(-1)!.label) }}</text>
+            </template>
           </svg>
           <figcaption :id="chartId + '-summary'">{{ measured.length }} of {{ chart.entries.length }} entries measured. Values and links are in the table below.</figcaption>
         </figure>
-        <div class="trend-table">
+        <button v-if="daily && (shownEntries.length !== chart.entries.length || showAllDays)" type="button" class="secondary"
+          :aria-expanded="showAllDays" :aria-controls="chartId + '-days'" @click="showAllDays = !showAllDays">
+          {{ showAllDays ? 'Show non-zero days' : 'Show all days' }}
+        </button>
+        <p v-if="!shownEntries.length">No non-zero days in this period.</p>
+        <div :id="chartId + '-days'" class="trend-table">
           <table>
             <caption>{{ selections[selected] }} data</caption>
             <thead><tr><th scope="col">Period or group</th><th scope="col">Value</th><th scope="col">Records</th></tr></thead>
             <tbody>
-              <tr v-for="(entry, index) in chart.entries" :key="index">
-                <th scope="row"><button type="button" class="text-button" :disabled="props.busy" @click="emit('drill', chart.metric, entry.filters, entry.label)">{{ entry.label }}</button></th>
+              <tr v-for="(entry, index) in shownEntries" :key="index">
+                <th scope="row"><button type="button" class="text-button" :disabled="props.busy" @click="emit('drill', chart.metric, entry.filters, entry.label)">{{ staffReportDay(entry.label) }}</button></th>
                 <td>{{ entry.value === null ? 'No measured records' : entry.value + (chart.unit === 'percent' ? '%' : chart.unit === 'rating' ? ' / 5' : '') }}</td>
                 <td>
                   <button v-if="chart.base_metric && entry.eligible" type="button" class="text-button" :disabled="props.busy"
@@ -110,6 +133,8 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
 .trend-figure { margin: 1rem 0; }
 .trend-figure svg { display: block; width: 100%; max-height: 13rem; fill: var(--accent); }
 .trend-baseline { stroke: var(--border); }
+.trend-zero { fill: var(--border); }
+.trend-figure text { fill: var(--muted); font-size: 17px; }
 .trend-figure figcaption { margin-block: .5rem; color: var(--muted); }
 .trend-table { max-height: 24rem; overflow: auto; }
 .trend-table table { width: 100%; border-collapse: collapse; }

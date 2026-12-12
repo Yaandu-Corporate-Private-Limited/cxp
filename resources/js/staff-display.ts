@@ -26,6 +26,18 @@ export function useStaffDate() {
   }
 }
 
+const reportDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const reportDayWithYear = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+export function staffReportDay(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? reportDay.format(new Date(value)) : value
+}
+
+export function staffReportPeriod(from: string, to: string) {
+  const start = from.slice(0, 4) === to.slice(0, 4) ? staffReportDay(from) : reportDayWithYear.format(new Date(from))
+  return start + ' – ' + reportDayWithYear.format(new Date(to)) + ' (UTC)'
+}
+
 export function shortReference(kind: 'FB' | 'TKT', reference: string) {
   return kind + '-' + reference.slice(-6)
 }

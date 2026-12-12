@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 import { feedbackSourceIcon, priorityTone, shortReference, useStaffDate } from '../staff-display'
@@ -59,7 +59,7 @@ const feedback = ref<Feedback[]>([])
 const lanes = computed(() => statuses.map(status => ({ status, rows: feedback.value.filter(item => item.status === status) })))
 const filters = ref({ q: '', branch_id: '', department_id: '', source: '', status: '', sentiment: '', priority: '', from: '', to: '' })
 const appliedFilters = ref({ ...filters.value })
-const advancedFiltersOpen = ref(false)
+
 type FilterKey = keyof typeof filters.value
 const filterNames: Record<FilterKey, string> = { q: 'Search', branch_id: 'Branch', department_id: 'Department', source: 'Source', status: 'Status', sentiment: 'Sentiment', priority: 'Priority', from: 'From', to: 'To' }
 const chips = computed(() => (Object.keys(filterNames) as FilterKey[]).flatMap(key => {
@@ -139,7 +139,15 @@ function branchName(id: number) {
   return directory.value.branches.find(branch => branch.id === id)?.name ?? 'Branch'
 }
 
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(searchTimer))
+function scheduleSearch() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => void load(), 250)
+}
+
 async function load(targetPage = 1) {
+  clearTimeout(searchTimer)
   const request = ++listRequest
   loading.value = true
   error.value = ''
@@ -375,12 +383,9 @@ async function translate(reference: string) {
   <div v-if="!intakeForm" class="staff-feedback-split staff-inbox-split">
   <section class="staff-b3-stack staff-feedback-queue" aria-label="Feedback list">
   <SegmentedTabs :model-value="queueTab" :tabs="queueTabs" label="Feedback queue" @update:model-value="selectQueue">
-  <form class="panel inbox-toolbar structure-editor" @submit.prevent="load(); advancedFiltersOpen = false">
-    <div class="inbox-search">
-    <label>Search feedback <input ref="inboxSearch" v-model="filters.q" type="search" maxlength="120" placeholder="Keywords or reference"></label>
-      <button type="submit" class="secondary" :disabled="loading">Apply filters</button>
-      <button type="button" class="secondary" :aria-expanded="advancedFiltersOpen" aria-controls="feedback-filters" @click="advancedFiltersOpen = !advancedFiltersOpen">Filters</button>
-    </div>
+  <form class="panel inbox-toolbar structure-editor" @submit.prevent="load()">
+    <label>Search feedback <input ref="inboxSearch" v-model="filters.q" type="search" maxlength="120"
+      placeholder="Keywords or reference" @input="scheduleSearch"></label>
     <div class="ui-actions" aria-label="Quick filters">
       <Popover v-for="filter in quickFilters" :key="filter.key" :label="filter.label">
         <template #default="{ close }">
@@ -393,16 +398,16 @@ async function translate(reference: string) {
         </template>
       </Popover>
     </div>
-    <div v-show="advancedFiltersOpen" id="feedback-filters" class="feedback-filters">
-      <label>Branch<select v-model="filters.branch_id" @change="filters.department_id = ''"><option value="">All branches</option><option v-for="item in directory.branches" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-      <label>Department<select v-model="filters.department_id"><option value="">All departments</option><option v-for="item in filterDepartments" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-      <label>Source<select v-model="filters.source"><option value="">All sources</option><option v-for="value in sources" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>Status<select v-model="filters.status"><option value="">All statuses</option><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>Sentiment<select v-model="filters.sentiment"><option value="">All sentiments</option><option v-for="value in sentiments" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>Priority<select v-model="filters.priority"><option value="">All priorities</option><option v-for="value in priorities" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>From<input v-model="filters.from" type="date"></label>
-      <label>To<input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
-    </div>
+    <details class="inbox-more-filters">
+      <summary>More filters</summary>
+      <div class="feedback-filters">
+        <label>Branch<select v-model="filters.branch_id" @change="filters.department_id = ''; load()"><option value="">All branches</option><option v-for="item in directory.branches" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
+        <label>Department<select @change="load()" v-model="filters.department_id"><option value="">All departments</option><option v-for="item in filterDepartments" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
+        <label>Status<select @change="load()" v-model="filters.status"><option value="">All statuses</option><option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option></select></label>
+        <label>From<input @change="load()" v-model="filters.from" type="date"></label>
+        <label>To<input @change="load()" v-model="filters.to" type="date" :min="filters.from || undefined"></label>
+      </div>
+    </details>
     <ul v-if="chips.length" class="queue-chips" aria-label="Active feedback filters">
       <li v-for="chip in chips" :key="chip.key">
         <FilterChip :label="chip.text" removable @remove="removeFilter(chip.key)" />
