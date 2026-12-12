@@ -1,5 +1,31 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-staff-ink: var(--staff-ink);
+  --color-staff-canvas: var(--staff-canvas);
+  --color-staff-surface: var(--staff-surface);
+  --color-staff-border: var(--staff-border);
+  --color-staff-text: var(--staff-text);
+  --color-staff-muted: var(--staff-muted);
+  --color-staff-accent: var(--staff-accent);
+  --color-staff-accent-soft: var(--staff-accent-soft);
+  --color-staff-danger: var(--staff-danger);
+  --color-staff-danger-soft: var(--staff-danger-soft);
+  --color-staff-warning: var(--staff-warning);
+  --color-staff-warning-soft: var(--staff-warning-soft);
+  --color-staff-success: var(--staff-success);
+  --color-staff-success-soft: var(--staff-success-soft);
+  --color-staff-neutral-chip: var(--staff-neutral-chip);
+  --radius-staff-card: var(--staff-card-radius);
+  --radius-staff-control: var(--staff-control-radius);
+  --radius-staff-chip: var(--staff-chip-radius);
+  --radius-staff-icon: var(--staff-icon-radius);
+  --shadow-staff-card: var(--staff-card-shadow);
+  --shadow-staff-popover: var(--staff-popover-shadow);
+  --font-staff: var(--staff-font);
+}
+
+
 :root {
   font-family: "Montserrat Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #182a2e;

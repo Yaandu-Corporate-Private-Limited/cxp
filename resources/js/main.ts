@@ -9,6 +9,7 @@ import CustomerPortal from './views/CustomerPortal.vue'
 import PublicFeedback from './views/PublicFeedback.vue'
 import '@fontsource-variable/montserrat'
 import '../css/app.css'
+import '../css/staff-shell.css'
 
 const router = createRouter({
   history: createWebHistory(),

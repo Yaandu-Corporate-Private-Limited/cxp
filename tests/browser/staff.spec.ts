@@ -50,6 +50,41 @@ test('staff-only routes direct anonymous users to sign-in', async ({ page }) => 
   await expect(page).toHaveURL(/\/login$/)
 })
 
+test('staff shell navigation works at the viewport width', async ({ page }, testInfo) => {
+  test.skip(Boolean(process.env.YAANDU_TEST_URL), 'Uses the isolated browser server with synthetic administrator fixtures.')
+  await page.goto('/login')
+  await page.getByLabel('Work email').fill('visual-' + testInfo.project.name + '@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Use a recovery code' }).click()
+  await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
+  await page.getByRole('button', { name: 'Verify' }).click()
+
+  const shell = page.locator('.staff-shell')
+  const navigation = page.getByRole('navigation', { name: 'Staff navigation' })
+  const open = page.getByRole('button', { name: 'Show navigation menu' })
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveText('Workspace')
+  const width = page.viewportSize()!.width
+  if (width < 768) {
+    await expect(navigation).toBeHidden()
+    await open.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Navigation menu' }).getByRole('button', { name: 'Hide navigation menu' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(open).toBeFocused()
+  } else {
+    await expect(navigation).toBeVisible()
+    expect(await shell.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ')[0]))
+      .toBe(width < 1024 ? '64px' : '248px')
+    await expect(page.getByRole('searchbox', { name: 'Search feedback, cases and tickets' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Switch branch' })).toBeDisabled()
+  }
+  await page.screenshot({ path: testInfo.outputPath('staff-shell.png'), animations: 'disabled' })
+  await openStaffScreen(page, 'Reports and actions')
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveText('Reports and actions')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test('verified administrator can navigate and persist organisation settings', async ({ page, browser }, testInfo) => {
   test.skip(Boolean(process.env.YAANDU_TEST_URL), 'Uses the isolated browser server with synthetic administrator fixtures.')
   test.setTimeout(120_000)
@@ -73,7 +108,12 @@ test('verified administrator can navigate and persist organisation settings', as
   const showNavigation = page.getByRole('button', { name: 'Show navigation' })
   if (await showNavigation.isVisible()) await showNavigation.click()
   await page.getByRole('button', { name: 'Hide navigation' }).click()
-  await expect(page.getByRole('navigation', { name: 'Staff navigation' })).toBeHidden()
+  if (testInfo.project.name === 'mobile') {
+    await expect(page.getByRole('navigation', { name: 'Staff navigation' })).toBeHidden()
+  } else {
+    await expect(page.getByRole('navigation', { name: 'Staff navigation' })).toBeVisible()
+    await expect(page.locator('.staff-shell')).toHaveClass(/navigation-collapsed/)
+  }
   await page.getByRole('button', { name: 'Show navigation' }).click()
   if (testInfo.project.name !== 'desktop') await page.getByRole('button', { name: 'Hide navigation' }).click()
   await expect(page.getByRole('list', { name: 'Performance snapshot' }).getByRole('link').first()).toBeVisible()
@@ -543,7 +583,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByRole('button', { name: 'Close case detail' }).click()
   await openStaffScreen(page, 'Tickets')
   await expect(page.getByRole('heading', { name: 'Tickets', exact: true })).toBeVisible()
-  if ((page.viewportSize()?.width ?? 0) <= 800) {
+  if ((page.viewportSize()?.width ?? 0) < 768) {
     await expect(page.getByRole('navigation', { name: 'Staff navigation' })).toBeHidden()
   }
   await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true')

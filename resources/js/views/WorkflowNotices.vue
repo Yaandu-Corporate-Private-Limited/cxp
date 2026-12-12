@@ -28,6 +28,7 @@ async function markRead(id: number) {
   reading.value = id
   try {
     await api.put('/api/v1/workflow-notices/' + id)
+    window.dispatchEvent(new Event('staff-notices-updated'))
     await load()
   } catch (failure) {
     error.value = caseError(failure, 'The notice could not be marked as read.')

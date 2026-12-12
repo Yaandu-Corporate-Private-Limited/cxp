@@ -4,7 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, useSession } from '../session'
 import ReportCharts from './ReportCharts.vue'
-import WorkspaceIcon from '../components/WorkspaceIcon.vue'
+import Icon from '../components/Icon.vue'
 import { caseError, label } from '../casework/types'
 
 const session = useSession()
@@ -349,11 +349,11 @@ async function exportRows() {
         </section>
         <section v-if="feedbackReceived" class="volume-brief" aria-labelledby="volume-heading">
           <div>
-            <WorkspaceIcon name="inbox" />
+            <Icon name="inbox" />
             <h3 id="volume-heading">Feedback received</h3>
             <p class="volume-number">{{ feedbackReceived.count }}</p>
             <p v-if="previousVolume !== undefined" class="volume-note">{{ previousVolume }} in the previous period</p>
-            <button class="text-button" type="button" @click="openOutcome('feedback_received')">View feedback records <WorkspaceIcon name="arrow" /></button>
+            <button class="text-button" type="button" @click="openOutcome('feedback_received')">View feedback records <Icon name="arrow" /></button>
           </div>
           <div v-if="previousVolume !== undefined" class="volume-chart" aria-label="Feedback counts by period">
             <div v-for="item in [{ label: 'Current period', value: feedbackReceived.count }, { label: 'Previous period', value: previousVolume }]" :key="item.label">
