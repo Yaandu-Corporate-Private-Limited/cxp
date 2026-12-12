@@ -42,6 +42,7 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   await queue.getByRole('button', { name: 'Source', exact: true }).click()
   await queue.getByRole('dialog', { name: 'Source' }).getByRole('combobox', { name: 'Source' }).selectOption('manual')
   await expect(queue.getByRole('button', { name: 'Remove filter Source: Staff entry' })).toBeVisible()
+  await expect(queue.getByRole('button', { name: 'Remove filter Priority: High' })).toHaveCount(0)
   const feedbackText = 'Synthetic billing delay for ' + testInfo.project.name + '.'
   await queue.getByRole('button', { name: feedbackText }).click()
   const detail = page.getByRole('region', { name: 'Feedback detail' })

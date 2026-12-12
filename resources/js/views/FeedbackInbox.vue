@@ -42,7 +42,7 @@ let listRequest = 0
 
 function selectQueue(id: string) {
   queueTab.value = id
-  filters.value = { ...appliedFilters.value, sentiment: id === 'unclassified' ? 'unclassified' : '', priority: id === 'high' ? 'high' : '' }
+  filters.value = { ...filters.value, sentiment: id === 'unclassified' ? 'unclassified' : '', priority: id === 'high' ? 'high' : '' }
   void load()
 }
 const statuses = ['new', 'reviewed', 'dismissed']
@@ -182,12 +182,12 @@ async function load(targetPage = 1) {
 }
 
 function changeQuickFilter(key: typeof quickFilters[number]['key'], event: Event) {
-  filters.value = { ...appliedFilters.value, [key]: (event.target as HTMLSelectElement).value }
+  filters.value = { ...filters.value, [key]: (event.target as HTMLSelectElement).value }
   void load()
 }
 
 function removeFilter(key: FilterKey) {
-  filters.value = { ...appliedFilters.value, [key]: '' }
+  filters.value = { ...filters.value, [key]: '' }
   if (key === 'branch_id') filters.value.department_id = ''
   void load()
 }
@@ -390,7 +390,7 @@ async function translate(reference: string) {
       <Popover v-for="filter in quickFilters" :key="filter.key" :label="filter.label">
         <template #default="{ close }">
           <label>{{ filter.label }}
-            <select :value="appliedFilters[filter.key]" @change="changeQuickFilter(filter.key, $event); close(true)">
+            <select :value="filters[filter.key]" @change="changeQuickFilter(filter.key, $event); close(true)">
               <option value="">All</option>
               <option v-for="option in filter.values" :key="option" :value="option">{{ label(option) }}</option>
             </select>
