@@ -592,6 +592,8 @@ test('verified administrator can navigate and persist organisation settings', as
   }
   await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Kanban', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Active tickets only', exact: true }).uncheck()
+  await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.getByRole('heading', { name: 'Resolved', exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('ticket-kanban.png'), animations: 'disabled' })
   await openStaffScreen(page, 'Reports and actions')

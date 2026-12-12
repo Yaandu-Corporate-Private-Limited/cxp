@@ -148,3 +148,22 @@ public/build/assets/ReportCharts-CHIP91Ey.js   4.14 kB │ gzip: 1.91 kB
 Before lazy loading, the main chunk measured 501.39 kB minified and 149.59 kB gzip. After lazy loading and B5 it measured 108.51 kB minified and 41.75 kB gzip. The gzip ceiling is 158.286 kB. See the [visual review](../qa/visual-qa-redesign/README.md).
 
 The [initial hosted run](https://github.com/Yaandu-Corporate-Private-Limited/cxp/actions/runs/48944921992) at `18e09bd` passed Intelligence, Compose, MySQL 8.4 and MariaDB 10.11. Foundation stopped at Composer audit with 14 advisories. The targeted lockfile update resolved the audit locally. The initial combined browser run exposed an ambiguous synthetic analysis selector. The successful rerun selects by feedback reference.
+
+### Hosted browser regressions
+
+The [B5 hosted run at `825df0b`](https://github.com/Yaandu-Corporate-Private-Limited/cxp/actions/runs/48945968456) passed Intelligence, Compose, MySQL 8.4 and MariaDB 10.11. Foundation reached Playwright after the dependency audit fix. The failed browser checks exposed shared one-time recovery codes, an already-reviewed analysis fixture, and mobile overflow in the case queue. Dedicated recovery codes, revision-aware assertions, and a constrained grid track address those failures. The long staff walkthrough also now includes resolved tickets explicitly before checking the Kanban lane.
+
+```sh
+git archive HEAD | tar -tf - | awk '/^public\/hot$/{bad=1} END{print bad ? "public/hot present" : "public/hot absent"; exit bad}'
+npm audit --audit-level high && composer audit
+YAANDU_BROWSER_PORT=8392 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b5-regressions YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/{staff,report-redesign,visual-inventory}.spec.ts --project mobile -g 'viewport width|reports expose' --reporter=line
+YAANDU_BROWSER_PORT=8394 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b5-staff-complete YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/staff.spec.ts --project desktop -g 'verified administrator' --reporter=line
+```
+
+```text
+public/hot absent
+found 0 vulnerabilities
+No security vulnerability advisories found.
+3 passed (1.1m)
+1 passed (40.4s)
+```
