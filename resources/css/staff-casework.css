@@ -62,3 +62,8 @@
     align-items: start;
   }
 }
+
+@media (max-width: 36rem) {
+  .staff-ticket-work-actions { flex-wrap: nowrap; align-items: stretch; gap: .375rem; }
+  .staff-ticket-work-actions > button { min-width: 0; padding-inline: .375rem; overflow-wrap: anywhere; }
+}

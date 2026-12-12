@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@fontsource-variable/montserrat'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
@@ -219,3 +220,7 @@ async function submit() {
     </div>
   </main>
 </template>
+
+<style scoped>
+.customer-entry { font-family: "Montserrat Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+</style>

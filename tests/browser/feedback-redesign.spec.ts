@@ -61,6 +61,10 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   const loadedTamilFont = await page.evaluate(async () =>
     (await document.fonts.load('400 16px "Noto Sans Tamil"', 'சோதனை')).some(font => font.status === 'loaded'))
   expect(loadedTamilFont).toBe(true)
+  const fontResources = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map(entry => entry.name).filter(name => name.endsWith('.woff2')))
+  expect(fontResources.some(name => name.includes('NotoSansTamil-tamil'))).toBe(true)
+  expect(fontResources.some(name => /montserrat/i.test(name))).toBe(false)
   await page.screenshot({ path: testInfo.outputPath('feedback-tamil.png'), animations: 'disabled', fullPage: true })
   await queue.getByRole('button', { name: feedbackText }).click()
   await detail.getByRole('button', { name: 'Classify manually' }).click()

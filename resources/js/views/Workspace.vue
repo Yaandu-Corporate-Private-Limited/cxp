@@ -44,7 +44,7 @@ const timezone = computed(() => settings.value?.timezone)
 provide(staffTimezone, timezone)
 const theme = computed(() => {
   const brand = session.staff?.branding
-  const fonts = { system: '"Noto Sans Tamil", system-ui, sans-serif', serif: 'Georgia, "Noto Sans Tamil", serif', montserrat: '"Montserrat Variable", "Noto Sans Tamil", system-ui, sans-serif' }
+  const fonts = { system: '"Noto Sans Tamil", system-ui, sans-serif', serif: 'Georgia, "Noto Sans Tamil", serif' }
   const font = fonts[brand?.font as keyof typeof fonts]
   const hex = brand?.accent_colour
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return { fontFamily: font }
@@ -319,7 +319,8 @@ function revoke() {
             </RouterLink>
             <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && ticketsSelected }"
-                :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" aria-hidden="true">{{ metricCount('tickets_overdue') }}</span></a>
+                :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined"
+                :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Tickets with overdue deadlines" aria-hidden="true">{{ metricCount('tickets_overdue') }}</span></a>
             </RouterLink>
           </WorkspaceSubmenu>
           <RouterLink to="/workflow-notices" exact-active-class="selected"><Icon name="bell" /><span>Workflow notices</span></RouterLink>
@@ -440,7 +441,7 @@ function revoke() {
               <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
               <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
               <label>Staff interface font
-                <select v-model="settings.font"><option :value="null">Default</option><option value="montserrat">Montserrat</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
+                <select v-model="settings.font"><option :value="null">Default</option><option v-if="settings.font === 'montserrat'" value="montserrat">Legacy Montserrat (uses Inter)</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
               </label>
               <div class="settings-logo">
                 <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">

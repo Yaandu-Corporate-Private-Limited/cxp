@@ -41,3 +41,8 @@ The keyboard pass covers sign-in, mobile drawer focus return, feedback detail, t
 
 - [7-day Trends](b6-trends-7-1440.png), [30-day Trends](b6-trends-30-1440.png), and [sparse Trends](b6-trends-sparse-1440.png). The first two use deterministic synthetic chart values. The sparse chart uses the real scoped API.
 - [Tamil row and preview at 1440](b6-feedback-tamil-1440.png) and [390](b6-feedback-tamil-390.png).
+
+
+### Ticket detail follow-up
+
+The desktop and mobile captures for Workspace, Cases, Tickets, Ticket Work, Evidence, Activity, and Tamil feedback were refreshed. The routing walkthrough verifies the ticket H1, breadcrumb, return to case, enabled workflow stages, and one primary action in Next Step. Save draft, Acknowledge ticket, and Start investigation share a row at both viewport widths. The Tickets pill counts breached deadlines and uses a red style when the count is positive. Zero retains the neutral style.

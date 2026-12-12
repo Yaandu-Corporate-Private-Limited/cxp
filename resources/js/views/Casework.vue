@@ -391,6 +391,14 @@ async function closeCase() {
   returnToRow = undefined
 }
 
+async function backToTickets() {
+  selectedTicket.value = ''
+  detail.value = undefined
+  if (view.value === 'cases') await setView('tickets')
+  await nextTick()
+  queueHeading.value?.focus()
+}
+
 function closeTicket() {
   selectedTicket.value = ''
   if (detail.value) void openCase(detail.value.reference)
@@ -398,8 +406,8 @@ function closeTicket() {
 </script>
 
 <template>
-  <div class="queue-heading">
-    <h1 ref="queueHeading" tabindex="-1">{{ selectedTicket ? 'Departmental ticket' : detail ? 'Case detail' : view === 'cases' ? 'Cases' : 'Tickets' }}</h1>
+  <div v-if="!selectedTicket" class="queue-heading">
+    <h1 ref="queueHeading" tabindex="-1">{{ detail ? 'Case detail' : view === 'cases' ? 'Cases' : 'Tickets' }}</h1>
     <button v-if="view === 'cases' && visibleBranches.length && !detail && !selectedTicket && !creating" class="primary" @click="startCase">Create case</button>
   </div>
   <div v-if="view !== 'cases' && !detail && !selectedTicket" class="view-switch" role="group" aria-label="Ticket view">
@@ -432,7 +440,8 @@ function closeTicket() {
   </form>
 
   <TicketDetail v-if="selectedTicket" :key="selectedTicket" :reference="selectedTicket" :show-deadlines="route.query.ticket === selectedTicket && route.query.section === 'deadlines'" :start-assignment="route.query.ticket === selectedTicket && route.query.section === 'assignment'" :departments="directory.departments" :categories="directory.categories"
-    @close="closeTicket" @open-case="openCase" @open-ticket="openTicket" @updated="load(page)" @returned="returnedAssignment" />
+    :back-to="detail ? { path: '/casework', query: { case: detail.reference } } : { path: '/casework', query: { view: 'tickets' } }"
+    :back-label="detail ? 'Back to case' : 'Back to tickets'" @close="detail ? closeTicket() : backToTickets()" @tickets="backToTickets" @open-case="openCase" @open-ticket="openTicket" @updated="load(page)" @returned="returnedAssignment" />
   <p v-else-if="openingCase" role="status">Loading case…</p>
   <section v-else-if="detail" class="panel feedback-detail structure-editor" aria-labelledby="case-heading">
     <div class="section-heading"><h2 id="case-heading" ref="caseHeading" tabindex="-1">{{ detail.title }}</h2><button class="secondary" @click="closeCase">Close case detail</button></div>

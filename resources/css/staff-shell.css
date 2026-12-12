@@ -5,7 +5,7 @@
   src: url('../fonts/noto-sans-tamil/NotoSansTamil-tamil.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
-  unicode-range: U+0B80-0BFF;
+  unicode-range: U+0B80-0BFF, U+200C, U+200D, U+25CC;
 }
 
 .workspace.staff-shell {
@@ -180,3 +180,5 @@
   box-shadow: var(--staff-popover-shadow);
   pointer-events: none;
 }
+
+.staff-shell .staff-nav-count--overdue { background: var(--staff-danger); color: var(--staff-surface); }

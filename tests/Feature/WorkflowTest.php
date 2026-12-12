@@ -42,6 +42,7 @@ class WorkflowTest extends TestCase
         $this->assertDatabaseCount('workflow_versions', count($base));
         $this->postJson('/api/v1/workflow-policies', $policy)->assertCreated();
         $policy['name'] = 'Billing policy updated';
+        unset($policy['transitions']['in_progress:action_in_progress'], $policy['transitions']['action_in_progress:pending_verification']);
         $this->postJson('/api/v1/workflow-policies', $policy)->assertCreated();
         $deadEnd = $policy;
         unset($deadEnd['transitions']['acknowledged:in_progress']);
@@ -51,8 +52,10 @@ class WorkflowTest extends TestCase
         $this->postJson('/api/v1/workflow-policies', $policy)->assertUnprocessable();
 
         $new = $this->createTicket($branch, $department);
-        $this->getJson($old)->assertJsonPath('data.workflow.version', 1);
+        $this->getJson($old)->assertJsonPath('data.workflow.version', 1)
+            ->assertJsonPath('data.workflow.status_path', ['open', 'acknowledged', 'in_progress', 'action_in_progress', 'pending_verification', 'resolved']);
         $this->getJson($new)->assertJsonPath('data.workflow.version', 2)
+            ->assertJsonPath('data.workflow.status_path', ['open', 'acknowledged', 'in_progress', 'pending_verification', 'resolved'])
             ->assertJsonFragment(['status' => 'in_progress', 'reason_required' => true]);
         $this->postJson($old.'/transition', ['status' => 'in_progress'])->assertOk();
         $this->postJson($new.'/transition', ['status' => 'in_progress'])->assertUnprocessable();

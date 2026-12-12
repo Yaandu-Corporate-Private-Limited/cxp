@@ -190,3 +190,26 @@ git diff --cached --check           exit 0
 ```
 
 The first inventory run reported a desktop rail position of −0.5 px at the end of the page. The rerun allows one pixel for browser rounding and checks that the page scrolls, the rail stays sticky, and its height matches the viewport. See the [36 screen captures](../qa/visual-qa-redesign/README.md#b6-visual-review). The keyboard pass used existing Playwright coverage. Axe-core is pending dependency approval.
+
+## Ticket detail follow-up
+
+```sh
+DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --compact --filter=WorkflowTest
+vendor/bin/pint --test app/Modules/{Workflow/TicketWorkflow,Cases/TicketController}.php tests/Feature/WorkflowTest.php
+npm run typecheck && npm test && npm run build
+YAANDU_VISUAL_QA=1 YAANDU_ROUTING_FIXTURE=1 YAANDU_BROWSER_PORT=8415 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-ticket-polish-approved YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/{routing,redesign-visual-qa,feedback-redesign}.spec.ts --project desktop --project mobile --reporter=line
+git diff --cached --check
+```
+
+```text
+{"tool":"phpunit","result":"passed","tests":5,"passed":5,"assertions":111,"duration_ms":482}
+{"tool":"pint","result":"passed"}
+vue-tsc --noEmit                    exit 0
+Test Files  3 passed (3)
+Tests  16 passed (16)
+public/build/assets/main-ClOlCUFP.js   108.68 kB │ gzip: 41.83 kB
+6 passed (57.6s)
+git diff --cached --check           exit 0
+```
+
+The workflow test verifies that a pinned ticket keeps the older status path and a new ticket follows the revised path. Initially the routing test found that the case back link opens Overview and the three work actions wrapped at 390 px. The test now reopens Departmental tickets to inspect routing, and the mobile work row keeps the buttons together. Browser resource assertions verified that the staff inbox loaded the Tamil WOFF2 and made no Montserrat font request.

@@ -6,7 +6,7 @@
 |---|---|
 | Global search and Ctrl K | The shell displays a disabled search field and explains the available page filters. The shortcut is a reference hint. The console has page-specific search, with no shared search endpoint. |
 | Active branch and branch switcher | Staff structure data can identify a branch when exactly one accessible branch is active. The sidebar omits a branch label in other cases. The shell disables switching because the current product applies branch filters per page. |
-| Sidebar counts | Pills use the role dashboard's scoped period counts when it returns the relevant metrics. Cases shows open cases. Tickets shows tickets with breached deadlines. Feedback shows feedback awaiting triage. |
+| Sidebar counts | Pills use the role dashboard's scoped period counts when it returns the relevant metrics. Cases shows open cases. Tickets shows tickets with breached deadlines, using a red pill for positive counts and the tooltip “Tickets with overdue deadlines”. Feedback shows feedback awaiting triage. |
 | Unread notifications | The bell reflects unread notices in the current scoped endpoint response, limited to the latest 50. It shares the notice feed described in the pre-B5 follow-up. The API supplies no separate account-wide unread total. |
 | Organisation time zone | The staff identity response omits organisation timezone. Check permitted settings projections and cover the gap before changing page-level date formatting. |
 | Inter coverage | Inter subsets from the reference bundle cover the scripts in the supplied font CSS. Tamil uses the bundled Noto Sans Tamil WOFF2. |
@@ -31,7 +31,7 @@
 | Queue counts and case progress | Counts require a complete response for the selected queue. Unassigned and overdue filter the current ticket page. Linked ticket totals and completion ratios are available in case detail. |
 | Ticket fields and controls | The queue uses current-cycle SLA data to show the earliest running deadline. Category and assignment capability are available in detail. A deadline progress bar needs an authoritative start and duration in the queue projection. |
 | Bulk assignment and escalation | The existing workflow supports individual assignment and automatic escalation. Bulk assignment and manual escalation require dedicated backend operations and permission checks. |
-| Workflow stepper | The current state and recent recorded transitions show the path taken so far. The existing transition controls expose the actions the current actor can take. |
+| Workflow stepper | The ticket response supplies the statuses reachable from Open in its active workflow version, ordered by the workflow status catalogue. The stepper marks progress by position. Actual transitions remain visible in Activity. The existing permission-filtered actions control which transitions the actor can execute. |
 | Notice volume | Grouping and Mark all apply to the latest 50 scoped notices. A follow-up should verify that the backend emits at most one escalation notice per ticket, level, milestone and cycle. |
 
 ## Pre-B5 follow-up

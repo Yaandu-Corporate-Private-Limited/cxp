@@ -466,7 +466,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await ticket.getByLabel('Investigation findings').fill('Synthetic desk review completed.')
   await ticket.getByRole('button', { name: 'Save draft' }).click()
   await expect(ticket.getByRole('status')).toHaveText('Investigation saved.')
-  await expect(ticket.getByRole('region', { name: 'Ticket next action' })).toBeVisible()
+  await expect(ticket.getByRole('region', { name: 'Next Step' })).toBeVisible()
   await expect(ticket.getByRole('region', { name: 'Service-level deadlines' })).toBeHidden()
   await page.screenshot({ path: testInfo.outputPath('ticket-work.png') })
   await ticket.getByRole('button', { name: 'Activity', exact: true }).click()
