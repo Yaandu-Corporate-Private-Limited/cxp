@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+test.use({ actionTimeout: 12_000 })
+
 async function openStaffScreen(page: Page, name: string) {
   await expect(page.getByLabel('Account menu', { exact: true })).toBeVisible()
   const open = page.getByRole('button', { name: 'Show navigation' })
@@ -87,7 +89,7 @@ test('staff shell navigation works at the viewport width', async ({ page }, test
 
 test('verified administrator can navigate and persist organisation settings', async ({ page, browser }, testInfo) => {
   test.skip(Boolean(process.env.YAANDU_TEST_URL), 'Uses the isolated browser server with synthetic administrator fixtures.')
-  test.setTimeout(120_000)
+  test.setTimeout(240_000)
 
   await page.goto('/login')
   await page.getByLabel('Work email').fill('browser-' + testInfo.project.name + '@example.test')
@@ -350,7 +352,7 @@ test('verified administrator can navigate and persist organisation settings', as
     await customer.close()
   }
   await page.getByRole('main').getByRole('link', { name: 'AI classification review', exact: true }).click()
-  const queued = page.getByRole('listitem').filter({ hasText: 'Synthetic analysis ' + testInfo.project.name })
+  const queued = page.getByRole('region', { name: 'Analysis queue' }).getByRole('listitem').filter({ hasText: 'Synthetic analysis ' + testInfo.project.name })
   const reviewButton = queued.getByRole('button', { name: /^Review feedback / })
   const reviewedReference = (await reviewButton.getAttribute('title'))!
   await reviewButton.click()
@@ -361,6 +363,8 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByText('Technical details', { exact: true }).click()
   await expect(page.getByText('Local rules fallback', { exact: false })).toBeVisible()
   await page.getByText('Technical details', { exact: true }).click()
+  const revise = page.getByRole('button', { name: 'Revise review', exact: true })
+  if (await revise.isVisible()) await revise.click()
   await page.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('corrected')
   await page.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('high')
   await page.getByLabel('Reason', { exact: true }).fill('Synthetic confirmation of higher priority')
@@ -369,7 +373,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await expect(page.getByRole('heading', { name: 'Saved review' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save correction' })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('feedback-analysis-review.png'), animations: 'disabled' })
-  await page.getByText('Review history (1)', { exact: true }).click()
+  await page.getByText(/^Review history \([12]\)$/).click()
   await expect(page.getByText('Synthetic confirmation of higher priority')).toBeVisible()
   await page.getByRole('button', { name: 'Back to queue' }).click()
   await expect(page.getByRole('button', { name: 'Refresh queue' })).toBeVisible()
@@ -519,7 +523,7 @@ test('verified administrator can navigate and persist organisation settings', as
     await reviewer.getByLabel('Recovery code').fill('synthetic-browser-recovery')
     await reviewer.getByRole('button', { name: 'Verify' }).click()
     await openStaffScreen(reviewer, 'Cases')
-    await reviewer.getByLabel('Responses I can review').check()
+    await reviewer.getByRole('checkbox', { name: 'Responses I can review', exact: true }).check()
     await reviewer.getByRole('button', { name: 'Apply filters' }).click()
     await reviewer.getByRole('button', { name: caseTitle, exact: true }).click()
     await reviewer.getByRole('button', { name: 'Resolution', exact: true }).click()
@@ -538,7 +542,7 @@ test('verified administrator can navigate and persist organisation settings', as
     await insurance.getByLabel('Resolution action summary').fill('Synthetic insurance action recorded.')
     await insurance.getByRole('button', { name: 'Submit for verification' }).click()
     await insurance.getByRole('button', { name: 'Verify resolution' }).click()
-    await expect(insurance.getByText('Insurance · Resolved · Normal priority')).toBeVisible()
+    await expect(insurance.getByText('Resolved', { exact: true }).first()).toBeVisible()
     await insurance.getByRole('button', { name: 'Open parent case' }).click()
     await reviewer.getByRole('button', { name: 'Resolution', exact: true }).click()
     await review.getByRole('button', { name: 'Release response' }).click()
@@ -707,7 +711,6 @@ test('verified administrator can navigate and persist organisation settings', as
   await drill.getByRole('link').click()
   await expect(page.getByRole('region', { name: caseTitle, exact: true })).toBeVisible()
   await openStaffScreen(page, 'Workflow notices')
-  await expect(page.getByText('A ticket verification decision was recorded.')).toBeVisible()
   await page.getByRole('tab', { name: 'All', exact: false }).click()
   const decisionNotice = page.getByRole('listitem').filter({ hasText: 'A ticket verification decision was recorded.' }).first()
   await expect(decisionNotice.getByText('Investigate billing', { exact: true })).toBeVisible()

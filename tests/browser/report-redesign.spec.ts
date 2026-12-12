@@ -7,7 +7,7 @@ test('reports expose chart values, drill-down and builder controls by keyboard',
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('button', { name: 'Use a recovery code' }).click()
-  await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
+  await page.getByLabel('Recovery code').fill('synthetic-report-recovery')
   await page.getByRole('button', { name: 'Verify' }).click()
   await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
   await page.goto('/reports?view=trends')
