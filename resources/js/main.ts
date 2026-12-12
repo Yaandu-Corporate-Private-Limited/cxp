@@ -12,6 +12,7 @@ import '../css/app.css'
 import '../css/staff-shell.css'
 import '../css/staff-components.css'
 import '../css/staff-feedback.css'
+import '../css/staff-casework.css'
 
 const router = createRouter({
   history: createWebHistory(),

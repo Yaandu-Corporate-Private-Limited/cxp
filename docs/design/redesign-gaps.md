@@ -23,3 +23,13 @@
 | AI queue excerpts and severity | The analysis list omits message excerpts and distinct severity. Message text comes from the selected detail endpoint. Correction uses the API's priority field and per-aspect department and category fields. |
 | Staff date timezone | B3 timestamps use the organisation timezone when the existing settings endpoint authorises access and returns it. Other staff retain the record details, with the affected timestamps hidden until a permitted projection is available. |
 | Channel retention copy | The form uses the requested sentence. Evidence-linked expiry deferrals are documented in the privacy lifecycle materials. Product and privacy owners should confirm how exceptions appear in this helper. |
+
+## B4 Casework and workflow notices
+
+| Reference element | Current behavior |
+|---|---|
+| Queue counts and case progress | Counts require a complete response for the selected queue. Unassigned and overdue filter the current ticket page. Linked ticket totals and completion ratios are available in case detail. |
+| Ticket fields and controls | The queue uses current-cycle SLA data to show the earliest running deadline. Category and assignment capability are available in detail. A deadline progress bar needs an authoritative start and duration in the queue projection. |
+| Bulk assignment and escalation | The existing workflow supports individual assignment and automatic escalation. Bulk assignment and manual escalation require dedicated backend operations and permission checks. |
+| Workflow stepper | The current state and recent recorded transitions show the path taken so far. The existing transition controls expose the actions the current actor can take. |
+| Notice volume | Grouping and Mark all apply to the latest 50 scoped notices. A follow-up should verify that the backend emits at most one escalation notice per ticket, level, milestone and cycle. |

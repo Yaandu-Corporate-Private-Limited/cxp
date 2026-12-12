@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../session'
+import { priorityTone, shortReference } from '../staff-display'
+import Avatar from '../components/staff-ui/Avatar.vue'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
+import Stepper from '../components/staff-ui/Stepper.vue'
 import FeedbackContext from './FeedbackContext.vue'
 import RoutingDecision from './RoutingDecision.vue'
 import ActivityList from './ActivityList.vue'
@@ -66,6 +71,28 @@ const nextAction = computed(() => {
     action_in_progress: 'Complete the corrective action, then submit the outcome for verification.',
   } as Record<string, string>)[ticket.status] ?? 'Review the ticket activity for the latest update.'
 })
+const workflowSteps = computed(() => {
+  if (!detail.value) return []
+  const observed = [...detail.value.activity].reverse().filter(item => item.action === 'ticket_status_changed')
+    .flatMap(item => [item.detail.from, item.detail.to]).filter((status): status is string => typeof status === 'string')
+  observed.push(detail.value.status)
+  const history = observed.filter((status, index) => status !== observed[index - 1]).slice(-5)
+  return history.map((status, index) => ({
+    id: status + '-' + index,
+    label: label(status),
+    state: index === history.length - 1 ? 'current' as const : 'complete' as const,
+  }))
+})
+
+async function copyReference() {
+  try {
+    await navigator.clipboard.writeText(props.reference)
+    notice.value = 'Ticket reference copied.'
+  } catch {
+    error.value = 'The ticket reference could not be copied.'
+  }
+}
+
 const assignable = computed(() => detail.value && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.value.status))
 const canEdit = computed(() => detail.value?.can_work && assignable.value)
 
@@ -218,24 +245,35 @@ async function download(reference: string) {
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="detail">
-      <p><code>{{ detail.reference }}</code></p>
-      <p>{{ detail.department }} · {{ label(detail.status) }} · {{ label(detail.priority) }} priority</p>
-      <p v-if="detail.category">Service category <strong>{{ detail.category }}</strong></p>
-      <p>Assignee {{ detail.assignee ?? 'Unassigned' }} · {{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</p>
-      <p><button v-if="detail.can_view_case" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button><span v-else>Parent case {{ detail.case_reference }}</span></p>
-      <section class="case-progress" aria-label="Ticket next action">
-        <h3>Next action</h3>
-        <p>{{ nextAction }}</p>
+      <nav class="staff-ticket-breadcrumb ui-actions" aria-label="Ticket breadcrumb">
+        <button v-if="detail.can_view_case" type="button" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button>
+        <span v-else>Parent case {{ detail.case_reference }}</span>
+        <code :title="detail.reference">{{ shortReference('TKT', detail.reference) }}</code>
+        <button type="button" class="text-button" @click="copyReference">Copy ticket reference</button>
+      </nav>
+      <div class="staff-ticket-meta ui-actions">
+        <span>{{ detail.department }}<template v-if="detail.category"> · {{ detail.category }}</template></span>
+        <StatusBadge :label="label(detail.status)" :tone="detail.status === 'resolved' ? 'success' : 'accent'" />
+        <StatusBadge :label="label(detail.priority) + ' priority'" :tone="priorityTone(detail.priority)" />
+        <span>{{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</span>
         <button v-if="!detail.assignee && detail.can_assign && assignable" type="button" class="primary"
           :aria-expanded="showAssignment" @click="section = 'Work'; openAssignment()">{{ showAssignment ? 'Cancel assignment' : 'Assign ticket' }}</button>
-      </section>
+      </div>
       <nav class="view-switch case-sections" aria-label="Ticket sections">
         <button v-for="item in sections" :key="item" type="button" :aria-pressed="section === item" @click="section = item">{{ item }}</button>
       </nav>
-      <div v-show="section === 'Work'" class="structure-editor">
+      <div class="staff-ticket-layout" :class="{ 'staff-ticket-layout--work': section === 'Work' }">
+      <div v-show="section === 'Work'" class="staff-casework-stack staff-ticket-work">
+      <section class="ui-card staff-casework-stack" aria-label="Ticket workflow">
+        <h3>{{ detail.workflow.name }}</h3>
+        <Stepper label="Recorded workflow progress" :steps="workflowSteps" />
+      </section>
+      <section class="case-progress" aria-label="Ticket next action">
+        <h3>Next action</h3><p>{{ nextAction }}</p>
+      </section>
       <RoutingDecision v-if="detail.routing_decision" :decision="detail.routing_decision" record="ticket"
         :can-decide="detail.can_decide_routing" :busy="busy" @decide="decideRouting" />
-      <details v-if="detail.feedback_context" class="feedback-translation">
+      <details v-if="detail.feedback_context" class="feedback-translation" open>
         <summary>Read customer feedback</summary>
         <FeedbackContext :feedback="detail.feedback_context" />
       </details>
@@ -264,7 +302,7 @@ async function download(reference: string) {
 
       <form v-if="canEdit" class="structure-editor" @submit.prevent="perform(() => api.put(path + '/investigation', { investigation }), 'Investigation saved.')">
         <label>Investigation findings <textarea v-model="investigation" :disabled="busy" rows="4" maxlength="6000" required></textarea></label>
-        <button class="secondary" :disabled="busy">Save investigation</button>
+        <button class="secondary" :disabled="busy">Save draft</button>
       </form>
       <p v-else-if="detail.investigation" class="feedback-message">{{ detail.investigation }}</p>
       <p v-if="detail.resolution_summary" class="feedback-message">Resolution summary {{ detail.resolution_summary }}</p>
@@ -286,7 +324,16 @@ async function download(reference: string) {
         <button :class="transitionLabel(edge.status) === 'Return to investigation' ? 'secondary' : 'primary'" :disabled="busy || (edge.status === 'resolved' && detail.has_blockers)">{{ transitionLabel(edge.status) }}</button>
       </form>
 
-      <section v-if="detail.dependencies.length || (detail.can_manage_dependencies && candidates.length && detail.status !== 'resolved')">
+      </div>
+
+      <aside v-show="section === 'Work' || section === 'Deadlines'" class="staff-casework-stack staff-ticket-rail" aria-label="Ticket coordination">
+        <TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" :compact="section === 'Work'" />
+        <section v-show="section === 'Work'" class="ui-card staff-casework-stack" aria-label="People">
+          <h3>People</h3>
+          <div class="staff-assignment"><Avatar :name="detail.assignee" /> <span>Assignee {{ detail.assignee ?? 'Unassigned' }}</span></div>
+        </section>
+        <div v-show="section === 'Work'">
+      <section class="ui-card staff-casework-stack" v-if="detail.dependencies.length || (detail.can_manage_dependencies && candidates.length && detail.status !== 'resolved')">
       <h3>Prerequisite tickets</h3>
       <ul class="record-list">
         <li v-for="item in detail.dependencies" :key="item.reference"><button class="text-button" @click="emit('openTicket', item.reference)">{{ item.title }}</button><span>{{ label(item.status) }}</span>
@@ -301,19 +348,21 @@ async function download(reference: string) {
       </form>
 
       </section>
-      </div>
-
-      <div v-show="section === 'Deadlines'"><TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" /></div>
+        </div>
+      </aside>
 
       <section v-show="section === 'Evidence'" class="structure-editor">
       <h3>Evidence</h3>
-      <p v-if="!attachments.length">No attachments.</p>
+      <EmptyState v-if="!attachments.length" title="No attachments." icon="folder" />
       <ul class="record-list"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB<template v-if="detail.verification_evidence.includes(item.reference)"> · Included in latest verification</template></span></li></ul>
       <form v-if="detail.can_work && detail.evidence_enabled" class="structure-editor" @submit.prevent="upload">
         <label>Evidence file <input ref="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required @change="file = ($event.target as HTMLInputElement).files?.[0]"></label>
         <button class="secondary" :disabled="busy">Scan and attach</button>
       </form>
-      <p v-else-if="detail.can_work && !detail.evidence_enabled" class="form-help">Evidence uploads require an enabled scanner.</p>
+      <div v-else-if="detail.can_work && !detail.evidence_enabled" class="staff-casework-stack">
+        <p id="ticket-scanner-help" class="form-help">Evidence uploads require an enabled scanner.</p>
+        <button type="button" class="secondary" aria-describedby="ticket-scanner-help" disabled>Upload</button>
+      </div>
 
       </section>
       <section v-show="section === 'Activity'" class="structure-editor">
@@ -323,6 +372,7 @@ async function download(reference: string) {
         <button class="secondary" :disabled="busy">Add comment</button>
       </form>
       </section>
+      </div>
     </template>
   </section>
 </template>

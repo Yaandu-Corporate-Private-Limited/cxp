@@ -98,3 +98,24 @@ git diff --cached --check           exit 0
 The walkthrough covers Workspace metrics and deep links, inbox tabs and quick filters, record preview and manual classification, AI review acceptance, and channel creation and QR download. It checks viewport overflow and uncaught page errors at desktop, tablet and mobile sizes. The routing regression passed before the final mobile CSS adjustment. The initial browser attempt was blocked by a stale Vite hot marker left by the development gallery. After clearing that marker, the walkthrough passed. Screenshot inspection identified tight mobile channel rows. The final gallery of B3 screenshots verifies the channel actions now wrap below the channel details.
 
 The main JS gzip is 146.38 kB against the 158.286 kB ceiling. The longer staff administration walkthrough was outside this targeted run. Hosted CI is pending a push. See the [redesign gaps](../design/redesign-gaps.md) for unavailable fields and the scope of derived metrics.
+
+## B4 Casework and workflow notices
+
+```sh
+npm run typecheck && npm test && npm run build
+YAANDU_ROUTING_FIXTURE=1 YAANDU_BROWSER_PORT=8344 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b4-final YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/routing.spec.ts --reporter=line > /tmp/yaandu-b4-final.log 2>&1
+git diff --cached --check
+```
+
+```text
+vue-tsc --noEmit                    exit 0
+Test Files  3 passed (3)
+Tests  16 passed (16)
+✓ 258 modules transformed.
+public/build/assets/main-CPyJqF2_.js                                    501.39 kB │ gzip: 149.59 kB
+✓ built in 726ms
+3 passed (19.4s)
+git diff --cached --check           exit 0
+```
+
+The browser walkthrough exercised both queues, linked case and ticket detail, routing decisions, and Evidence and Activity navigation at desktop, tablet and mobile sizes. The first run exposed duplicate synthetic case titles across branches after navigation. The successful rerun reapplies the fixture branch filter. Desktop case queue and mobile ticket screenshots were inspected. The browser run used the synthetic administrator fixture. Department-only staff, grouped notice mutations, the full staff walkthrough, and a dedicated accessibility audit remain unverified. The build emitted Vite's 500 kB minified-chunk warning. The main bundle is within the 158.286 kB gzip budget. See the [redesign gaps](../design/redesign-gaps.md#b4-casework-and-workflow-notices) for API limitations.

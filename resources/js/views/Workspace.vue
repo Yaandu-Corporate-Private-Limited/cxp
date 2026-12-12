@@ -166,7 +166,7 @@ onMounted(async () => {
         .then(({ data }) => { performance.value = data })
         .catch(() => { performance.value = undefined })
     }
-    if (session.staff?.canManageOrganisation && ['/settings', '/', '/feedback-inbox', '/feedback-analysis', '/feedback-channels'].includes(page.value)) {
+    if (session.staff?.canManageOrganisation && ['/settings', '/', '/feedback-inbox', '/feedback-analysis', '/feedback-channels', '/casework', '/workflow-notices'].includes(page.value)) {
       const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
         settings.value = data.data
         settingsOptions.value = data.options

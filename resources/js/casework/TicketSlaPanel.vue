@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '../session'
+import { useStaffDate } from '../staff-display'
+import Timeline from '../components/staff-ui/Timeline.vue'
 import { caseError, label } from './types'
 
 type Timer = { id: number; milestone: string; state: string; due_at: string | null; escalation_level: number }
@@ -10,7 +12,13 @@ type Sla = {
   cycle: number | null; timers: Timer[]; exceptions: Exception[]; events: Event[]
   verification: { id: number; state: string }[]; can_work: boolean; can_verify: boolean
 }
-const props = defineProps<{ path: string; workflow: { name: string; version: number }; revision: number }>()
+const props = defineProps<{ path: string; workflow: { name: string; version: number }; revision: number; compact?: boolean }>()
+const formatDate = useStaffDate()
+const timeline = computed(() => sla.value?.timers.map(timer => ({
+  id: String(timer.id), title: label(timer.milestone), detail: timing(timer),
+  datetime: timer.due_at ?? undefined, time: timer.due_at ? formatDate(timer.due_at) : undefined,
+  tone: timing(timer) === 'Overdue' ? 'danger' as const : timer.state === 'completed' ? 'success' as const : 'neutral' as const,
+})) ?? [])
 const sla = ref<Sla>()
 const error = ref('')
 const notice = ref('')
@@ -87,20 +95,22 @@ function timing(timer: Timer) {
 </script>
 
 <template>
-  <section aria-labelledby="sla-heading" class="structure-editor">
-    <h3 id="sla-heading">Service-level deadlines</h3>
+  <section aria-labelledby="sla-heading" class="ui-card staff-casework-stack">
+    <h3 id="sla-heading">{{ compact ? 'Deadlines' : 'Service-level deadlines' }}</h3>
     <p>{{ workflow.name }} · Version {{ workflow.version }}<template v-if="sla?.cycle"> · Cycle {{ sla.cycle }}</template></p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="sla">
       <p v-if="!sla.timers.length">No active timer cycle.</p>
+      <Timeline v-else-if="compact" label="Deadline timeline" :items="timeline" />
       <ul v-else class="record-list">
         <li v-for="timer in sla.timers" :key="timer.id">
           <strong>{{ label(timer.milestone) }}</strong>
           <span>{{ timing(timer) }}<template v-if="timer.escalation_level"> · Escalation {{ timer.escalation_level }}</template></span>
-          <time v-if="timer.due_at" :datetime="timer.due_at">{{ new Date(timer.due_at).toLocaleString() }}</time>
+          <time v-if="timer.due_at && formatDate(timer.due_at)" :datetime="timer.due_at">{{ formatDate(timer.due_at) }}</time>
         </li>
       </ul>
+      <template v-if="!compact">
       <form v-if="sla.can_work && manualTimers.length" class="structure-editor" @submit.prevent="recordMilestone">
         <label>Milestone
           <select v-model="milestone" required>
@@ -150,6 +160,7 @@ function timing(timer: Timer) {
         </ul>
       </details>
       <p v-if="sla.verification.length">Latest verification request · {{ label(sla.verification[0]!.state) }}</p>
+      </template>
     </template>
   </section>
 </template>
