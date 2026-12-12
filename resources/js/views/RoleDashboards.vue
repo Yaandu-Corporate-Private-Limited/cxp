@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
+import Popover from '../components/staff-ui/Popover.vue'
 
 type Dashboard = {
   roles: { key: string; label: string }[]
@@ -50,11 +51,17 @@ onMounted(() => load())
           <h2 id="role-title">{{ title }} dashboard</h2>
           <p>{{ dashboard.filters.from }} through {{ dashboard.filters.to }} UTC</p>
         </div>
-        <label v-if="dashboard.roles.length > 1" class="role-choice">Dashboard role
-          <select :value="dashboard.selected" :disabled="busy" @change="load(($event.target as HTMLSelectElement).value)">
-            <option v-for="role in dashboard.roles" :key="role.key" :value="role.key">{{ role.label }}</option>
-          </select>
-        </label>
+        <Popover v-if="dashboard.roles.length > 1" label="Dashboard role">
+          <template #default="{ close }">
+            <div class="role-options">
+              <button v-for="role in dashboard.roles" :key="role.key" type="button" class="text-button"
+                :aria-pressed="dashboard.selected === role.key" :disabled="busy"
+                @click="close(true); load(role.key)">
+                {{ role.label }}<span v-if="dashboard.selected === role.key" aria-hidden="true"> ✓</span>
+              </button>
+            </div>
+          </template>
+        </Popover>
       </section>
       <section class="panel workday-panel structure-editor" aria-labelledby="dashboard-attention">
         <h2 id="dashboard-attention">Needs attention</h2>
@@ -75,11 +82,12 @@ onMounted(() => load())
 </template>
 
 <style scoped>
-.role-choice { min-width: min(100%, 13rem); }
+.role-options { display: grid; gap: .375rem; min-width: 12rem; }
+.role-options button { text-align: start; }
 .role-intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
 .role-intro p, .metric-definition { margin: .25rem 0 0; color: var(--muted); font-size: .875rem; }
 .role-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; padding: 0; list-style: none; }
 .role-metrics .panel { margin: 0; }
 .role-metrics h3 { margin-top: 0; }
-.attention-metric { border-inline-start: 3px solid #b4773b; }
+.attention-metric { border-inline-start: 3px solid var(--accent); }
 </style>

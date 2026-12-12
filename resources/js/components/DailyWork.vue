@@ -4,7 +4,7 @@ import { api } from '../session'
 import { label } from '../casework/types'
 import { feedbackSourceIcon, priorityTone, shortReference, useStaffDate } from '../staff-display'
 import Icon from './Icon.vue'
-import type { WorkflowNotice } from './WorkflowNoticeSummary.vue'
+import { useWorkflowNotices } from '../workflow-notices'
 import { type Tone } from './staff-ui/types'
 import Avatar from './staff-ui/Avatar.vue'
 import Card from './staff-ui/Card.vue'
@@ -25,6 +25,7 @@ type TicketBrief = { title: string; assignee: string | null; can_assign: boolean
 type Timer = { state: string; due_at: string | null; escalation_level: number }
 type Deadline = { reference: string; title: string; department: string; assignee: string | null; canAssign: boolean; level: number; milestones: number }
 
+const noticeFeed = useWorkflowNotices()
 const formatDate = useStaffDate()
 const feedback = ref<Feedback[]>()
 const cases = ref<WorkCase[]>()
@@ -62,9 +63,10 @@ async function deadlineCandidates() {
       // Direct ticket and SLA access is still available for candidates from notices.
     }
   }
-  const { data } = await api.get<{ data: WorkflowNotice[] }>('/api/v1/workflow-notices')
+  await noticeFeed.refresh()
+  if (noticeFeed.error.value) throw new Error(noticeFeed.error.value)
   const candidates = new Map<string, { reference: string; department: string; level: number }>()
-  for (const notice of data.data) {
+  for (const notice of noticeFeed.notices.value) {
     const reference = notice.ticket_reference
     if (!reference || !notice.ticket || !notice.sla?.level || notice.ticket.status === 'resolved') continue
     if ((candidates.get(reference)?.level ?? 0) < notice.sla.level) {

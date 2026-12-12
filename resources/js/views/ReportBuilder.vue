@@ -147,7 +147,7 @@ function remove() {
         </div>
       </fieldset>
       <div class="button-row">
-        <button type="button" class="secondary" :disabled="busy || !draft.metrics.length" @click="run">Run report</button>
+        <button type="button" class="secondary" :disabled="busy || !draft.metrics.length || !name" @click="run">Run report</button>
         <button class="primary" :disabled="busy || !draft.metrics.length || !name">Save report</button>
         <button v-if="current && !deleting" type="button" class="secondary" :disabled="busy" @click="deleting = true">Remove saved report</button>
       </div>

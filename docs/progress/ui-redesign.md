@@ -119,3 +119,32 @@ git diff --cached --check           exit 0
 ```
 
 The browser walkthrough exercised both queues, linked case and ticket detail, routing decisions, and Evidence and Activity navigation at desktop, tablet and mobile sizes. The first run exposed duplicate synthetic case titles across branches after navigation. The successful rerun reapplies the fixture branch filter. Desktop case queue and mobile ticket screenshots were inspected. The browser run used the synthetic administrator fixture. Department-only staff, grouped notice mutations, the full staff walkthrough, and a dedicated accessibility audit remain unverified. The build emitted Vite's 500 kB minified-chunk warning. The main bundle is within the 158.286 kB gzip budget. See the [redesign gaps](../design/redesign-gaps.md#b4-casework-and-workflow-notices) for API limitations.
+
+## Pre-B5 and B5
+
+```sh
+git check-ignore -v public/hot
+composer update guzzlehttp/guzzle laravel/framework nesbot/carbon --with-dependencies --minimal-changes --no-interaction
+composer audit
+vendor/bin/pint --test tests/BrowserFixtures/SyntheticStaffSeeder.php
+npm run typecheck && npm test && npm run build
+YAANDU_ROUTING_FIXTURE=1 YAANDU_SCOPE_FIXTURE=1 YAANDU_BROWSER_PORT=8386 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-pre-b5-final YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/{department-scope,feedback-redesign,routing}.spec.ts --reporter=line
+YAANDU_ROUTING_FIXTURE=1 YAANDU_SCOPE_FIXTURE=1 YAANDU_BROWSER_PORT=8389 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-b5-verified YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/{department-scope,routing,report-redesign}.spec.ts --reporter=line
+```
+
+```text
+.gitignore:19:/public/hot public/hot
+No security vulnerability advisories found.
+{"tool":"pint","result":"passed"}
+vue-tsc --noEmit                    exit 0
+Test Files  3 passed (3)
+Tests  16 passed (16)
+public/build/assets/main-WBzMFLDW.js   108.51 kB │ gzip: 41.75 kB
+public/build/assets/ReportCharts-CHIP91Ey.js   4.14 kB │ gzip: 1.91 kB
+9 passed (53.0s)
+9 passed (1.9m)
+```
+
+Before lazy loading, the main chunk measured 501.39 kB minified and 149.59 kB gzip. After lazy loading and B5 it measured 108.51 kB minified and 41.75 kB gzip. The gzip ceiling is 158.286 kB. See the [visual review](../qa/visual-qa-redesign/README.md).
+
+The [initial hosted run](https://github.com/Yaandu-Corporate-Private-Limited/cxp/actions/runs/48944921992) at `18e09bd` passed Intelligence, Compose, MySQL 8.4 and MariaDB 10.11. Foundation stopped at Composer audit with 14 advisories. The targeted lockfile update resolved the audit locally. The initial combined browser run exposed an ambiguous synthetic analysis selector. The successful rerun selects by feedback reference.

@@ -23,5 +23,6 @@ test('department workspace, tickets and notices reflect only the assigned scope'
   await expect(page.getByRole('tab', { name: /Unread\s*1/ })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Recent workflow notices' }).getByRole('listitem')).toHaveCount(1)
   await expect(page.getByText('Synthetic in-scope notice')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('department-notices.png'), animations: 'disabled' })
   await expect(page.getByText('Synthetic out-of-scope')).toHaveCount(0)
 })

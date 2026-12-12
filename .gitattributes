@@ -9,3 +9,5 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+/public/hot export-ignore
+/docs/qa/visual-qa-redesign export-ignore

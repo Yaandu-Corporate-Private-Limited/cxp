@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, useSession } from '../session'
-import ReportCharts from './ReportCharts.vue'
 import Icon from '../components/Icon.vue'
 import { caseError, label } from '../casework/types'
 
+const ReportCharts = defineAsyncComponent(() => import('./ReportCharts.vue'))
 const session = useSession()
 
 type Filters = { from: string; to: string; branch_id?: number; department_id?: number; category_id?: number; aspect_topic?: string }
@@ -49,6 +49,7 @@ const section = computed<Section>(() => route.query.metric ? 'records'
 const filtersOpen = ref(false)
 const sectionHeading = ref<HTMLElement>()
 const metricSearch = ref('')
+const nonZeroOnly = ref(false)
 const selectedChart = ref('feedback_trend')
 
 const filters = ref<Filters>({ from: '', to: '' })
@@ -66,7 +67,11 @@ const departments = computed(() => summary.value?.departments.filter(item => !fi
 const actions = computed(() => summary.value?.actions.map(key => summary.value?.metrics.find(metric => metric.key === key)).filter((metric): metric is Metric => Boolean(metric)) ?? [])
 const sentiment = computed(() => summary.value?.metrics.filter(metric => summary.value?.sentiment_distribution.metrics.includes(metric.key)) ?? [])
 const visibleMetrics = computed(() => (summary.value?.metrics ?? []).filter(metric =>
-  (metric.label + ' ' + metric.definition).toLocaleLowerCase().includes(metricSearch.value.trim().toLocaleLowerCase())))
+  (!nonZeroOnly.value || metric.count > 0) && (metric.label + ' ' + metric.definition).toLocaleLowerCase().includes(metricSearch.value.trim().toLocaleLowerCase())))
+const metricGroups = computed(() => visibleMetrics.value.reduce<Record<string, Metric[]>>((groups, metric) => {
+  (groups[metric.kind] ??= []).push(metric)
+  return groups
+}, {}))
 const feedbackReceived = computed(() => summary.value?.metrics.find(metric => metric.key === 'feedback_received'))
 const slaOutcome = computed(() => summary.value?.outcomes.find(outcome => outcome.metric === 'tickets_sla_met'))
 const attention = computed(() => actions.value.filter(metric => metric.count > 0))
@@ -377,6 +382,7 @@ async function exportRows() {
             <h3>Customer satisfaction</h3>
             <p class="report-value">{{ summary.satisfaction.average === null ? '—' : summary.satisfaction.average + ' / ' + summary.satisfaction.scale }}</p>
             <p>{{ summary.satisfaction.rated ? summary.satisfaction.rated + ' rated responses' : 'No ratings in this period' }}</p>
+            <meter v-if="summary.satisfaction.average !== null" aria-label="Average feedback rating" :max="summary.satisfaction.scale" :value="summary.satisfaction.average"></meter>
           </section>
         </div>
 
@@ -385,7 +391,7 @@ async function exportRows() {
         <h2 id="quick-actions-heading" ref="sectionHeading" tabindex="-1">Work queues</h2>
         <ul class="action-metrics">
           <li v-for="metric in displayQueues" :key="metric.key">
-            <button class="metric-action" :class="{ 'metric-action-active': metric.count > 0 }" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
+            <button class="metric-action" :class="{ 'metric-action-active': metric.count > 0, 'report-breached': metric.key === 'tickets_overdue' && metric.count > 0 }" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
               <span :id="'action-label-' + metric.key">{{ metric.label }}</span>
               <strong :id="'action-count-' + metric.key">{{ metric.count }}</strong>
             </button>
@@ -430,13 +436,19 @@ async function exportRows() {
       <section v-else-if="section === 'metrics'" class="panel" aria-labelledby="report-metrics-heading">
         <h2 id="report-metrics-heading" ref="sectionHeading" tabindex="-1">All metrics</h2>
         <label class="metric-search">Search metrics <input v-model="metricSearch" type="search" placeholder="Metric name or definition"></label>
+        <label class="check-label"><input v-model="nonZeroOnly" type="checkbox"> Non-zero only</label>
         <p v-if="!visibleMetrics.length">No metrics match your search.</p>
-        <ul v-else class="record-list reports-metrics metric-results">
-          <li v-for="metric in visibleMetrics" :key="metric.key">
-            <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
-            <strong>{{ metric.count }}</strong>
-          </li>
-        </ul>
+        <div v-else class="report-cards">
+          <section v-for="(metrics, kind) in metricGroups" :key="kind">
+            <h3>{{ label(kind) }}</h3>
+            <ul class="record-list reports-metrics">
+              <li v-for="metric in metrics" :key="metric.key">
+                <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
+                <strong :class="{ 'report-nonzero': metric.count > 0 }">{{ metric.count }}</strong>
+              </li>
+            </ul>
+          </section>
+        </div>
       </section>
       <section v-else-if="active" class="panel report-detail" aria-labelledby="report-detail-heading">
         <div class="section-heading">
@@ -523,6 +535,8 @@ async function exportRows() {
 }
 .report-tool-list a { padding: .625rem; border-radius: .375rem; text-decoration: none; }
 .report-tool-list a:hover, .report-tool-list a:focus-visible { background: var(--accent-soft); }
+.report-breached strong { color: var(--danger); }
+.report-nonzero { color: var(--accent); }
 .report-overview { display: grid; gap: .75rem; }
 .report-headlines h3 { font-size: 1rem; }
 .report-attention h3 { font-size: 1.05rem; }

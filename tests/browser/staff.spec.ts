@@ -305,7 +305,7 @@ test('verified administrator can navigate and persist organisation settings', as
     receipt = { reference: values[0]!, code: values[1]! }
 
     await openStaffScreen(page, 'Feedback inbox')
-    await page.getByRole('searchbox', { name: 'Search feedback' }).fill(feedbackText)
+    await page.getByRole('searchbox', { name: 'Search feedback', exact: true }).fill(feedbackText, { timeout: 8_000 })
     await page.getByRole('button', { name: 'Apply filters' }).click()
     await page.route('**/api/v1/feedback/' + receipt.reference, async route => {
       const response = await route.fetch()
@@ -330,7 +330,7 @@ test('verified administrator can navigate and persist organisation settings', as
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await record.locator('details').filter({ hasText: 'Local translation' }).screenshot({ path: testInfo.outputPath('local-translation.png') })
     await record.getByText('Local translation', { exact: true }).click()
-    await expect(page.getByRole('searchbox', { name: 'Search feedback' })).toBeVisible()
+    await expect(page.getByRole('searchbox', { name: 'Search feedback', exact: true })).toBeVisible()
     await expect(record.getByText('From feedback context · Negative · High priority')).toBeVisible()
     await expect(record.getByRole('button', { name: 'Add note' })).toBeDisabled()
     await record.getByRole('button', { name: 'Classify manually' }).click()
@@ -615,7 +615,8 @@ test('verified administrator can navigate and persist organisation settings', as
   await page.getByText('Report tools', { exact: true }).click()
   await page.getByRole('main').getByRole('link', { name: 'Role dashboards', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Executive management dashboard' })).toBeVisible()
-  await page.getByRole('combobox', { name: 'Dashboard role' }).selectOption('branch_manager')
+  await page.getByRole('button', { name: 'Dashboard role' }).click()
+  await page.getByRole('dialog', { name: 'Dashboard role' }).getByRole('button', { name: 'Branch management' }).click()
   await expect(page.getByRole('heading', { name: 'Branch management dashboard' })).toBeVisible()
   const roleMetrics = page.getByRole('list', { name: 'Dashboard metrics' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { api, errorMessage } from '../session'
 
 type Filters = { from: string; to: string; branch_id?: number; department_id?: number; category_id?: number; aspect_topic?: string }
@@ -32,6 +32,12 @@ const error = ref('')
 const scale = computed(() => chart.value?.unit === 'percent' ? 100 : chart.value?.unit === 'rating' ? 5
   : Math.max(1, ...(chart.value?.entries.map(entry => entry.value ?? 0) ?? [])))
 
+const chartId = useId()
+const plotWidth = 640
+const plotHeight = 160
+const slotWidth = computed(() => plotWidth / Math.max(1, chart.value?.entries.length ?? 0))
+const measured = computed(() => chart.value?.entries.filter(entry => entry.value !== null) ?? [])
+
 watch(() => [selected.value, props.filters] as const, async ([key, filters], _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
@@ -63,28 +69,49 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="chart">
       <p v-if="!chart.entries.length">No records in this scope and period.</p>
-      <ul v-else class="record-list chart-list" tabindex="0" :aria-label="selections[selected]">
-        <li v-for="entry in chart.entries" :key="JSON.stringify(entry.filters)">
-          <div class="chart-value">
-            <button type="button" class="text-button" :disabled="props.busy" @click="emit('drill', chart.metric, entry.filters, entry.label)">{{ entry.label }}</button>
-            <strong v-if="entry.value !== null">{{ entry.value }}{{ chart.unit === 'percent' ? '%' : chart.unit === 'rating' ? ' / 5' : '' }}</strong>
-            <span v-else>No measured records</span>
-          </div>
-          <div v-if="entry.value !== null" class="period-track" aria-hidden="true"><span :style="{ width: entry.value / scale * 100 + '%' }"></span></div>
-          <button v-if="chart.base_metric && entry.eligible" type="button" class="text-button" :disabled="props.busy"
-            @click="emit('drill', chart.base_metric, entry.filters, entry.label)">{{ entry.records }} of {{ entry.eligible }} eligible records</button>
-          <span v-else-if="chart.unit === 'rating' && entry.records">{{ entry.records }} rated responses</span>
-        </li>
-      </ul>
+      <template v-else>
+        <figure v-if="measured.length" class="trend-figure">
+          <svg role="img" :aria-labelledby="chartId + '-title ' + chartId + '-summary'" :viewBox="`0 0 ${plotWidth} ${plotHeight + 2}`">
+            <title :id="chartId + '-title'">{{ selections[selected] }}</title>
+            <path :d="`M0 ${plotHeight}H${plotWidth}`" class="trend-baseline" />
+            <rect v-for="(entry, index) in chart.entries" v-show="entry.value !== null" :key="index"
+              :x="index * slotWidth + slotWidth * .15" :width="slotWidth * .7"
+              :height="(entry.value ?? 0) / scale * plotHeight"
+              :y="plotHeight - (entry.value ?? 0) / scale * plotHeight">
+              <title>{{ entry.label }} · {{ entry.value }}</title>
+            </rect>
+          </svg>
+          <figcaption :id="chartId + '-summary'">{{ measured.length }} of {{ chart.entries.length }} entries measured. Values and links are in the table below.</figcaption>
+        </figure>
+        <div class="trend-table">
+          <table>
+            <caption>{{ selections[selected] }} data</caption>
+            <thead><tr><th scope="col">Period or group</th><th scope="col">Value</th><th scope="col">Records</th></tr></thead>
+            <tbody>
+              <tr v-for="(entry, index) in chart.entries" :key="index">
+                <th scope="row"><button type="button" class="text-button" :disabled="props.busy" @click="emit('drill', chart.metric, entry.filters, entry.label)">{{ entry.label }}</button></th>
+                <td>{{ entry.value === null ? 'No measured records' : entry.value + (chart.unit === 'percent' ? '%' : chart.unit === 'rating' ? ' / 5' : '') }}</td>
+                <td>
+                  <button v-if="chart.base_metric && entry.eligible" type="button" class="text-button" :disabled="props.busy"
+                    @click="emit('drill', chart.base_metric, entry.filters, entry.label)">{{ entry.records }} of {{ entry.eligible }}</button>
+                  <template v-else>{{ entry.records }}</template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
     </template>
   </section>
 </template>
 
 <style scoped>
 .chart-heading label { width: min(100%, 17rem); }
-.chart-list { max-block-size: 24rem; overflow-y: auto; padding: .125rem .5rem .125rem .125rem; }
-.chart-list li { display: block; }
-.chart-value { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-.chart-value button { text-align: start; }
-.chart-value strong { font-variant-numeric: tabular-nums; }
+.trend-figure { margin: 1rem 0; }
+.trend-figure svg { display: block; width: 100%; max-height: 13rem; fill: var(--accent); }
+.trend-baseline { stroke: var(--border); }
+.trend-figure figcaption { margin-block: .5rem; color: var(--muted); }
+.trend-table { max-height: 24rem; overflow: auto; }
+.trend-table table { width: 100%; border-collapse: collapse; }
+.trend-table caption, .trend-table :is(th, td) { text-align: start; padding: .5rem; border-bottom: 1px solid var(--border); }
 </style>
