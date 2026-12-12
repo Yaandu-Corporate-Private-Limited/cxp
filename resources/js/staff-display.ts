@@ -18,7 +18,12 @@ export function staffDate(value: string, timeZone: string, now = new Date()) {
 
 export function useStaffDate() {
   const timezone = inject(staffTimezone, undefined)
-  return (value: string) => timezone?.value ? staffDate(value, timezone.value) : ''
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return (value: string) => {
+    const zone = timezone?.value ?? browserZone
+    const formatted = staffDate(value, zone)
+    return formatted ? formatted + ' (' + zone + ')' : ''
+  }
 }
 
 export function shortReference(kind: 'FB' | 'TKT', reference: string) {

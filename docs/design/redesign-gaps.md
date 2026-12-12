@@ -33,3 +33,9 @@
 | Bulk assignment and escalation | The existing workflow supports individual assignment and automatic escalation. Bulk assignment and manual escalation require dedicated backend operations and permission checks. |
 | Workflow stepper | The current state and recent recorded transitions show the path taken so far. The existing transition controls expose the actions the current actor can take. |
 | Notice volume | Grouping and Mark all apply to the latest 50 scoped notices. A follow-up should verify that the backend emits at most one escalation notice per ticket, level, milestone and cycle. |
+
+## Pre-B5 follow-up
+
+- Staff timestamps use the organisation zone when available and the browser zone otherwise, with the selected IANA zone displayed. Proposed backend change: add one read-only `timezone` field to the authenticated staff identity response. Project the existing organisation setting and leave the settings endpoint's authorisation intact.
+- The bell and notices page share a single notice feed. Background requests are spaced at least 60 seconds apart and paused while the document is hidden. A successful read or mark-all action refreshes immediately. Sidebar metric badges use the existing role-dashboard response once per shell mount. The two data sets currently require separate endpoints.
+- Staff Tamil fallback uses Noto Sans Tamil version 2.004 from the pinned [Google Fonts source](https://github.com/google/fonts/tree/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/notosanstamil). The unmodified TTF SHA-256 is `aa3a9b321f4b0bb2c40203ffbde9af89713227866e0e13f76e5b9eeea727cf88`. The [SIL Open Font License](../../resources/fonts/noto-sans-tamil/OFL.txt) ships with the source.

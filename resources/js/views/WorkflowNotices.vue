@@ -7,12 +7,12 @@ import EmptyState from '../components/staff-ui/EmptyState.vue'
 import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
 import PageHeader from '../components/staff-ui/PageHeader.vue'
 import { shortReference } from '../staff-display'
-import { caseError } from '../casework/types'
+import { useWorkflowNotices } from '../workflow-notices'
 
 const session = useSession()
-const notices = ref<WorkflowNotice[]>([])
-const error = ref('')
-const loaded = ref(false)
+const { notices, loaded, error: fetchError, refresh } = useWorkflowNotices()
+const updateError = ref('')
+const error = computed(() => updateError.value || fetchError.value)
 const reading = ref(false)
 const expanded = ref(new Set<string>())
 const activeTab = ref('unread')
@@ -42,36 +42,21 @@ const groups = computed(() => {
   }
   return [...grouped.values()]
 })
-let loadRequest = 0
 let client: Pusher | undefined
-let poll: number | undefined
 let active = true
-
-async function load() {
-  const request = ++loadRequest
-  try {
-    const { data } = await api.get<{ data: WorkflowNotice[] }>('/api/v1/workflow-notices')
-    if (request !== loadRequest || !active) return
-    notices.value = data.data
-    loaded.value = true
-    error.value = ''
-  } catch (failure) {
-    if (request === loadRequest && active) error.value = caseError(failure, 'Workflow notices could not be loaded.')
-  }
-}
 
 async function markRead(ids: number[]) {
   if (reading.value || !ids.length) return
   reading.value = true
+  updateError.value = ''
   let failures = 0
   try {
     for (let offset = 0; offset < ids.length; offset += 5) {
       const results = await Promise.allSettled(ids.slice(offset, offset + 5).map(id => api.put('/api/v1/workflow-notices/' + id)))
       failures += results.filter(result => result.status === 'rejected').length
     }
-    window.dispatchEvent(new Event('staff-notices-updated'))
-    await load()
-    if (failures) error.value = failures === ids.length ? 'The notices could not be marked as read.' : 'Some notices could not be marked as read.'
+    await refresh(true)
+    if (failures) updateError.value = failures === ids.length ? 'The notices could not be marked as read.' : 'Some notices could not be marked as read.'
   } finally {
     reading.value = false
   }
@@ -104,17 +89,15 @@ async function subscribe() {
       },
     },
   })
-  client.subscribe('private-staff.notices.' + staff.id).bind('notices.changed', load)
+  client.subscribe('private-staff.notices.' + staff.id).bind('notices.changed', () => refresh())
 }
 
 onMounted(() => {
-  void load()
-  poll = window.setInterval(load, 25_000)
+  void refresh()
   void subscribe().catch(() => { client?.disconnect() })
 })
 onUnmounted(() => {
   active = false
-  window.clearInterval(poll)
   client?.disconnect()
 })
 </script>

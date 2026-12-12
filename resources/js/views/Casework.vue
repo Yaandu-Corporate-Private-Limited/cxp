@@ -93,7 +93,7 @@ const queueTabs = computed(() => {
   const isCases = view.value === 'cases'
   const tabs = isCases
     ? [{ id: 'all', label: 'All' }, { id: 'mine', label: 'My cases' }, { id: 'review', label: 'Responses I can review' }]
-    : [{ id: 'active', label: 'All active' }, { id: 'mine', label: 'Mine' }, { id: 'unassigned', label: 'Unassigned' }, { id: 'overdue', label: 'Overdue' }]
+    : [{ id: 'active', label: 'All active' }, { id: 'mine', label: 'Mine' }, { id: 'unassigned', label: 'Unassigned on this page' }, { id: 'overdue', label: 'Overdue on this page' }]
   const current = isCases ? casePreset.value : ticketPreset.value
   const complete = !loading.value && !error.value && page.value === 1 && !hasMore.value
   return tabs.map(tab => ({

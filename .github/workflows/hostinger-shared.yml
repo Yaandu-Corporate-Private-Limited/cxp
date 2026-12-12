@@ -41,6 +41,7 @@ jobs:
           git archive HEAD | tar -xf - -C "$stage"
           cp -R public/build "$stage/public/build"
           composer install --working-dir="$stage" --no-dev --prefer-dist --no-interaction --no-scripts --optimize-autoloader
+          test ! -e "$stage/public/hot" && test ! -L "$stage/public/hot"
           umask 077
           tar -czf "$RUNNER_TEMP/yaandu-release.tar.gz" -C "$stage" .
       - name: Stage and activate the main release

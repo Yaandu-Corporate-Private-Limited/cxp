@@ -48,16 +48,27 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   await expect(detail.getByRole('heading', { name: 'Feedback detail' })).toBeFocused()
   await expect(detail.getByRole('blockquote')).toHaveText(feedbackText)
   await expect(detail.locator('code[title]')).toHaveText(/^FB-[0-9A-Z]{6}$/)
+  const feedbackReference = (await detail.locator('code[title]').getAttribute('title'))!
   await expect(queue.getByRole('button', { name: feedbackText })).toHaveAttribute('aria-pressed', 'true')
   expect(await overflow()).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('feedback-inbox.png'), animations: 'disabled' })
+  const tamil = 'சோதனை கருத்து: சேவை நன்றாக இருந்தது.'
+  const tamilRow = queue.getByRole('button', { name: tamil, exact: true }).first()
+  await tamilRow.click()
+  await expect(detail.getByRole('blockquote')).toHaveText(tamil)
+  await expect(tamilRow).toHaveAttribute('aria-pressed', 'true')
+  const loadedTamilFont = await page.evaluate(async () =>
+    (await document.fonts.load('400 16px "Noto Sans Tamil"', 'சோதனை')).some(font => font.status === 'loaded'))
+  expect(loadedTamilFont).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('feedback-tamil.png'), animations: 'disabled', fullPage: true })
+  await queue.getByRole('button', { name: feedbackText }).click()
   await detail.getByRole('button', { name: 'Classify manually' }).click()
   await expect(detail.getByRole('combobox', { name: 'Sentiment', exact: true })).toBeVisible()
 
   await page.getByRole('main').getByRole('link', { name: 'AI classification review', exact: true }).click()
   const analysis = page.getByRole('region', { name: 'Analysis queue' })
   await expect(analysis.getByRole('tab', { name: /^Queued/ })).toBeVisible()
-  const row = analysis.getByRole('listitem').filter({ hasText: 'Synthetic analysis ' + testInfo.project.name })
+  const row = analysis.getByRole('listitem').filter({ has: page.locator('[title="' + feedbackReference + '"]') })
   await row.getByRole('button', { name: /^Review feedback / }).click()
   await expect(page.getByRole('heading', { name: 'Review feedback', exact: true })).toBeFocused()
   await expect(page.getByRole('heading', { name: 'Original recommendation' })).toBeVisible()

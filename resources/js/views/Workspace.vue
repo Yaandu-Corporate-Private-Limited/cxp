@@ -1,31 +1,32 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
-import type { WorkflowNotice } from '../components/WorkflowNoticeSummary.vue'
+import { provideWorkflowNotices } from '../workflow-notices'
 import { staffTimezone } from '../staff-display'
 import DailyWork from '../components/DailyWork.vue'
 import Icon from '../components/Icon.vue'
 import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
-import Organisation from './Organisation.vue'
-import Staff from './Staff.vue'
-import FeedbackInbox from './FeedbackInbox.vue'
-import FeedbackChannels from './FeedbackChannels.vue'
-import FeedbackAnalysis from './FeedbackAnalysis.vue'
-import Reports from './Reports.vue'
-import RoleDashboards from './RoleDashboards.vue'
-import ReportBuilder from './ReportBuilder.vue'
-import IntegrationConnections from './IntegrationConnections.vue'
-import OperationsConsole from './OperationsConsole.vue'
-import SetupWizard from './SetupWizard.vue'
-import NotificationTemplates from './NotificationTemplates.vue'
-import ManagementAssistant from './ManagementAssistant.vue'
-import ScheduledReports from './ScheduledReports.vue'
-import Recognition from './Recognition.vue'
-import ImprovementPlans from './ImprovementPlans.vue'
-import Casework from './Casework.vue'
-import WorkflowPolicies from './WorkflowPolicies.vue'
-import WorkflowNotices from './WorkflowNotices.vue'
+
+const Organisation = defineAsyncComponent(() => import('./Organisation.vue'))
+const Staff = defineAsyncComponent(() => import('./Staff.vue'))
+const FeedbackInbox = defineAsyncComponent(() => import('./FeedbackInbox.vue'))
+const FeedbackChannels = defineAsyncComponent(() => import('./FeedbackChannels.vue'))
+const FeedbackAnalysis = defineAsyncComponent(() => import('./FeedbackAnalysis.vue'))
+const Reports = defineAsyncComponent(() => import('./Reports.vue'))
+const RoleDashboards = defineAsyncComponent(() => import('./RoleDashboards.vue'))
+const ReportBuilder = defineAsyncComponent(() => import('./ReportBuilder.vue'))
+const IntegrationConnections = defineAsyncComponent(() => import('./IntegrationConnections.vue'))
+const OperationsConsole = defineAsyncComponent(() => import('./OperationsConsole.vue'))
+const SetupWizard = defineAsyncComponent(() => import('./SetupWizard.vue'))
+const NotificationTemplates = defineAsyncComponent(() => import('./NotificationTemplates.vue'))
+const ManagementAssistant = defineAsyncComponent(() => import('./ManagementAssistant.vue'))
+const ScheduledReports = defineAsyncComponent(() => import('./ScheduledReports.vue'))
+const Recognition = defineAsyncComponent(() => import('./Recognition.vue'))
+const ImprovementPlans = defineAsyncComponent(() => import('./ImprovementPlans.vue'))
+const Casework = defineAsyncComponent(() => import('./Casework.vue'))
+const WorkflowPolicies = defineAsyncComponent(() => import('./WorkflowPolicies.vue'))
+const WorkflowNotices = defineAsyncComponent(() => import('./WorkflowNotices.vue'))
 
 type Settings = { name: string; industry: string; timezone: string; locale: string; display_name: string | null; accent_colour: string | null; address: string | null; website: string | null; contact_email: string | null; contact_phone: string | null; font: string | null; logo: string | null }
 type SettingsOptions = { industries: string[]; timezones: string[] }
@@ -43,7 +44,7 @@ const timezone = computed(() => settings.value?.timezone)
 provide(staffTimezone, timezone)
 const theme = computed(() => {
   const brand = session.staff?.branding
-  const fonts = { system: 'system-ui, sans-serif', serif: 'Georgia, serif', montserrat: '"Montserrat Variable", system-ui, sans-serif' }
+  const fonts = { system: '"Noto Sans Tamil", system-ui, sans-serif', serif: 'Georgia, "Noto Sans Tamil", serif', montserrat: '"Montserrat Variable", "Noto Sans Tamil", system-ui, sans-serif' }
   const font = fonts[brand?.font as keyof typeof fonts]
   const hex = brand?.accent_colour
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return { fontFamily: font }
@@ -87,17 +88,12 @@ const breadcrumbs: Record<string, string> = {
   '/notification-templates': 'Notification templates', '/account': 'My account',
 }
 const breadcrumb = computed(() => page.value === '/casework' ? (ticketsSelected.value ? 'Tickets' : 'Cases') : breadcrumbs[page.value])
-const hasUnread = ref(false)
+const noticeFeed = provideWorkflowNotices()
+const hasUnread = computed(() => noticeFeed.notices.value.some(item => item.read_at === null))
 let noticePoll: number | undefined
 
-async function refreshUnread() {
-  if (!session.staff?.verified) return
-  try {
-    const { data } = await api.get<{ data: WorkflowNotice[] }>('/api/v1/workflow-notices')
-    hasUnread.value = data.data.some(item => item.read_at === null)
-  } catch {
-    hasUnread.value = false
-  }
+function refreshUnread() {
+  if (session.staff?.verified) void noticeFeed.refresh()
 }
 
 function syncNavigation() {
@@ -141,7 +137,6 @@ watch(() => route.fullPath, async () => {
     await nextTick()
     mainContent.value?.focus({ preventScroll: true })
   }
-  if (page.value !== '/workflow-notices') void refreshUnread()
 })
 const password = ref('')
 const secret = ref('')
@@ -151,7 +146,7 @@ const recovery = ref<string[]>([])
 onMounted(async () => {
   desktop.addEventListener('change', syncNavigation)
   mobile.addEventListener('change', syncNavigation)
-  window.addEventListener('staff-notices-updated', refreshUnread)
+  document.addEventListener('visibilitychange', refreshUnread)
   try {
     await session.load()
     if (session.staff?.verified) {
@@ -188,7 +183,7 @@ onMounted(async () => {
 onUnmounted(() => {
   desktop.removeEventListener('change', syncNavigation)
   mobile.removeEventListener('change', syncNavigation)
-  window.removeEventListener('staff-notices-updated', refreshUnread)
+  document.removeEventListener('visibilitychange', refreshUnread)
   window.clearInterval(noticePoll)
 })
 

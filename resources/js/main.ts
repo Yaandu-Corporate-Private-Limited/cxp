@@ -2,17 +2,18 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
-import SignIn from './views/SignIn.vue'
-import Workspace from './views/Workspace.vue'
-import Invitation from './views/Invitation.vue'
-import CustomerPortal from './views/CustomerPortal.vue'
-import PublicFeedback from './views/PublicFeedback.vue'
 import '@fontsource-variable/montserrat'
 import '../css/app.css'
 import '../css/staff-shell.css'
 import '../css/staff-components.css'
 import '../css/staff-feedback.css'
 import '../css/staff-casework.css'
+
+const SignIn = () => import('./views/SignIn.vue')
+const Workspace = () => import('./views/Workspace.vue')
+const Invitation = () => import('./views/Invitation.vue')
+const CustomerPortal = () => import('./views/CustomerPortal.vue')
+const PublicFeedback = () => import('./views/PublicFeedback.vue')
 
 const router = createRouter({
   history: createWebHistory(),
