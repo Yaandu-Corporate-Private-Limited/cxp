@@ -31,6 +31,15 @@ const workerLabels = {
   not_configured: 'Not configured', unavailable: 'Unavailable', inactive: 'Inactive', paused: 'Paused', running: 'Running',
 }
 
+const auditLabels: Record<string, string> = {
+  'feedback.contact.viewed': 'Feedback contact accessed',
+  'report.exported': 'Report exported',
+}
+
+function auditLabel(code: string) {
+  return auditLabels[code] ?? code.replace(/[._-]+/g, ' ').replace(/^./, character => character.toUpperCase())
+}
+
 async function load<T>(key: string, target: { value: T | undefined }, params?: object) {
   if (busy.value[key]) return
   busy.value[key] = true
@@ -126,8 +135,8 @@ onMounted(refresh)
       <p v-if="audit.data.length === 0">No audit events match this view.</p>
       <ul v-else class="operations-history">
         <li v-for="event in audit.data" :key="event.id">
-          <strong>{{ event.action }}</strong>
-          <span>{{ formatStaffDate(event.occurred_at) }} · Staff {{ event.actor_id }} · Resource {{ event.resource_id }}</span>
+          <div><strong>{{ auditLabel(event.action) }}</strong><br><code class="staff-record-meta">{{ event.action }}</code></div>
+          <span>{{ formatStaffDate(event.occurred_at) }} · Staff #{{ event.actor_id }} · Resource #{{ event.resource_id }}</span>
         </li>
       </ul>
       <button v-if="audit.next_before !== null" type="button" class="secondary" :disabled="busy.audit" @click="loadAudit(audit.next_before)">

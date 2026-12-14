@@ -45,3 +45,5 @@
 
 - Dashboard cards reflect the metrics granted to the selected role. A closed-loop progress bar needs matched numerator and denominator cohorts. The dashboard endpoint returns separate counts with independent event dates.
 - Trends plots the selected report period and scope. The data table preserves unavailable values and authorised drill-downs.
+
+- Operations audit history receives actor and resource identifiers from the existing API. It displays staff and resource numbers until a permitted names projection is available.
