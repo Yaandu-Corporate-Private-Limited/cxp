@@ -41,6 +41,7 @@ const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
 const timezone = computed(() => settings.value?.timezone)
+const displayZone = computed(() => timezone.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
 provide(staffTimezone, timezone)
 const theme = computed(() => {
   const brand = session.staff?.branding
@@ -173,7 +174,7 @@ onMounted(async () => {
         .then(({ data }) => { performance.value = data })
         .catch(() => { performance.value = undefined })
     }
-    if (session.staff?.canManageOrganisation && ['/settings', '/', '/feedback-inbox', '/feedback-analysis', '/feedback-channels', '/casework', '/workflow-notices'].includes(page.value)) {
+    if (session.staff?.verified && session.staff.canManageOrganisation) {
       const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
         settings.value = data.data
         settingsOptions.value = data.options
@@ -406,6 +407,7 @@ function revoke() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
+          <p v-if="loaded && session.staff.verified" class="staff-record-meta">Time zone: {{ displayZone }}</p>
           <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
             <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
           </p>

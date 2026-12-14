@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { useStaffDate } from '../staff-display'
 import { onMounted, ref } from 'vue'
 import { api } from '../session'
 import { caseError } from '../casework/types'
+
+const formatStaffDate = useStaffDate()
 
 type Connection = { reference: string; name: string; branch: string; active: number; branch_active: boolean; last_received_at: string | null }
 type History = { name: string; days: { day: string; received: number; replayed: number; rejected: number; conflicts: number }[] }
@@ -110,7 +113,7 @@ const createOpen = ref(false)
           <strong>{{ row.name }}</strong>
           <p>{{ row.branch }} · {{ !row.active ? 'Revoked' : row.branch_active ? 'Active' : 'Branch inactive' }}</p>
           <p>Webhook path <code>/api/v1/integrations/feedback/{{ row.reference }}/events</code></p>
-          <p v-if="row.last_received_at">Last accepted event <time :datetime="row.last_received_at">{{ new Date(row.last_received_at).toLocaleString() }}</time></p>
+          <p v-if="row.last_received_at">Last accepted event <time :datetime="row.last_received_at">{{ formatStaffDate(row.last_received_at) }}</time></p>
         </div>
         <div class="button-row">
           <button class="secondary" :disabled="busy" @click="loadHistory(row.reference)">Delivery history</button>

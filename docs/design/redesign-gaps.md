@@ -37,6 +37,7 @@
 ## Pre-B5 follow-up
 
 - Staff timestamps use the organisation zone when available and the browser zone otherwise, with the selected IANA zone displayed. Proposed backend change: add one read-only `timezone` field to the authenticated staff identity response. Project the existing organisation setting and leave the settings endpoint's authorisation intact.
+- Staff pages show the time zone once. The organisation settings API supplies the zone to authorised staff. Other staff use the labelled browser zone. Management assistant dates use the shared staff form field and its report window remains UTC.
 - The bell and notices page share a single notice feed. Background requests are spaced at least 60 seconds apart and paused while the document is hidden. A successful read or mark-all action refreshes immediately. Sidebar metric badges use the existing role-dashboard response once per shell mount. The two data sets currently require separate endpoints.
 - Staff Tamil fallback uses the local WOFF2 subset. See [font provenance](font-provenance.md).
 

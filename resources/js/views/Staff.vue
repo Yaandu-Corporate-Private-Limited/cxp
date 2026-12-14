@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useStaffDate } from '../staff-display'
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import StaffRoleOptions from '../components/StaffRoleOptions.vue'
 import BulkStaffCreate from './BulkStaffCreate.vue'
 import { api, errorMessage, useSession } from '../session'
+
+const formatStaffDate = useStaffDate()
 
 type Member = { id: number; name: string; email: string; active: boolean; is_administrator: boolean; invitation_pending: boolean }
 type Branch = { id: number; name: string }
@@ -542,7 +545,7 @@ function selectMember(member: Member) {
           {{ roleLabel(grant.role) }}
           · {{ branches.find(item => item.id === grant.branch_id)?.name ?? 'Installation' }}
           <template v-if="grant.department_id"> · {{ departments.find(item => item.id === grant.department_id)?.name }}</template>
-          <template v-if="grant.expires_at"> · Expires {{ new Date(grant.expires_at).toLocaleString() }}</template>
+          <template v-if="grant.expires_at"> · Expires {{ formatStaffDate(grant.expires_at) }}</template>
         </span>
         <div class="button-row">
           <button v-if="grant.branch_id && !grant.delegated_from_id && (!grant.expires_at || new Date(grant.expires_at) > new Date())" class="text-button" type="button" @click="delegating = grant">Delegate</button>
