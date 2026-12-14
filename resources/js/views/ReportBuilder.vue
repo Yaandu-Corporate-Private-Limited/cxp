@@ -139,7 +139,7 @@ function remove() {
       </div>
       <fieldset :disabled="busy">
         <legend>Metrics</legend>
-        <p class="builder-counter">{{ draft.metrics.length }} of 12 selected</p>
+        <p class="builder-counter">{{ draft.metrics.length }} of {{ catalogue.metrics.length }} selected</p>
         <div class="builder-metrics">
           <label v-for="metric in catalogue.metrics" :key="metric.key" class="check-label">
             <input v-model="draft.metrics" type="checkbox" :value="metric.key" :disabled="draft.metrics.length >= 12 && !draft.metrics.includes(metric.key)">
@@ -182,8 +182,6 @@ fieldset { min-width: 0; }
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: .375rem;
-  max-height: 14rem;
-  overflow-y: auto;
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: .5rem;
