@@ -392,7 +392,7 @@ test('verified administrator can navigate and persist organisation settings', as
   await deliveryHistory.screenshot({ path: testInfo.outputPath('integration-delivery-history.png') })
   await deliveryHistory.getByRole('button', { name: 'Close delivery history' }).click()
   await connection.getByRole('button', { name: 'Revoke connection' }).click()
-  await connection.getByRole('button', { name: 'Confirm revocation' }).click()
+  await page.getByRole('dialog', { name: 'Revoke connection' }).getByRole('button', { name: 'Confirm revocation' }).click()
   await expect(connection.getByText(/· Revoked$/)).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('integration-connections.png') })
   await openStaffScreen(page, 'Workflow policies')
