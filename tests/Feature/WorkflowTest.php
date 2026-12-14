@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class WorkflowTest extends TestCase
@@ -203,6 +204,50 @@ class WorkflowTest extends TestCase
         Event::assertDispatchedTimes(StaffNoticeChanged::class, 2);
         $this->assertCount(2, app('mailer')->getSymfonyTransport()->messages());
 
+    }
+
+    #[DataProvider('accessChanges')]
+    public function test_a02_pending_notice_and_broadcast_recheck_access_after_dispatch(string $change): void
+    {
+        [$admin, $branch, $department, $recipient] = $this->organisation();
+        $this->signIn($admin);
+        $ticket = basename($this->createTicket($branch, $department));
+        $ticketId = DB::table('tickets')->where('reference', $ticket)->value('id');
+        $notice = DB::table('workflow_notices')->insertGetId([
+            'user_id' => $recipient->id, 'ticket_id' => $ticketId, 'event_key' => 'synthetic-pending',
+            'template' => 'sla_reminder', 'message' => 'Synthetic proposed notice', 'created_at' => now(),
+        ]);
+        config([
+            'mail.default' => 'array', 'broadcasting.default' => 'reverb',
+            'broadcasting.connections.reverb.key' => 'synthetic-key',
+            'broadcasting.connections.reverb.secret' => 'synthetic-secret',
+            'broadcasting.connections.reverb.app_id' => 'synthetic-id',
+        ]);
+        require base_path('routes/channels.php');
+        Event::fake([StaffNoticeChanged::class]);
+        $channel = ['socket_id' => '123.456', 'channel_name' => 'private-staff.notices.'.$recipient->id];
+        $this->signIn($recipient);
+        $this->postJson('/broadcasting/auth', $channel)->assertOk();
+
+        $grant = DB::table('staff_grants')->where('user_id', $recipient->id);
+        match ($change) {
+            'revoked' => $grant->update(['revoked_at' => now()]),
+            'expired' => $grant->update(['expires_at' => now()->subMinute()]),
+            'deactivated' => $recipient->forceFill(['active' => false])->save(),
+            'demoted' => $grant->update(['role' => 'response_approver']),
+        };
+
+        $this->signIn($recipient->refresh());
+        $this->postJson('/broadcasting/auth', $channel)->assertForbidden()->assertDontSee('Synthetic proposed notice');
+        $this->artisan('workflow:deliver')->assertSuccessful();
+        Event::assertNotDispatched(StaffNoticeChanged::class);
+        $this->assertCount(0, app('mailer')->getSymfonyTransport()->messages());
+        $this->assertDatabaseHas('workflow_notices', ['id' => $notice, 'email_delivered_at' => null]);
+    }
+
+    public static function accessChanges(): array
+    {
+        return array_map(fn (string $change): array => [$change], ['revoked', 'expired', 'deactivated', 'demoted']);
     }
 
     private function organisation(): array

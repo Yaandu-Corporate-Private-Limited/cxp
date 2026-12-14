@@ -147,7 +147,7 @@ class CaseResponseController
 
     private function scope(Request $request, string $reference): Builder
     {
-        return $this->access->scope($request->user(), DB::table('cases'), 'cases.branch_id', permission: 'case.view')
+        return $this->access->scope($request->user(), DB::table('cases'), 'cases.branch_id', departmentColumn: null, permission: 'case.view')
             ->where('cases.reference', $reference);
     }
 

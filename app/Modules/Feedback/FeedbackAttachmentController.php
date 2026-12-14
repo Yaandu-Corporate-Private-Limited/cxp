@@ -21,12 +21,13 @@ class FeedbackAttachmentController
         $this->find($request, $reference)->firstOrFail(['attachment.feedback_id']);
 
         return response()->json([
-            'url' => URL::temporarySignedRoute('feedback.attachment.download', now()->addMinutes(5), compact('reference'), absolute: false),
+            'url' => URL::temporarySignedRoute('feedback.attachment.download', now()->addMinutes(5), [...compact('reference'), 'recipient' => $request->user()->id], absolute: false),
         ])->header('Cache-Control', 'no-store');
     }
 
     public function download(Request $request, string $reference): StreamedResponse
     {
+        abort_unless((string) $request->query('recipient') === (string) $request->user()->id, 404);
         $row = $this->find($request, $reference)->firstOrFail(['attachment.name', 'attachment.contents', 'feedback.reference']);
         $contents = base64_decode(Crypt::decryptString($row->contents), true);
         $name = preg_replace('/[^a-zA-Z0-9 ._-]/', '_', Str::ascii(Crypt::decryptString($row->name)));

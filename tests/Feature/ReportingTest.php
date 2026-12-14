@@ -346,6 +346,68 @@ class ReportingTest extends TestCase
         $this->getJson($route.'?from=2024-01-01&to=2026-01-01')->assertUnprocessable();
     }
 
+    public function test_a02_branch_manager_cannot_read_or_export_cross_branch_resources(): void
+    {
+        [$north] = $this->records('North');
+        [$south, , $southCase, $southTicket] = $this->records('South restricted');
+        $caseRef = DB::table('cases')->where('id', $southCase)->value('reference');
+        $ticketRef = DB::table('tickets')->where('id', $southTicket)->value('reference');
+        $manager = User::factory()->create();
+        $other = User::factory()->create();
+        $this->grant($other->id, 'branch_manager', $south);
+        $this->signIn($other);
+        $definition = ['name' => 'Synthetic restricted report', 'days' => 7, 'branch_id' => $south, 'metrics' => ['tickets_open']];
+        $report = $this->postJson('/api/v1/report-builder', $definition)->assertCreated()->json('data.reference');
+        $feedback = $this->postJson('/api/v1/public/feedback', [
+            'branch_id' => $south, 'message' => 'Synthetic restricted phrase', 'language' => 'en',
+            'consent' => true, 'consent_version' => config('feedback.consent_version'),
+        ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated()->json('reference');
+        $notice = DB::table('workflow_notices')->insertGetId([
+            'user_id' => $manager->id, 'ticket_id' => $southTicket, 'event_key' => 'synthetic-cross-branch',
+            'template' => 'sla_reminder', 'message' => 'Synthetic restricted notice', 'created_at' => now(),
+        ]);
+
+        $this->grant($manager->id, 'branch_manager', $north);
+        $this->signIn($manager);
+        foreach (['cases', 'tickets'] as $queue) {
+            $this->getJson("/api/v1/$queue?branch_id=$south")->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('has_more', false);
+        }
+        foreach (["cases/$caseRef", "tickets/$ticketRef", "feedback/$feedback", "feedback/$feedback/attachment/link"] as $path) {
+            $this->getJson("/api/v1/$path")->assertNotFound()->assertDontSee($caseRef)->assertDontSee($ticketRef)
+                ->assertDontSee('Synthetic restricted')->assertHeaderMissing('Content-Disposition');
+        }
+        $this->getJson('/api/v1/feedback?q=Synthetic%20restricted%20phrase')->assertOk()
+            ->assertJsonCount(0, 'data')->assertDontSee($feedback);
+        $this->getJson("/api/v1/reports/tickets_open?branch_id=$south")->assertOk()
+            ->assertJsonPath('total', 0)->assertJsonPath('exportable_count', 0)->assertJsonCount(0, 'data');
+        $this->getJson("/api/v1/reports/tickets_open/export?branch_id=$south")->assertForbidden()
+            ->assertHeaderMissing('Content-Disposition')->assertDontSee('South restricted');
+        $this->getJson('/api/v1/workflow-notices')->assertExactJson(['data' => []]);
+        $this->putJson("/api/v1/workflow-notices/$notice")->assertNotFound()->assertDontSee('Synthetic restricted notice');
+        $this->getJson('/api/v1/report-builder')->assertJsonCount(0, 'data')->assertDontSee($report);
+        $this->putJson("/api/v1/report-builder/$report", [...$definition, 'revision' => 1])->assertNotFound();
+        $this->deleteJson("/api/v1/report-builder/$report")->assertNotFound();
+        $this->postJson('/api/v1/report-builder/preview', $definition)->assertForbidden()->assertDontSee($ticketRef);
+    }
+
+    public function test_a02_report_scope_intersects_resource_visibility_and_export_scope(): void
+    {
+        [$north, $northDepartment] = $this->records('North');
+        [$south] = $this->records('South');
+        $viewer = User::factory()->create();
+        $this->grant($viewer->id, 'department_executive', $north, $northDepartment);
+        $key = 'custom_'.strtolower((string) Str::ulid());
+        DB::table('custom_staff_roles')->insert([
+            'key' => $key, 'name' => 'Synthetic ticket-only viewer', 'scope' => 'branch',
+            'permissions' => json_encode(['ticket.view'], JSON_THROW_ON_ERROR),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->grant($viewer->id, $key, $south);
+        $this->signIn($viewer);
+        $this->getJson("/api/v1/tickets?branch_id=$south")->assertJsonCount(1, 'data');
+        $this->getJson("/api/v1/reports/tickets_open?branch_id=$south")->assertJsonPath('total', 0);
+    }
+
     private function records(string $name): array
     {
         $branch = DB::table('branches')->insertGetId(['name' => $name, 'code' => Str::random(12), 'timezone' => 'UTC']);

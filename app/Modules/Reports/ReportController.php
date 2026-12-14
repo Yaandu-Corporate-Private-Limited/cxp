@@ -44,7 +44,7 @@ class ReportController
             'outcomes' => $this->outcomes($request, $filters, $metrics),
             'satisfaction' => ['rated' => $rated, 'average' => $average, 'scale' => 5],
             'can_export' => $this->reports->allowed($request, 'report.export'),
-            'branches' => $this->access->scope($user, DB::table('branches'), 'id', permission: 'report.view')->orderBy('name')->get(['id', 'name']),
+            'branches' => $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'report.view')->orderBy('name')->get(['id', 'name']),
             'departments' => $this->access->scope($user, DB::table('departments'), 'branch_id', 'id', 'report.view')->orderBy('name')->get(['id', 'name', 'branch_id']),
         ]);
     }
@@ -146,12 +146,12 @@ class ReportController
         $filters = $this->filters($request);
         abort_unless($this->reports->allowed($request, 'report.export'), 403);
         if (isset($filters['branch_id']) || isset($filters['department_id'])) {
-            $scope = $this->access->scope($request->user(), DB::table('branches'), 'branches.id', permission: 'report.export');
+            $department = $filters['department_id'] ?? null;
+            $scope = $department === null
+                ? $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'report.export')
+                : $this->access->scope($request->user(), DB::table('departments')->where('id', $department), 'branch_id', 'id', 'report.export');
             if (isset($filters['branch_id'])) {
-                $scope->where('branches.id', $filters['branch_id']);
-            }
-            if (isset($filters['department_id'])) {
-                $scope->join('departments', 'departments.branch_id', '=', 'branches.id')->where('departments.id', $filters['department_id']);
+                $scope->where($department === null ? 'id' : 'branch_id', $filters['branch_id']);
             }
             abort_unless($scope->exists(), 403);
         }

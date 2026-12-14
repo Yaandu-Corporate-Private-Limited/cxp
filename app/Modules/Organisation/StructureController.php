@@ -21,22 +21,22 @@ class StructureController
         $user = $request->user();
 
         return response()->json([
-            'editable_branches' => $this->access->scope($user, DB::table('branches'), 'id', permission: 'branch.edit')->pluck('id'),
+            'editable_branches' => $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'branch.edit')->pluck('id'),
             'timezones' => DateTimeZone::listIdentifiers(),
             'can_export' => $this->access->verified($user) && (
                 $this->access->allows($user, 'structure.export')
-                || $this->access->scope($user, DB::table('branches'), 'id', permission: 'structure.export')->exists()
+                || $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'structure.export')->exists()
             ),
-            'branches' => $this->access->scope($user, DB::table('branches'), 'id')->orderBy('name')->get()->map($this->format(...)),
-            'departments' => $this->access->scope($user, DB::table('departments'), 'branch_id', 'id')->orderBy('name')->get()->map($this->format(...)),
-            'categories' => $this->access->scope($user, DB::table('service_categories'), 'branch_id', 'department_id')->orderBy('service')->orderBy('category')->get(),
+            'branches' => $this->access->scope($user, DB::table('branches'), 'id', null, 'structure.view')->orderBy('name')->get()->map($this->format(...)),
+            'departments' => $this->access->scope($user, DB::table('departments'), 'branch_id', 'id', 'structure.view')->orderBy('name')->get()->map($this->format(...)),
+            'categories' => $this->access->scope($user, DB::table('service_categories'), 'branch_id', 'department_id', 'structure.view')->orderBy('service')->orderBy('category')->get(),
         ]);
     }
 
     public function export(Request $request): StreamedResponse
     {
         $user = $request->user();
-        $branches = $this->access->scope($user, DB::table('branches'), 'id', permission: 'structure.export');
+        $branches = $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'structure.export');
         abort_unless($this->access->allows($user, 'structure.export') || (clone $branches)->exists(), 403);
         $departments = $this->access->scope($user, DB::table('departments'), 'branch_id', 'id', 'structure.export');
         $this->audit($request, 'organisation.structure.exported', 1, []);
@@ -61,14 +61,14 @@ class StructureController
 
     public function showBranch(Request $request, int $id): JsonResponse
     {
-        $branch = $this->access->scope($request->user(), DB::table('branches'), 'id')->where('id', $id)->firstOrFail();
+        $branch = $this->access->scope($request->user(), DB::table('branches'), 'id', null, 'structure.view')->where('id', $id)->firstOrFail();
 
         return response()->json(['data' => $this->format($branch)]);
     }
 
     public function showDepartment(Request $request, int $id): JsonResponse
     {
-        $department = $this->access->scope($request->user(), DB::table('departments'), 'branch_id', 'id')->where('id', $id)->firstOrFail();
+        $department = $this->access->scope($request->user(), DB::table('departments'), 'branch_id', 'id', 'structure.view')->where('id', $id)->firstOrFail();
 
         return response()->json(['data' => $this->format($department)]);
     }
