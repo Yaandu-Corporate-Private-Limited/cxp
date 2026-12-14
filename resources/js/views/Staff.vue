@@ -162,6 +162,24 @@ async function editRole(key = '') {
   roleNameInput.value?.focus()
 }
 
+async function duplicateRole(key: string) {
+  await editRole()
+  const draft = roleDraft.value
+  const scope = roles.value[key]
+  if (!draft || !scope) return
+  const allowed = assignablePermissions.value[scope] ?? []
+  draft.name = roleLabel(key).slice(0, 75) + ' copy'
+  draft.scope = scope
+  draft.permissions = (permissions.value[key] ?? []).filter(permission => allowed.includes(permission))
+}
+
+function selectRole(key: string) {
+  selectedRole.value = key
+  deletingRole.value = ''
+  permissionModule.value = ''
+  permissionSearch.value = ''
+}
+
 function saveRole() {
   const draft = roleDraft.value
   if (!draft) return
@@ -268,6 +286,18 @@ const permissionPool = computed(() => roleDraft.value
   ? assignablePermissions.value[roleDraft.value.scope] ?? []
   : permissions.value[activeRole.value] ?? [])
 const permissionModules = computed(() => [...new Set(permissionPool.value.map(permission => permission.split('.')[0]))])
+const actions = ['View', 'Create', 'Edit', 'Assign', 'Approve', 'Export', 'Configure', 'Other']
+const actionGroups: Record<string, string> = {
+  view: 'View', read: 'View', create: 'Create', edit: 'Edit', update: 'Edit', manage: 'Configure',
+  assign: 'Assign', approve: 'Approve', verify: 'Approve', export: 'Export', configure: 'Configure',
+}
+const permissionMatrix = computed(() => permissionModules.value.map(module => ({
+  module,
+  cells: actions.map(group => permissionPool.value.filter(permission => {
+    const [owner, action = ''] = permission.split('.')
+    return owner === module && (actionGroups[action.split('_')[0]!] ?? 'Other') === group
+  })),
+})))
 const filteredPermissions = computed(() => {
   const search = permissionSearch.value.trim().toLocaleLowerCase()
   return permissionPool.value.filter(permission => {
@@ -598,12 +628,6 @@ function selectMember(member: Member) {
   <section v-if="!loading && workspace === 'roles'" class="staff-surface role-workspace" aria-labelledby="custom-roles">
     <header class="staff-toolbar">
       <div><h2 id="custom-roles">Roles and permissions</h2><span class="staff-meta">{{ Object.keys(roles).length }} roles</span></div>
-      <label v-if="activeRole && !roleDraft">
-        <span class="sr-only">Choose a role</span>
-        <select :value="activeRole" @change="selectedRole = ($event.target as HTMLSelectElement).value; deletingRole = ''; permissionModule = ''; permissionSearch = ''">
-          <StaffRoleOptions :roles="roles" :custom-roles="customRoles" :role-label="roleLabel" />
-        </select>
-      </label>
     </header>
     <form v-if="roleDraft" class="role-body" @submit.prevent="saveRole">
       <div class="role-fields">
@@ -634,7 +658,13 @@ function selectMember(member: Member) {
         <button type="button" class="secondary" @click="roleDraft = undefined; permissionSearch = ''; permissionModule = ''">Cancel</button>
       </div>
     </form>
-    <div v-else-if="activeRole" class="role-body">
+    <div v-else-if="activeRole" class="role-browser">
+      <nav aria-label="Roles" class="role-picker">
+        <button v-for="(_, key) in roles" :key="key" type="button" :aria-pressed="activeRole === key" @click="selectRole(key)">
+          {{ roleLabel(key) }}
+        </button>
+      </nav>
+      <div class="role-body">
       <div class="section-heading">
         <div><h3>{{ roleLabel(activeRole) }}</h3><p class="staff-meta">{{ scopes[roles[activeRole]] }} scope · {{ permissionPool.length }} {{ permissionPool.length === 1 ? 'permission' : 'permissions' }}</p></div>
         <div v-if="customRoles[activeRole] && session.staff?.administrator" class="button-row">
@@ -642,7 +672,10 @@ function selectMember(member: Member) {
           <button type="button" class="secondary" :disabled="busy || activeRoleGrants > 0" @click="deletingRole = activeRole">Delete role</button>
         </div>
       </div>
-      <p v-if="!customRoles[activeRole]" class="staff-meta">Built-in role. Create a custom role to choose your own permissions.</p>
+      <div v-if="!customRoles[activeRole]" class="button-row">
+        <p class="staff-meta">Built-in role · Locked. Only assignable permissions are copied to custom roles.</p>
+        <button v-if="session.staff?.administrator" type="button" class="secondary" @click="duplicateRole(activeRole)">Duplicate as custom role</button>
+      </div>
       <p v-if="customRoles[activeRole] && activeRoleGrants" class="staff-meta">
         Active grants must be revoked before deleting this role. {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }}.
       </p>
@@ -651,9 +684,21 @@ function selectMember(member: Member) {
         <button type="button" class="primary" :disabled="busy" @click="deleteRole">Confirm deletion</button>
         <button type="button" class="secondary" :disabled="busy" @click="deletingRole = ''">Cancel</button>
       </div>
-      <ul class="role-permission-options role-readonly" tabindex="0" aria-label="Permissions for selected role">
-        <li v-for="permission in permissionPool" :key="permission">{{ permissionLabel(permission) }}</li>
-      </ul>
+      <div class="role-matrix-scroll" tabindex="0" aria-label="Permission matrix scroll area">
+        <table aria-label="Permissions for selected role">
+          <thead><tr><th scope="col">Module</th><th v-for="action in actions" :key="action" scope="col">{{ action }}</th></tr></thead>
+          <tbody>
+            <tr v-for="row in permissionMatrix" :key="row.module">
+              <th scope="row">{{ modules[row.module] ?? row.module }}</th>
+              <td v-for="(cell, index) in row.cells" :key="actions[index]">
+                <span v-if="!cell.length">—</span>
+                <span v-for="permission in cell" :key="permission" class="role-matrix-permission">{{ permission.split('.').slice(1).join(' ').replaceAll('_', ' ') }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      </div>
     </div>
   </section>
 </template>
@@ -691,14 +736,25 @@ function selectMember(member: Member) {
 .staff-status-invited { background: #fff5e5; color: #704719; }
 .staff-pagination { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; border-top: 1px solid var(--border); padding: .625rem 1rem; }
 .staff-empty, .staff-detail, .role-body { padding: 1rem; }
-.role-body { display: grid; gap: .75rem; }
+.role-body { display: grid; align-content: start; gap: .75rem; }
 .role-body p { margin: .25rem 0 0; }
 .role-fields, .role-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
 .role-fieldset { min-width: 0; }
 .role-filters { margin-block: .5rem; }
 .role-permission-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .35rem .75rem; padding: 0; max-block-size: 16rem; overflow-y: auto; }
 .role-permission-options > * { margin: 0; padding: .375rem; overflow-wrap: anywhere; }
-.role-readonly li { background: #f3f7f5; border-radius: .375rem; font-size: .875rem; }
+.role-browser { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); }
+.role-picker { display: grid; align-content: start; border-inline-end: 1px solid var(--border); }
+.role-picker button { text-align: start; padding: .7rem; border: 0; border-radius: 0; border-block-end: 1px solid var(--border); }
+.role-picker button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
+.role-matrix-scroll { overflow: auto; }
+.role-matrix-scroll table { width: 100%; border-collapse: collapse; }
+.role-matrix-scroll :is(th, td) { padding: .625rem; border-block-end: 1px solid var(--border); text-align: start; }
+.role-matrix-permission { display: block; }
+@media (max-width: 48rem) {
+  .role-browser { grid-template-columns: minmax(0, 1fr); }
+  .role-picker { border-inline-end: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .role-actions { border-top: 1px solid var(--border); padding-top: .75rem; }
 .staff-detail { display: grid; gap: .875rem; }
 .staff-back { justify-self: start; }
