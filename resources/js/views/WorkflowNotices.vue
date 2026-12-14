@@ -2,13 +2,15 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type Pusher from 'pusher-js'
 import { api, useSession } from '../session'
-import WorkflowNoticeSummary, { type WorkflowNotice } from '../components/WorkflowNoticeSummary.vue'
+import type { WorkflowNotice } from '../components/WorkflowNoticeSummary.vue'
 import EmptyState from '../components/staff-ui/EmptyState.vue'
 import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
 import PageHeader from '../components/staff-ui/PageHeader.vue'
-import { shortReference } from '../staff-display'
+import { shortReference, useStaffDate } from '../staff-display'
+import { label } from '../casework/types'
 import { useWorkflowNotices } from '../workflow-notices'
 
+const formatDate = useStaffDate()
 const session = useSession()
 const { notices, loaded, error: fetchError, refresh } = useWorkflowNotices()
 const updateError = ref('')
@@ -30,12 +32,12 @@ const groups = computed(() => {
     if (activeTab.value === 'reminders') return notice.template === 'sla_reminder'
     return true
   })
-  const grouped = new Map<string, { id: string; reference: string | null; title?: string; notices: WorkflowNotice[] }>()
+  const grouped = new Map<string, { id: string; reference: string | null; context: WorkflowNotice; notices: WorkflowNotice[] }>()
   for (const notice of matching) {
     const id = notice.ticket_reference ?? 'notice-' + notice.id
     let group = grouped.get(id)
     if (!group) {
-      group = { id, reference: notice.ticket_reference, title: notice.ticket?.title, notices: [] }
+      group = { id, reference: notice.ticket_reference, context: notice, notices: [] }
       grouped.set(id, group)
     }
     group.notices.push(notice)
@@ -115,15 +117,27 @@ onUnmounted(() => {
       <EmptyState v-else-if="loaded && !groups.length" title="No workflow notices." icon="bell" />
       <div v-else class="staff-casework-stack">
         <section v-for="group in groups" :key="group.id" class="ui-card staff-notice-group">
-          <header v-if="group.reference" class="ui-card-header">
-            <h2>{{ group.title }}</h2>
-            <RouterLink :to="{ path: '/casework', query: { ticket: group.reference } }" :title="group.reference">
-              {{ shortReference('TKT', group.reference) }}
-            </RouterLink>
+          <header v-if="group.reference" class="staff-notice-context">
+            <h2>{{ group.context.ticket?.title ?? 'Ticket' }}</h2>
+            <div class="ui-actions">
+              <RouterLink :to="{ path: '/casework', query: { ticket: group.reference } }" :title="group.reference">
+                {{ shortReference('TKT', group.reference) }}
+              </RouterLink>
+              <span v-if="group.context.ticket">{{ group.context.ticket.department }} · {{ label(group.context.ticket.status) }}</span>
+              <RouterLink v-if="group.context.feedback" :to="{ path: '/feedback-inbox', query: { record: group.context.feedback.reference } }" :title="group.context.feedback.reference">
+                {{ shortReference('FB', group.context.feedback.reference) }}
+              </RouterLink>
+            </div>
+            <div v-if="group.context.ticket" class="staff-record-meta">
+              Pending with {{ group.context.ticket.pending_with ?? (group.context.ticket.status === 'resolved' ? 'Ticket resolved' : 'Unassigned') }}
+              <template v-if="group.context.case"> · <RouterLink :to="{ path: '/casework', query: { case: group.context.case.reference } }">{{ group.context.case.title }}</RouterLink></template>
+            </div>
           </header>
           <ul class="record-list">
-            <li v-for="notice in (expanded.has(group.id) ? group.notices : group.notices.slice(0, 3))" :key="notice.id" class="notice-row">
-              <WorkflowNoticeSummary :notice="notice" />
+            <li v-for="notice in (expanded.has(group.id) ? group.notices : group.notices.slice(0, 3))" :key="notice.id" class="staff-notice-line">
+              <strong>{{ notice.sla ? label(notice.sla.milestone) : label(notice.template) }}<template v-if="notice.sla?.level"> · Level {{ notice.sla.level }}</template></strong>
+              <span>{{ notice.template === 'sla_breached' ? 'Deadline breached' : notice.message }}</span>
+              <time :datetime="notice.created_at">{{ formatDate(notice.created_at) }}</time>
               <RouterLink v-if="notice.ticket_reference" :to="{ path: '/casework', query: { ticket: notice.ticket_reference, section: notice.template.startsWith('sla_') ? 'deadlines' : undefined } }">{{ notice.template.startsWith('sla_') ? 'Open deadlines' : 'Open ticket' }}</RouterLink>
               <RouterLink v-else-if="notice.template === 'recognition_approved'" to="/recognition">Open recognition</RouterLink>
               <RouterLink v-else-if="notice.template === 'scheduled_report' && session.staff?.features.scheduled_reports" to="/scheduled-reports">Open scheduled reports</RouterLink>
@@ -139,3 +153,18 @@ onUnmounted(() => {
     </SegmentedTabs>
   </section>
 </template>
+
+
+<style scoped>
+.staff-notice-group > .staff-notice-context { display: grid; gap: .25rem; padding-block-end: .75rem; }
+.staff-notice-context h2 { margin: 0; }
+.record-list > .staff-notice-line {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(8rem, 1fr) auto auto auto;
+  align-items: center;
+  gap: .75rem;
+}
+@media (max-width: 64rem) {
+  .record-list > .staff-notice-line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>

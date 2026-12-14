@@ -52,7 +52,7 @@ onMounted(() => load())
           <h2 id="role-title">{{ title }} dashboard</h2>
           <p>{{ staffReportPeriod(dashboard.filters.from, dashboard.filters.to) }}</p>
         </div>
-        <Popover v-if="dashboard.roles.length > 1" label="Dashboard role">
+        <Popover v-if="dashboard.roles.length > 1" :label="title">
           <template #default="{ close }">
             <div class="role-options">
               <button v-for="role in dashboard.roles" :key="role.key" type="button" class="text-button"

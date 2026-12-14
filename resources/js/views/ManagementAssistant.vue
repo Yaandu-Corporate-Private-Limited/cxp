@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../session'
+import DateField from '../components/staff-ui/DateField.vue'
+import { staffReportPeriod } from '../staff-display'
 import { caseError } from '../casework/types'
 
 type Scope = { id: number; name: string }
@@ -75,8 +77,8 @@ async function ask() {
       <label>Question <input v-model="question" maxlength="200" required :disabled="busy"></label>
       <label v-if="asksPlan">Improvement plan reference <input v-model="plan" maxlength="26" required :disabled="busy"></label>
       <div v-else class="task-fields">
-          <label>From (UTC) <input v-model="from" type="date" :disabled="busy"></label>
-          <label>To (UTC) <input v-model="to" type="date" :disabled="busy"></label>
+          <DateField v-model="from" label="From (UTC)" :disabled="busy" />
+          <DateField v-model="to" label="To (UTC)" :disabled="busy" />
           <label>Branch
             <select v-model="branch" :disabled="busy" @change="department = undefined">
               <option :value="undefined">All permitted branches</option>
@@ -96,7 +98,7 @@ async function ask() {
     <section v-if="result" class="panel workspace-surface assistant-answer workspace-reveal" aria-labelledby="assistant-answer">
       <h2 id="assistant-answer">Answer</h2>
       <p role="status">{{ result.answer }}</p>
-      <p v-if="result.period">{{ result.period.from }} through {{ result.period.to }} UTC</p>
+      <p v-if="result.period">{{ staffReportPeriod(result.period.from, result.period.to) }}</p>
       <template v-if="result.sources.length">
         <h3>Sources</h3>
         <ul class="record-list">

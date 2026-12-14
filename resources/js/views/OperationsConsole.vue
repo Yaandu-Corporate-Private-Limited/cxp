@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { useStaffDate } from '../staff-display'
 import { onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
+
+const formatStaffDate = useStaffDate()
 
 type Status = {
   database: boolean
@@ -27,7 +30,15 @@ const busy = ref<Record<string, boolean>>({})
 const workerLabels = {
   not_configured: 'Not configured', unavailable: 'Unavailable', inactive: 'Inactive', paused: 'Paused', running: 'Running',
 }
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+
+const auditLabels: Record<string, string> = {
+  'feedback.contact.viewed': 'Feedback contact accessed',
+  'report.exported': 'Report exported',
+}
+
+function auditLabel(code: string) {
+  return auditLabels[code] ?? code.replace(/[._-]+/g, ' ').replace(/^./, character => character.toUpperCase())
+}
 
 async function load<T>(key: string, target: { value: T | undefined }, params?: object) {
   if (busy.value[key]) return
@@ -89,7 +100,7 @@ onMounted(refresh)
     <p v-if="errors.retention" class="error" role="alert">{{ errors.retention }}</p>
     <p v-if="busy.retention" role="status">Checking retention…</p>
     <template v-if="retention">
-      <p>Preview as of {{ date.format(new Date(retention.preview.cutoff)) }} UTC</p>
+      <p>Preview as of {{ formatStaffDate(retention.preview.cutoff) }}</p>
       <dl class="operations-metrics">
         <div><dt>Eligible for purge</dt><dd>{{ retention.preview.eligible }}</dd></div>
         <div><dt>Deferred with evidence</dt><dd>{{ retention.preview.deferred_evidence }}</dd></div>
@@ -99,7 +110,7 @@ onMounted(refresh)
       <p v-if="retention.runs.length === 0">No purge runs recorded.</p>
       <ul v-else class="operations-history">
         <li v-for="run in retention.runs" :key="run.id">
-          <strong>{{ date.format(new Date(run.cutoff)) }} UTC cutoff</strong>
+          <strong>{{ formatStaffDate(run.cutoff) }} cutoff</strong>
           <span>{{ run.deleted }} deleted · {{ run.deferred }} deferred · {{ run.completed_at ? 'Completed' : 'Completion unrecorded' }}</span>
         </li>
       </ul>
@@ -124,8 +135,8 @@ onMounted(refresh)
       <p v-if="audit.data.length === 0">No audit events match this view.</p>
       <ul v-else class="operations-history">
         <li v-for="event in audit.data" :key="event.id">
-          <strong>{{ event.action }}</strong>
-          <span>{{ date.format(new Date(event.occurred_at)) }} UTC · Staff {{ event.actor_id }} · Resource {{ event.resource_id }}</span>
+          <div><strong>{{ auditLabel(event.action) }}</strong><br><code class="staff-record-meta">{{ event.action }}</code></div>
+          <span>{{ formatStaffDate(event.occurred_at) }} · Staff #{{ event.actor_id }} · Resource #{{ event.resource_id }}</span>
         </li>
       </ul>
       <button v-if="audit.next_before !== null" type="button" class="secondary" :disabled="busy.audit" @click="loadAudit(audit.next_before)">
