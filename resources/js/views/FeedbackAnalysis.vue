@@ -2,6 +2,11 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
+import { shortReference, useStaffDate } from '../staff-display'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
+import ListRow from '../components/staff-ui/ListRow.vue'
+import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 
 type Target = { department_id: number; department: string; category_id: number | null; category: string | null }
 type Aspect = { topic: string; sentiment: string; department_id: number | null; category_id: number | null }
@@ -12,6 +17,18 @@ type Item = { reference: string; branch_id: number; state: string; critical_hint
 type Detail = { reference: string; suggested_priority?: string | null; case_reference: string | null; state: string; message: string; can_review: boolean; can_retry: boolean; revision: number; recommendation: Recommendation | null; review: Review | null; history: { revision: number; decision: string; created_at: string; review: Review }[]; targets: Target[]; topics: string[] }
 
 const route = useRoute()
+const formatDate = useStaffDate()
+const queueCounts = ref<Record<string, number>>()
+const queueTabs = computed(() => [{ id: 'all', label: 'All' }, { id: 'pending', label: 'Queued' }, { id: 'reviewed', label: 'Reviewed' }]
+  .map(tab => ({ ...tab, count: queueCounts.value?.[tab.id] })))
+const detailLoading = ref(false)
+let detailRequest = 0
+let queueRequest = 0
+
+function selectQueue(id: string) {
+  state.value = id === 'all' ? '' : id
+  void load()
+}
 const items = ref<Item[]>([])
 const branches = ref<{ id: number; name: string }[]>([])
 const detail = ref<Detail | null>(null)
@@ -59,17 +76,26 @@ function targetName(aspect: Aspect) {
 }
 
 async function load(targetPage = 1) {
+  const request = ++queueRequest
   loading.value = true
   error.value = ''
   try {
     const { data } = await api.get<{ data: Item[]; has_more: boolean }>('/api/v1/feedback-analysis', { params: { state: state.value || undefined, page: targetPage } })
+    if (request !== queueRequest) return
+    if (!state.value && targetPage === 1) {
+      queueCounts.value = data.has_more ? undefined : {
+        all: data.data.length,
+        pending: data.data.filter(item => item.state === 'pending').length,
+        reviewed: data.data.filter(item => item.state === 'reviewed').length,
+      }
+    }
     items.value = data.data
     hasMore.value = data.has_more
     page.value = targetPage
   } catch (failure) {
-    error.value = errorMessage(failure, 'The analysis queue could not be loaded.')
+    if (request === queueRequest) error.value = errorMessage(failure, 'The analysis queue could not be loaded.')
   } finally {
-    loading.value = false
+    if (request === queueRequest) loading.value = false
   }
 }
 
@@ -102,9 +128,13 @@ function applySuggestedPriority() {
 }
 
 async function open(reference: string) {
+  const request = ++detailRequest
+  detailLoading.value = true
   error.value = ''
   try {
     const { data } = await api.get<{ data: Detail }>('/api/v1/feedback-analysis/' + reference)
+    if (request !== detailRequest) return
+    detailLoading.value = false
     detail.value = data.data
     decision.value = 'accepted'
     editingReview.value = false
@@ -112,12 +142,17 @@ async function open(reference: string) {
     await nextTick()
     reviewHeading.value?.focus()
   } catch (failure) {
+    if (request !== detailRequest) return
     detail.value = null
     error.value = errorMessage(failure, 'This analysis is unavailable.')
+  } finally {
+    if (request === detailRequest) detailLoading.value = false
   }
 }
 
 async function closeReview() {
+  ++detailRequest
+  detailLoading.value = false
   detail.value = null
   error.value = ''
   notice.value = ''
@@ -135,6 +170,7 @@ async function save() {
     await api.put('/api/v1/feedback-analysis/' + record.reference + '/review', {
       ...edit.value, revision: record.revision, decision: decision.value, reason: reason.value || null,
     })
+    queueCounts.value = undefined
     await load(page.value)
     await open(record.reference)
     notice.value = 'Review saved.'
@@ -152,6 +188,7 @@ async function retry() {
   error.value = ''
   try {
     await api.post('/api/v1/feedback-analysis/' + reference + '/retry')
+    queueCounts.value = undefined
     await load(page.value)
     await open(reference)
     notice.value = 'Classification queued.'
@@ -168,11 +205,45 @@ async function retry() {
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-  <section v-if="detail" class="panel feedback-detail review-workspace workspace-reveal" aria-labelledby="review-heading">
+
+  <div class="staff-feedback-split">
+    <section class="staff-b3-stack staff-feedback-queue" aria-label="Analysis queue">
+    <SegmentedTabs :model-value="['pending', 'reviewed'].includes(state) ? state : 'all'" :tabs="queueTabs" label="Analysis queue" @update:model-value="selectQueue">
+    <form class="panel feedback-filters structure-editor" @submit.prevent="load()">
+      <label>Analysis state
+        <select v-model="state">
+          <option value="">All states</option>
+          <option v-for="value in states" :key="value" :value="value">{{ label(value) }}</option>
+        </select>
+      </label>
+      <button class="secondary" :disabled="loading">Refresh queue</button>
+    </form>
+
+    <div v-if="loading" role="status"><span class="sr-only">Loading analysis queue…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
+    <EmptyState v-else-if="items.length === 0 && !error" title="No feedback analysis matches the selected state." icon="inbox" />
+    <ul v-else class="ui-card staff-feedback-list">
+      <ListRow v-for="item in items" :key="item.reference" :selected="detail?.reference === item.reference">
+        <button type="button" class="text-button" :aria-label="'Review feedback ' + item.reference"
+          :title="item.reference" :aria-pressed="detail?.reference === item.reference" @click="open(item.reference)">{{ shortReference('FB', item.reference) }}</button>
+        <small v-if="branches.some(branch => branch.id === item.branch_id)" class="staff-record-meta">{{ branches.find(branch => branch.id === item.branch_id)?.name }}</small>
+        <strong v-if="item.critical_hint" class="error">Safety concern</strong>
+        <span v-else-if="item.requires_review && item.state === 'ready'">Review required</span>
+        <template #trailing><StatusBadge :label="label(item.state)" :tone="item.state === 'reviewed' ? 'success' : item.state === 'failed' ? 'danger' : 'neutral'" /></template>
+      </ListRow>
+    </ul>
+    <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Analysis pages">
+      <button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button>
+      <span>Page {{ page }}</span>
+      <button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button>
+    </nav>
+    </SegmentedTabs>
+    </section>
+    <div v-if="detailLoading" class="ui-card staff-preview" role="status"><span class="sr-only">Loading feedback review…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
+  <section v-else-if="detail" class="panel feedback-detail review-workspace staff-preview workspace-reveal" aria-labelledby="review-heading">
     <header class="review-header">
       <div>
         <h2 id="review-heading" ref="reviewHeading" tabindex="-1">Review feedback</h2>
-        <div class="review-meta"><span class="queue-status">{{ label(detail.state) }}</span><code>{{ detail.reference }}</code></div>
+        <div class="review-meta"><span class="queue-status">{{ label(detail.state) }}</span><code :title="detail.reference">{{ shortReference('FB', detail.reference) }}</code></div>
       </div>
       <div class="button-row">
         <RouterLink v-if="detail.case_reference" class="secondary workspace-action" :to="{ path: '/casework', query: { case: detail.case_reference } }">Open linked case</RouterLink>
@@ -185,6 +256,10 @@ async function retry() {
     </div>
     <p v-if="detail.case_reference">The linked case can proceed. Review this recommendation if the classification needs correction.</p>
 
+    <details class="review-disclosure" open>
+      <summary>Read customer feedback</summary>
+      <p class="feedback-message staff-feedback-quote">{{ detail.message }}</p>
+    </details>
     <section v-if="detail.recommendation" class="review-recommendation" aria-labelledby="recommendation-heading">
       <div class="review-summary">
         <h3 id="recommendation-heading">Original recommendation</h3>
@@ -213,10 +288,6 @@ async function retry() {
       <button v-else type="button" class="secondary" @click="open(detail.reference)">Refresh recommendation</button>
     </div>
 
-    <details class="review-disclosure">
-      <summary>Read customer feedback</summary>
-      <p class="feedback-message">{{ detail.message }}</p>
-    </details>
     <div v-if="detail.review && !editingReview" class="review-decision review-saved">
       <div>
         <h3>Saved review</h3>
@@ -234,7 +305,7 @@ async function retry() {
             <option value="dismissed">Dismiss recommendation</option>
           </select>
         </label>
-        <button v-if="decision === 'accepted'" class="primary" :disabled="busy">Save review</button>
+        <button v-if="decision === 'accepted'" class="primary" :disabled="busy">Accept</button>
       </div>
       <template v-if="decision === 'corrected'">
         <div class="feedback-filters">
@@ -262,7 +333,7 @@ async function retry() {
         <button v-if="edit.aspects.length < 8" type="button" class="secondary" @click="edit.aspects.push({ topic: 'general', sentiment: 'neutral', department_id: null, category_id: null })">Add aspect</button>
       </template>
       <label v-if="decision !== 'accepted'">Reason <textarea v-model="reason" maxlength="1000" rows="3" required></textarea></label>
-      <button v-if="decision !== 'accepted'" class="primary" :disabled="busy">Save review</button>
+      <button v-if="decision !== 'accepted'" class="primary" :disabled="busy">{{ decision === 'corrected' ? 'Save correction' : 'Save review' }}</button>
     </form>
 
     <details v-if="detail.history.length" class="review-disclosure">
@@ -270,12 +341,12 @@ async function retry() {
       <ol class="record-list">
         <li v-for="item in detail.history" :key="item.revision">
           <span>{{ label(item.decision) }} · {{ label(item.review.sentiment) }} · {{ label(item.review.priority) }}</span>
-          <time :datetime="item.created_at">{{ new Date(item.created_at).toLocaleString() }}</time>
+          <time v-if="formatDate(item.created_at)" :datetime="item.created_at">{{ formatDate(item.created_at) }}</time>
           <p v-if="item.review.reason">{{ item.review.reason }}</p>
         </li>
       </ol>
     </details>
-    <details v-if="detail.recommendation" class="review-disclosure">
+    <details v-if="detail.recommendation && Number.isFinite(detail.recommendation.confidence)" class="review-disclosure">
       <summary>Technical details</summary>
       <p>{{ label(detail.recommendation.provider) }} · {{ detail.recommendation.provider_version }}</p>
       <p v-if="detail.recommendation.provider !== 'ollama' && detail.recommendation.confidence === 0.52">
@@ -284,36 +355,10 @@ async function retry() {
       <p>Stored {{ detail.recommendation.provider === 'ollama' ? 'model estimate' : 'rule-based score' }}: {{ Math.round(detail.recommendation.confidence * 100) }}%. This value does not measure classification accuracy.</p>
     </details>
   </section>
-
-  <template v-else>
-    <form class="panel feedback-filters structure-editor" @submit.prevent="load()">
-      <label>Analysis state
-        <select v-model="state">
-          <option value="">All states</option>
-          <option v-for="value in states" :key="value" :value="value">{{ label(value) }}</option>
-        </select>
-      </label>
-      <button class="secondary" :disabled="loading">Refresh queue</button>
-    </form>
-
-    <p v-if="loading" role="status">Loading analysis queue…</p>
-    <p v-else-if="items.length === 0">No feedback analysis matches the selected state.</p>
-    <ul v-else class="record-list feedback-records">
-      <li v-for="item in items" :key="item.reference">
-        <div>
-          <button class="text-button" :aria-label="'Review feedback ' + item.reference" @click="open(item.reference)">{{ item.reference }}</button>
-          <p>{{ branches.find(branch => branch.id === item.branch_id)?.name ?? 'Branch' }} · {{ label(item.state) }}</p>
-        </div>
-        <strong v-if="item.critical_hint" class="error">Safety concern</strong>
-        <span v-else-if="item.requires_review && item.state === 'ready'">Review required</span>
-      </li>
-    </ul>
-    <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Analysis pages">
-      <button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button>
-      <span>Page {{ page }}</span>
-      <button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button>
-    </nav>
-  </template>
+    <aside v-else class="ui-card staff-preview staff-preview-empty" aria-label="Review preview">
+      <EmptyState title="Select feedback to review" icon="inbox" />
+    </aside>
+  </div>
 </template>
 
 <style scoped>

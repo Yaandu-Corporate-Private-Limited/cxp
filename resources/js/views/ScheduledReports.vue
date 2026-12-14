@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { staffReportPeriod, useStaffDate } from '../staff-display'
+import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../session'
 import { caseError, label } from '../casework/types'
@@ -18,7 +21,13 @@ const error = ref('')
 const notice = ref('')
 const busy = ref(false)
 const requestOpen = ref(false)
+const formatDate = useStaffDate()
 const scheduleViews = [{ key: 'pending', title: 'Pending approval' }, { key: 'approved', title: 'Active' }, { key: 'disabled', title: 'Disabled' }, { key: 'runs', title: 'Run history' }] as const
+const scheduleTabs = scheduleViews.map(view => ({ id: view.key, label: view.title }))
+function selectSchedule(id: string) {
+  const view = scheduleViews.find(item => item.key === id)
+  if (view) scheduleView.value = view.key
+}
 const scheduleView = ref<(typeof scheduleViews)[number]['key']>('pending')
 const visibleSchedules = computed(() => data.value?.schedules.filter(schedule => schedule.state === scheduleView.value) ?? [])
 
@@ -101,19 +110,17 @@ function decide(id: number, action: 'approve' | 'disable') {
       <p class="form-help">An independent approver must approve the schedule. Runs are scheduled for 08:00 UTC.</p>
       <button class="primary" :disabled="busy">Request report schedule</button>
     </form>
-    <nav class="view-switch structure-editor case-sections" aria-label="Scheduled report views">
-      <button v-for="item in scheduleViews" :key="item.key" type="button" :aria-pressed="scheduleView === item.key" @click="scheduleView = item.key">{{ item.title }}</button>
-    </nav>
+    <SegmentedTabs label="Scheduled report views" :model-value="scheduleView" :tabs="scheduleTabs" @update:model-value="selectSchedule">
     <section v-if="scheduleView !== 'runs'" class="panel structure-editor" aria-labelledby="report-schedule-heading">
       <h2 id="report-schedule-heading">Report schedules</h2>
-      <p v-if="!visibleSchedules.length">No schedules in this view.</p>
+      <EmptyState v-if="!visibleSchedules.length" title="No schedules in this view." icon="chart" />
       <ul v-else class="record-list">
         <li v-for="schedule in visibleSchedules" :key="schedule.id">
           <div>
             <strong>{{ data.metrics[schedule.metric] }}</strong>
             <p>{{ schedule.branch }} · {{ schedule.owner }}</p>
             <p>{{ label(schedule.frequency) }} · {{ label(schedule.channel) }} · {{ label(schedule.state) }}</p>
-            <p v-if="schedule.next_at">Next run {{ schedule.next_at.slice(0, 16).replace('T', ' ') }} UTC</p>
+            <p v-if="schedule.next_at">Next run {{ formatDate(schedule.next_at) }}</p>
           </div>
           <div class="button-row">
             <button v-if="schedule.state === 'pending' && schedule.can_approve" class="primary" :disabled="busy" @click="decide(schedule.id, 'approve')">Approve schedule</button>
@@ -124,16 +131,17 @@ function decide(id: number, action: 'approve' | 'disable') {
     </section>
     <section v-else class="panel structure-editor" aria-labelledby="report-runs-heading">
       <h2 id="report-runs-heading">My report runs</h2>
-      <p v-if="!data.runs.length">No completed runs yet.</p>
+      <EmptyState v-if="!data.runs.length" title="No completed runs yet." icon="chart" />
       <ul v-else class="record-list">
         <li v-for="run in data.runs" :key="run.id">
           <div>
             <strong>{{ data.metrics[run.metric] }} · {{ run.record_count }}</strong>
-            <p>{{ run.branch }} · {{ run.period_from }} through {{ run.period_to }} UTC</p>
+            <p>{{ run.branch }} · {{ staffReportPeriod(run.period_from, run.period_to) }}</p>
             <p v-if="run.email_state !== 'none'">Email {{ label(run.email_state).toLowerCase() }}</p>
           </div>
         </li>
       </ul>
     </section>
+    </SegmentedTabs>
   </template>
 </template>

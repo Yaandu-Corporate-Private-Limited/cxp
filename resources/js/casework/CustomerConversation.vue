@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useStaffDate } from '../staff-display'
+const formatDate = useStaffDate()
 import { onMounted, ref } from 'vue'
 import { api } from '../session'
 import { caseError, label } from './types'
@@ -41,7 +43,7 @@ onMounted(load)
       <ul v-else class="record-list">
         <li v-for="item in conversation.replies" :key="item.id">
           <p class="feedback-message">{{ item.message }}</p>
-          <time :datetime="item.created_at">{{ new Date(item.created_at).toLocaleString() }}</time>
+          <time v-if="formatDate(item.created_at)" :datetime="item.created_at">{{ formatDate(item.created_at) }}</time>
         </li>
       </ul>
     </template>

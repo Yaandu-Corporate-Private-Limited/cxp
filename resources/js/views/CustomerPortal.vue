@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@fontsource-variable/montserrat'
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
@@ -242,3 +243,7 @@ function signOut() {
     </div>
   </main>
 </template>
+
+<style scoped>
+.customer-entry { font-family: "Montserrat Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+</style>

@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { api } from '../session'
+import { priorityTone, shortReference } from '../staff-display'
+import Avatar from '../components/staff-ui/Avatar.vue'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
+import Stepper from '../components/staff-ui/Stepper.vue'
 import FeedbackContext from './FeedbackContext.vue'
-import RoutingDecision from './RoutingDecision.vue'
 import ActivityList from './ActivityList.vue'
 import TicketSlaPanel from './TicketSlaPanel.vue'
 import TicketFields from './TicketFields.vue'
@@ -14,13 +19,14 @@ type Detail = TicketRow & {
   can_decide_routing: boolean; category: string | null; routing_decision: 'routed' | 'accepted' | 'rejected' | null
   feedback_context: { reference: string; rating: number | null; message: string } | null
   verification_evidence: string[]
-  workflow: { name: string; version: number }; transitions: { status: string; reason_required: boolean }[]
+  workflow: { name: string; version: number; status_path: string[] }; transitions: { status: string; reason_required: boolean }[]
   dependencies: { reference: string; title: string; status: string }[]; has_blockers: boolean; activity: Activity[]
 }
 type Attachment = { reference: string; name: string; bytes: number }
-const props = defineProps<{ reference: string; departments: Department[]; categories: Category[]; showDeadlines?: boolean }>()
-const emit = defineEmits<{ close: []; openCase: [reference: string]; openTicket: [reference: string]; updated: []; returned: [] }>()
+const props = defineProps<{ reference: string; departments: Department[]; categories: Category[]; showDeadlines?: boolean; startAssignment?: boolean; backTo: RouteLocationRaw; backLabel: string }>()
+const emit = defineEmits<{ close: []; tickets: []; openCase: [reference: string]; openTicket: [reference: string]; updated: []; returned: [] }>()
 const detail = ref<Detail>()
+const ticketHeading = ref<HTMLHeadingElement>()
 const sections = ['Work', 'Deadlines', 'Evidence', 'Activity'] as const
 const section = ref<(typeof sections)[number]>(props.showDeadlines ? 'Deadlines' : 'Work')
 const attachments = ref<Attachment[]>([])
@@ -48,24 +54,66 @@ const error = ref('')
 const notice = ref('')
 const path = computed(() => '/api/v1/tickets/' + props.reference)
 const allowedDepartments = computed(() => props.departments.filter(department => department.active && department.branch_id === detail.value?.branch_id))
+const assignmentAllowed = computed(() => detail.value?.can_assign && assignable.value)
+const primaryAction = computed(() => {
+  const ticket = detail.value
+  if (!ticket) return ''
+  if (showAssignment.value) return 'save-assignment'
+  if (ticket.routing_decision === 'routed' && ticket.can_decide_routing) return 'accept'
+  if (assignmentAllowed.value && (!ticket.assignee || ticket.routing_decision === 'rejected')) return 'assign'
+  const preferences: Record<string, string[]> = {
+    open: ['acknowledged', 'in_progress'],
+    acknowledged: ['in_progress'],
+    in_progress: ['action_in_progress', 'pending_verification'],
+    action_in_progress: ['pending_verification'],
+    pending_verification: ['resolved'],
+    resolved: ['in_progress'],
+  }
+  return preferences[ticket.status]?.find(status =>
+    ticket.transitions.some(edge => edge.status === status) && (status !== 'resolved' || !ticket.has_blockers))
+    ?? ticket.transitions.find(edge => edge.status !== 'resolved')?.status
+    ?? (canEdit.value ? 'save-draft' : '')
+})
 const nextAction = computed(() => {
   const ticket = detail.value
   if (!ticket) return ''
-  if (ticket.status === 'resolved') return 'Ticket resolved. The case owner can review the outcome.'
-  if (ticket.routing_decision === 'rejected') return ticket.can_assign
-    ? 'Check the department and change the assignment if this work belongs elsewhere.'
-    : 'Waiting for the case owner to check the department.'
-  if (ticket.has_blockers) return 'Waiting for prerequisite tickets.'
-  if (ticket.status === 'pending_verification') return ticket.can_verify ? 'Review the resolution and confirm the outcome.' : 'Waiting for verification.'
-  if (!ticket.assignee && assignable.value) return ticket.can_assign ? 'Assign this ticket to a staff member.' : 'Waiting for assignment.'
-  if (!ticket.can_work) return ticket.assignee + ' is responsible for the next update.'
-  return ({
-    open: 'Acknowledge the ticket to confirm receipt.',
-    acknowledged: 'Start investigating the issue.',
-    in_progress: 'Record what you found. Start corrective action or submit the outcome for verification if the issue is already addressed.',
-    action_in_progress: 'Complete the corrective action, then submit the outcome for verification.',
-  } as Record<string, string>)[ticket.status] ?? 'Review the ticket activity for the latest update.'
+  if (primaryAction.value === 'accept') return 'Confirm this ticket belongs with your team. Work can begin while routing is open.'
+  if (primaryAction.value === 'assign' || primaryAction.value === 'save-assignment') return 'Assign this ticket to the staff member responsible for the next update.'
+  if (ticket.has_blockers) return 'Required work is still pending on prerequisite tickets.'
+  if (primaryAction.value === 'save-draft') return 'Record your investigation findings.'
+  if (primaryAction.value === 'in_progress' && ['pending_verification', 'resolved'].includes(ticket.status)) return 'Return the ticket for further investigation if more work is needed.'
+  if (primaryAction.value) return transitionLabel(primaryAction.value) + ' to move this ticket forward.'
+  if (ticket.status === 'resolved') return 'The case owner can review the outcome.'
+  if (ticket.status === 'pending_verification') return 'Waiting for verification.'
+  if (!ticket.assignee) return 'Waiting for assignment.'
+  return ticket.assignee + ' is responsible for the next update.'
 })
+const workflowSteps = computed(() => {
+  const ticket = detail.value
+  if (!ticket) return []
+  const path = [...(ticket.workflow.status_path ?? [])]
+  if (!path.includes(ticket.status)) path.push(ticket.status)
+  const current = path.indexOf(ticket.status)
+  return path.map((status, index) => ({
+    id: status,
+    label: label(status),
+    state: index === current ? 'current' as const : index < current ? 'complete' as const : 'upcoming' as const,
+  }))
+})
+
+function actionStyle(action: string) {
+  return action === primaryAction.value ? 'primary' : 'secondary'
+}
+
+async function copyReference() {
+  try {
+    await navigator.clipboard.writeText(props.reference)
+    notice.value = 'Ticket reference copied.'
+  } catch {
+    error.value = 'The ticket reference could not be copied.'
+  }
+}
+
 const assignable = computed(() => detail.value && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.value.status))
 const canEdit = computed(() => detail.value?.can_work && assignable.value)
 
@@ -83,6 +131,9 @@ async function load() {
 onMounted(async () => {
   try {
     await load()
+    await nextTick()
+    ticketHeading.value?.focus()
+    if (props.startAssignment && detail.value?.can_assign && !detail.value.assignee && assignable.value) openAssignment()
   } catch (failure) {
     error.value = caseError(failure, 'This ticket could not be loaded.')
   } finally {
@@ -209,47 +260,75 @@ async function download(reference: string) {
 
 <template>
   <section class="panel feedback-detail structure-editor" aria-labelledby="ticket-heading">
+    <nav class="staff-ticket-breadcrumb ui-actions" aria-label="Ticket breadcrumb">
+      <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" @click="emit('tickets')">Tickets</RouterLink>
+      <span aria-hidden="true">/</span>
+      <code aria-current="page" :title="reference">{{ shortReference('TKT', reference) }}</code>
+    </nav>
     <div class="section-heading">
-      <h2 id="ticket-heading">{{ detail?.title ?? 'Departmental ticket' }}</h2>
-      <button class="secondary" @click="emit('close')">Close ticket detail</button>
+      <h1 id="ticket-heading" ref="ticketHeading" tabindex="-1">{{ detail?.title ?? 'Departmental ticket' }}</h1>
+      <RouterLink :to="backTo" @click="emit('close')">← {{ backLabel }}</RouterLink>
     </div>
     <p v-if="loading" role="status">Loading ticket…</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="detail">
-      <p><code>{{ detail.reference }}</code></p>
-      <p>{{ detail.department }} · {{ label(detail.status) }} · {{ label(detail.priority) }} priority</p>
-      <p v-if="detail.category">Service category <strong>{{ detail.category }}</strong></p>
-      <p>Assignee {{ detail.assignee ?? 'Unassigned' }} · {{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</p>
-      <p><button v-if="detail.can_view_case" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button><span v-else>Parent case {{ detail.case_reference }}</span></p>
-      <section class="case-progress" aria-label="Ticket next action">
-        <h3>Next action</h3>
-        <p>{{ nextAction }}</p>
-        <button v-if="!detail.assignee && detail.can_assign && assignable" type="button" class="primary"
-          :aria-expanded="showAssignment" @click="section = 'Work'; openAssignment()">{{ showAssignment ? 'Cancel assignment' : 'Assign ticket' }}</button>
-      </section>
+      <div class="ui-actions">
+        <button v-if="detail.can_view_case" type="button" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button>
+        <span v-else>Parent case {{ detail.case_reference }}</span>
+        <button type="button" class="text-button" @click="copyReference">Copy ticket reference</button>
+      </div>
+      <div class="staff-ticket-meta ui-actions">
+        <span>{{ detail.department }}<template v-if="detail.category"> · {{ detail.category }}</template></span>
+        <StatusBadge :label="label(detail.status)" :tone="detail.status === 'resolved' ? 'success' : 'accent'" />
+        <StatusBadge :label="label(detail.priority) + ' priority'" :tone="priorityTone(detail.priority)" />
+        <span>{{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</span>
+      </div>
       <nav class="view-switch case-sections" aria-label="Ticket sections">
         <button v-for="item in sections" :key="item" type="button" :aria-pressed="section === item" @click="section = item">{{ item }}</button>
       </nav>
-      <div v-show="section === 'Work'" class="structure-editor">
-      <RoutingDecision v-if="detail.routing_decision" :decision="detail.routing_decision" record="ticket"
-        :can-decide="detail.can_decide_routing" :busy="busy" @decide="decideRouting" />
-      <details v-if="detail.feedback_context" class="feedback-translation">
+      <div class="staff-ticket-layout" :class="{ 'staff-ticket-layout--work': section === 'Work' }">
+      <div v-show="section === 'Work'" class="staff-casework-stack staff-ticket-work">
+      <section class="ui-card staff-casework-stack" aria-label="Ticket workflow">
+        <h3>{{ detail.workflow.name }}</h3>
+        <Stepper label="Workflow progress" :steps="workflowSteps" />
+      </section>
+      <section class="case-progress staff-casework-stack" aria-label="Next Step">
+        <h3>Next Step</h3>
+        <p v-if="detail.routing_decision" class="form-help">
+          {{ detail.routing_decision === 'routed' ? 'Automatically routed' : detail.routing_decision === 'accepted' ? 'Routing accepted' : 'Routing rejected' }}
+        </p>
+        <p>{{ nextAction }}</p>
+        <div v-if="assignmentAllowed || (detail.routing_decision && detail.can_decide_routing)" class="button-row" aria-label="Routing and assignment" role="group">
+          <button v-if="detail.routing_decision && detail.can_decide_routing && detail.routing_decision !== 'accepted'"
+            :class="actionStyle('accept')" :disabled="busy" @click="decideRouting('accepted')">Accept ticket</button>
+          <button v-if="detail.routing_decision && detail.can_decide_routing && detail.routing_decision !== 'rejected'"
+            class="secondary" :disabled="busy" @click="decideRouting('rejected')">Reject ticket</button>
+          <button v-if="assignmentAllowed" :class="actionStyle('assign')" :aria-expanded="showAssignment" @click="openAssignment">
+            {{ showAssignment ? 'Cancel assignment' : detail.assignee ? 'Change assignment' : 'Assign ticket' }}
+          </button>
+          <button v-if="showAssignment" type="submit" form="ticket-assignment" :class="actionStyle('save-assignment')" :disabled="busy">Save assignment</button>
+        </div>
+        <div v-if="canEdit || detail.transitions.length" class="button-row staff-ticket-work-actions" aria-label="Investigation and status actions" role="group">
+          <button v-if="canEdit" type="submit" form="ticket-draft" :class="actionStyle('save-draft')" :disabled="busy">Save draft</button>
+          <button v-for="edge in detail.transitions" :key="edge.status" type="submit" :form="'ticket-transition-' + edge.status"
+            :class="actionStyle(edge.status)" :disabled="busy || (edge.status === 'resolved' && detail.has_blockers)">{{ transitionLabel(edge.status) }}</button>
+        </div>
+        <form v-if="showAssignment" id="ticket-assignment" class="structure-editor" @submit.prevent="assign">
+          <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer />
+          <label>Assignment reason <textarea v-model="assignmentReason" maxlength="1000" rows="2" required></textarea></label>
+        </form>
+      </section>
+      <details v-if="detail.feedback_context" class="feedback-translation" open>
         <summary>Read customer feedback</summary>
         <FeedbackContext :feedback="detail.feedback_context" />
       </details>
       <p v-if="detail.has_blockers" class="error">This ticket has unresolved prerequisites.</p>
 
       <div class="button-row">
-        <button v-if="detail.can_assign && detail.assignee && assignable" class="secondary" @click="openAssignment">Change assignment</button>
         <button v-if="detail.can_reject_assignment" class="secondary" @click="showRejection = !showRejection">Return assignment</button>
         <button v-if="detail.can_assign" class="secondary" @click="editRule">Department assignment rule</button>
       </div>
-      <form v-if="showAssignment" class="structure-editor" @submit.prevent="assign">
-        <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer />
-        <label>Assignment reason <textarea v-model="assignmentReason" maxlength="1000" rows="2" required></textarea></label>
-        <button class="primary" :disabled="busy">Save assignment</button>
-      </form>
       <form v-if="showRejection" class="structure-editor" @submit.prevent="rejectAssignment">
         <label>Reason for returning assignment <textarea v-model="rejectionReason" maxlength="1000" rows="2" required></textarea></label>
         <button class="secondary" :disabled="busy">Confirm return</button>
@@ -258,16 +337,15 @@ async function download(reference: string) {
         <label>Strategy<select v-model="rule.strategy"><option value="workload">Least workload</option><option value="round_robin">Round robin</option></select></label>
         <label>Default staff<select v-model="rule.default_user_id"><option :value="null">None</option><option v-for="member in staff" :key="member.id" :value="member.id">{{ member.name }}</option></select></label>
         <label>Backup staff<select v-model="rule.backup_user_id"><option :value="null">None</option><option v-for="member in staff" :key="member.id" :value="member.id">{{ member.name }}</option></select></label>
-        <button class="primary" :disabled="busy">Save assignment rule</button>
+        <button class="secondary" :disabled="busy">Save assignment rule</button>
       </form>
 
-      <form v-if="canEdit" class="structure-editor" @submit.prevent="perform(() => api.put(path + '/investigation', { investigation }), 'Investigation saved.')">
+      <form v-if="canEdit" id="ticket-draft" class="structure-editor" @submit.prevent="perform(() => api.put(path + '/investigation', { investigation }), 'Investigation saved.')">
         <label>Investigation findings <textarea v-model="investigation" :disabled="busy" rows="4" maxlength="6000" required></textarea></label>
-        <button class="secondary" :disabled="busy">Save investigation</button>
       </form>
       <p v-else-if="detail.investigation" class="feedback-message">{{ detail.investigation }}</p>
       <p v-if="detail.resolution_summary" class="feedback-message">Resolution summary {{ detail.resolution_summary }}</p>
-      <form v-for="edge in detail.transitions" :key="edge.status" class="structure-editor" @submit.prevent="transition(edge.status)">
+      <form v-for="edge in detail.transitions" v-show="edge.reason_required || edge.status === 'pending_verification'" :id="'ticket-transition-' + edge.status" :key="edge.status" class="structure-editor" @submit.prevent="transition(edge.status)">
         <template v-if="edge.status === 'pending_verification'">
           <label>Resolution action summary <textarea v-model="summary" rows="3" maxlength="4000" required></textarea></label>
           <p v-if="['high', 'urgent'].includes(detail.priority)" class="form-help">Select scanned evidence to support release of a customer response.</p>
@@ -282,10 +360,18 @@ async function download(reference: string) {
           {{ transitionLabel(edge.status) === 'Return to investigation' ? 'Reason for returning to investigation' : 'Reason to ' + transitionLabel(edge.status).toLowerCase() }}
           <textarea v-model="reasons[edge.status]" maxlength="1000" rows="2" required></textarea>
         </label>
-        <button :class="transitionLabel(edge.status) === 'Return to investigation' ? 'secondary' : 'primary'" :disabled="busy || (edge.status === 'resolved' && detail.has_blockers)">{{ transitionLabel(edge.status) }}</button>
       </form>
 
-      <section v-if="detail.dependencies.length || (detail.can_manage_dependencies && candidates.length && detail.status !== 'resolved')">
+      </div>
+
+      <aside v-show="section === 'Work' || section === 'Deadlines'" class="staff-casework-stack staff-ticket-rail" aria-label="Ticket coordination">
+        <TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" :compact="section === 'Work'" />
+        <section v-show="section === 'Work'" class="ui-card staff-casework-stack" aria-label="People">
+          <h3>People</h3>
+          <div class="staff-assignment"><Avatar :name="detail.assignee" /> <span>Assignee {{ detail.assignee ?? 'Unassigned' }}</span></div>
+        </section>
+        <div v-show="section === 'Work'">
+      <section class="ui-card staff-casework-stack" v-if="detail.dependencies.length || (detail.can_manage_dependencies && candidates.length && detail.status !== 'resolved')">
       <h3>Prerequisite tickets</h3>
       <ul class="record-list">
         <li v-for="item in detail.dependencies" :key="item.reference"><button class="text-button" @click="emit('openTicket', item.reference)">{{ item.title }}</button><span>{{ label(item.status) }}</span>
@@ -300,19 +386,21 @@ async function download(reference: string) {
       </form>
 
       </section>
-      </div>
-
-      <div v-show="section === 'Deadlines'"><TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" /></div>
+        </div>
+      </aside>
 
       <section v-show="section === 'Evidence'" class="structure-editor">
       <h3>Evidence</h3>
-      <p v-if="!attachments.length">No attachments.</p>
+      <EmptyState v-if="!attachments.length" title="No attachments." icon="folder" />
       <ul class="record-list"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB<template v-if="detail.verification_evidence.includes(item.reference)"> · Included in latest verification</template></span></li></ul>
       <form v-if="detail.can_work && detail.evidence_enabled" class="structure-editor" @submit.prevent="upload">
         <label>Evidence file <input ref="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required @change="file = ($event.target as HTMLInputElement).files?.[0]"></label>
         <button class="secondary" :disabled="busy">Scan and attach</button>
       </form>
-      <p v-else-if="detail.can_work && !detail.evidence_enabled" class="form-help">Evidence uploads require an enabled scanner.</p>
+      <div v-else-if="detail.can_work && !detail.evidence_enabled" class="staff-casework-stack">
+        <p id="ticket-scanner-help" class="form-help">Evidence uploads require an enabled scanner.</p>
+        <button type="button" class="secondary" aria-describedby="ticket-scanner-help" disabled>Upload</button>
+      </div>
 
       </section>
       <section v-show="section === 'Activity'" class="structure-editor">
@@ -322,6 +410,7 @@ async function download(reference: string) {
         <button class="secondary" :disabled="busy">Add comment</button>
       </form>
       </section>
+      </div>
     </template>
   </section>
 </template>
