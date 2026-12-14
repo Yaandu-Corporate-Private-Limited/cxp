@@ -65,6 +65,7 @@ const notice = ref('')
 const loaded = ref(false)
 const busy = ref(false)
 const mainContent = ref<HTMLElement>()
+const staffNavigation = ref<HTMLElement>()
 const desktop = window.matchMedia('(min-width: 1024px)')
 const mobile = window.matchMedia('(max-width: 767px)')
 const isMobile = ref(mobile.matches)
@@ -138,6 +139,17 @@ watch(() => route.fullPath, async () => {
     mainContent.value?.focus({ preventScroll: true })
   }
 })
+watch([() => route.fullPath, loaded, navigationOpen], () => {
+  const nav = staffNavigation.value
+  const active = nav?.querySelector<HTMLElement>('a[aria-current="page"], a.selected')
+    ?? nav?.querySelector<HTMLElement>('summary.submenu-active')
+  if (!nav || !active || !active.getClientRects().length) return
+  const viewport = nav.getBoundingClientRect()
+  const item = active.getBoundingClientRect()
+  if (item.bottom > viewport.bottom - 3) nav.scrollTop += item.bottom - viewport.bottom + 3
+  else if (item.top < viewport.top + 3) nav.scrollTop += item.top - viewport.top - 3
+}, { flush: 'post' })
+
 const password = ref('')
 const secret = ref('')
 const code = ref('')
@@ -301,7 +313,7 @@ function revoke() {
           <Icon name="menu" />
         </button>
       </div>
-      <nav v-if="session.staff" id="staff-navigation" aria-label="Staff navigation">
+      <nav v-if="session.staff" id="staff-navigation" ref="staffNavigation" aria-label="Staff navigation">
         <div class="nav-group">
           <RouterLink to="/" exact-active-class="selected"><Icon name="home" /><span>Workspace</span></RouterLink>
         </div>
