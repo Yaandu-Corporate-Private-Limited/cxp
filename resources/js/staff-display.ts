@@ -19,11 +19,7 @@ export function staffDate(value: string, timeZone: string, now = new Date()) {
 export function useStaffDate() {
   const timezone = inject(staffTimezone, undefined)
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  return (value: string) => {
-    const zone = timezone?.value ?? browserZone
-    const formatted = staffDate(value, zone)
-    return formatted ? formatted + ' (' + zone + ')' : ''
-  }
+  return (value: string) => staffDate(value, timezone?.value ?? browserZone)
 }
 
 const reportDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })

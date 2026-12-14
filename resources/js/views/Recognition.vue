@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useStaffDate } from '../staff-display'
 import { nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../session'
 import { caseError, label } from '../casework/types'
+
+const formatStaffDate = useStaffDate()
 
 type Row = { id: number; topic: string; branch: string; department: string | null; state: string | null }
 type Detail = {
@@ -171,7 +174,7 @@ function decide(action: 'verify' | 'approve' | 'reject') {
     <ul v-else class="record-list">
       <li v-for="(award, index) in mine" :key="index">
         <strong>{{ label(award.topic) }}</strong>
-        <time :datetime="award.created_at">{{ new Date(award.created_at).toLocaleDateString() }}</time>
+        <time :datetime="award.created_at">{{ formatStaffDate(award.created_at) }}</time>
       </li>
     </ul>
   </section>

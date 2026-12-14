@@ -41,6 +41,7 @@ const router = useRouter()
 const settings = ref<Settings | null>(null)
 const settingsOptions = ref<SettingsOptions | null>(null)
 const timezone = computed(() => settings.value?.timezone)
+const displayZone = computed(() => timezone.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
 provide(staffTimezone, timezone)
 const theme = computed(() => {
   const brand = session.staff?.branding
@@ -65,6 +66,7 @@ const notice = ref('')
 const loaded = ref(false)
 const busy = ref(false)
 const mainContent = ref<HTMLElement>()
+const staffNavigation = ref<HTMLElement>()
 const desktop = window.matchMedia('(min-width: 1024px)')
 const mobile = window.matchMedia('(max-width: 767px)')
 const isMobile = ref(mobile.matches)
@@ -138,6 +140,17 @@ watch(() => route.fullPath, async () => {
     mainContent.value?.focus({ preventScroll: true })
   }
 })
+watch([() => route.fullPath, loaded, navigationOpen], () => {
+  const nav = staffNavigation.value
+  const active = nav?.querySelector<HTMLElement>('a[aria-current="page"], a.selected')
+    ?? nav?.querySelector<HTMLElement>('summary.submenu-active')
+  if (!nav || !active || !active.getClientRects().length) return
+  const viewport = nav.getBoundingClientRect()
+  const item = active.getBoundingClientRect()
+  if (item.bottom > viewport.bottom - 3) nav.scrollTop += item.bottom - viewport.bottom + 3
+  else if (item.top < viewport.top + 3) nav.scrollTop += item.top - viewport.top - 3
+}, { flush: 'post' })
+
 const password = ref('')
 const secret = ref('')
 const code = ref('')
@@ -161,7 +174,7 @@ onMounted(async () => {
         .then(({ data }) => { performance.value = data })
         .catch(() => { performance.value = undefined })
     }
-    if (session.staff?.canManageOrganisation && ['/settings', '/', '/feedback-inbox', '/feedback-analysis', '/feedback-channels', '/casework', '/workflow-notices'].includes(page.value)) {
+    if (session.staff?.verified && session.staff.canManageOrganisation) {
       const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
         settings.value = data.data
         settingsOptions.value = data.options
@@ -301,7 +314,7 @@ function revoke() {
           <Icon name="menu" />
         </button>
       </div>
-      <nav v-if="session.staff" id="staff-navigation" aria-label="Staff navigation">
+      <nav v-if="session.staff" id="staff-navigation" ref="staffNavigation" aria-label="Staff navigation">
         <div class="nav-group">
           <RouterLink to="/" exact-active-class="selected"><Icon name="home" /><span>Workspace</span></RouterLink>
         </div>
@@ -394,6 +407,7 @@ function revoke() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
+          <p v-if="loaded && session.staff.verified" class="staff-record-meta">Time zone: {{ displayZone }}</p>
           <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
             <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
           </p>

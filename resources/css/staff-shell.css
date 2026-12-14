@@ -92,7 +92,7 @@
 .staff-shell .rail .organisation-logo { width: 32px; height: 32px; border-radius: var(--staff-icon-radius); }
 .staff-shell .rail small { color: var(--staff-sidebar-text); font-size: .6875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace.staff-shell .rail .mark { background: var(--staff-accent); color: var(--staff-surface); border-radius: var(--staff-icon-radius); }
-.staff-shell .rail nav { flex: 1; align-content: start; gap: 12px; min-height: 0; margin-top: 12px; max-block-size: none; padding: 3px; overflow: auto; }
+.staff-shell .rail nav { flex: 1 1 0; align-content: start; gap: 12px; min-block-size: 0; margin-top: 12px; max-block-size: none; padding: 3px; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: 3px; }
 .workspace.staff-shell .rail .nav-group + .nav-group { border: 0; padding-top: 0; }
 .workspace.staff-shell .rail .nav-heading { color: color-mix(in srgb, var(--staff-section-label) 90%, var(--staff-surface)); font-size: .6875rem; font-weight: 650; }
 .workspace.staff-shell .rail :is(a, a .workspace-icon, .workspace-submenu > summary, .nav-disclosure > summary) { color: var(--staff-sidebar-text); }
@@ -105,7 +105,7 @@
 .staff-shell .workspace-submenu > summary { min-width: 0; }
 .staff-shell .staff-nav-count { margin-inline-start: auto; padding-inline: 6px; border-radius: var(--staff-chip-radius); background: var(--staff-sidebar-active); color: var(--staff-surface); font-size: .6875rem; font-variant-numeric: tabular-nums; }
 .staff-shell .workspace-submenu > summary:has(.staff-nav-count)::after { margin-inline-start: 0; }
-.staff-shell .staff-rail-profile { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--staff-sidebar-active); padding: 12px 8px 0; }
+.staff-shell .staff-rail-profile { flex: none; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--staff-sidebar-active); padding: 12px 8px 0; }
 .staff-shell .staff-rail-profile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .staff-shell .workspace-header {
