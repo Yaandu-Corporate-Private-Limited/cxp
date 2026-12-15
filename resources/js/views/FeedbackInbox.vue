@@ -566,6 +566,8 @@ async function translate(reference: string) {
 </template>
 
 <style scoped>
+.staff-inbox-split .staff-preview { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 75rem) { .staff-inbox-split { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
 .feedback-classification { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
 .feedback-classification dt { color: var(--muted); }
 .feedback-classification dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }

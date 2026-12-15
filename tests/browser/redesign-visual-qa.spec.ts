@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
-test('redesign inventory captures all 18 staff screens', async ({ page }, info) => {
+test('redesign inventory captures every supplied staff screen', async ({ page }, info) => {
   test.skip(process.env.YAANDU_VISUAL_QA !== '1', 'Requires the isolated visual QA command.')
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/login')
@@ -27,6 +27,7 @@ test('redesign inventory captures all 18 staff screens', async ({ page }, info) 
     await capture(name)
   }
 
+  await expect(page.locator('.staff-workday-grid > div').getByRole('heading', { name: 'My cases' })).toBeVisible()
   await capture('01-workspace')
   await visit('/dashboards', 'Needs attention', '02-role-dashboards')
   await page.goto('/feedback-inbox')
@@ -48,6 +49,8 @@ test('redesign inventory captures all 18 staff screens', async ({ page }, info) 
   const sections = page.getByRole('navigation', { name: 'Ticket sections' })
   await sections.getByRole('button', { name: 'Evidence' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Ticket workflow')).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Ticket coordination' })).toBeVisible()
   await capture('09-ticket-evidence')
   await sections.getByRole('button', { name: 'Activity' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible()
@@ -63,9 +66,9 @@ test('redesign inventory captures all 18 staff screens', async ({ page }, info) 
     const rail = await page.locator('.staff-shell .rail').evaluate(element => {
       const height = element.getBoundingClientRect().height
       window.scrollTo(0, document.documentElement.scrollHeight)
-      return { sticky: getComputedStyle(element).position, top: element.getBoundingClientRect().top, height, viewport: innerHeight, scroll: scrollY }
+      return { position: getComputedStyle(element).position, top: element.getBoundingClientRect().top, height, viewport: innerHeight, scroll: scrollY }
     })
-    expect(rail.sticky).toBe('sticky')
+    expect(rail.position).toBe('fixed')
     expect(rail.scroll).toBeGreaterThan(0)
     expect(Math.abs(rail.top)).toBeLessThanOrEqual(1)
     expect(Math.abs(rail.height - rail.viewport)).toBeLessThanOrEqual(1)
@@ -73,5 +76,17 @@ test('redesign inventory captures all 18 staff screens', async ({ page }, info) 
   await visit('/report-builder', 'Saved reports', '16-report-builder')
   await visit('/scheduled-reports', 'Report schedules', '17-scheduled-reports')
   await visit('/workflow-notices', 'Workflow notices', '18-workflow-notices')
+  await visit('/staff', 'Staff directory', '19-staff-directory')
+  await page.getByRole('button', { name: 'Roles and permissions', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Roles and permissions', exact: true })).toBeVisible()
+  await capture('20-staff-roles')
+  await visit('/management-assistant', 'Start with a question', '21-management-assistant')
+  await visit('/workflow-policies', 'Escalation matrix', '22-workflow-policies')
+  await visit('/operations', 'Audit history', '23-operations')
+  await visit('/integration-connections', 'Integration connections', '24-integrations')
+  await visit('/notification-templates', 'Notifications', '25-notification-templates')
+  await page.getByRole('navigation', { name: 'Notifications' }).getByRole('button', { name: 'SLA reminder', exact: true }).press('Enter')
+  await page.getByLabel('Message', { exact: true }).fill('Synthetic draft preview')
+  await expect(page.getByRole('region', { name: 'Preview' })).toContainText('Synthetic draft preview')
   expect(errors).toEqual([])
 })

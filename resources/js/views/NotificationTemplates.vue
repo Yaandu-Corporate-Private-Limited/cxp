@@ -76,18 +76,40 @@ onMounted(load)
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="busy && !templates.length" role="status">Loading templates…</p>
-  <form v-if="selected" class="panel task-form" @submit.prevent="publish('save')">
-    <label>Notification
-      <select v-model="key" :disabled="busy">
-        <option v-for="template in templates" :key="template.key" :value="template.key">{{ titles[template.key] || template.key }}</option>
-      </select>
-    </label>
+  <div v-if="selected" class="template-layout">
+    <nav class="panel template-list" aria-label="Notifications">
+      <h2>Notifications</h2>
+      <button v-for="template in templates" :key="template.key" type="button"
+        :aria-pressed="key === template.key" :disabled="busy" @click="key = template.key">
+        {{ titles[template.key] || template.key }}
+      </button>
+    </nav>
+    <form class="panel task-form template-editor" @submit.prevent="publish('save')">
+    <h2>{{ titles[selected.key] || selected.key }}</h2>
     <label>Message <textarea v-model="draft" required minlength="3" maxlength="140" rows="3" aria-describedby="template-help"></textarea></label>
     <p id="template-help">Use plain text without customer details. Changes apply to future notices.</p>
-    <p>Default message: {{ selected.default_message }}</p>
+    <section class="template-preview" aria-label="Preview">
+      <h3>Preview</h3>
+      <p>{{ draft.trim() || 'Enter a message to preview it.' }}</p>
+    </section>
+    <p class="form-help">Default message: {{ selected.default_message }}</p>
     <div class="button-row">
       <button class="primary" :disabled="busy || draft.trim() === selected.message || draft.trim().length < 3">Save template</button>
       <button type="button" class="secondary" :disabled="busy || !selected.customised" @click="publish('reset')">Restore default</button>
     </div>
-  </form>
+    </form>
+  </div>
 </template>
+
+<style scoped>
+.template-layout { display: grid; gap: 1rem; align-items: start; }
+.template-list, .template-editor { width: 100%; max-width: none; min-width: 0; }
+.template-list { display: grid; gap: .25rem; }
+.template-list button { min-height: 2.75rem; padding: .4rem .625rem; border-radius: .375rem; text-align: start; background: transparent; color: inherit; box-shadow: none; }
+.template-list button[aria-pressed="true"], .template-preview { background: var(--accent-soft, #eeebff); }
+.template-preview { padding: .75rem 1rem; border-radius: .5rem; overflow-wrap: anywhere; }
+.template-preview p { margin-bottom: 0; }
+@media (min-width: 760px) {
+  .template-layout { grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); }
+}
+</style>

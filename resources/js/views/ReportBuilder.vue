@@ -187,7 +187,7 @@ fieldset { min-width: 0; }
   border-radius: .5rem;
   padding: .5rem;
 }
-.builder-metrics label { padding: .25rem; min-height: 2rem; }
+.builder-metrics label { padding: .5rem; min-height: 2.5rem; border: 1px solid var(--border); border-radius: .375rem; background: var(--surface); }
 .builder-counter { margin-block: .25rem .5rem; color: var(--muted); font-size: .875rem; }
 .report-output { grid-column: 1 / -1; }
 .report-output li strong { color: var(--accent-hover); font-size: 1.375rem; font-variant-numeric: tabular-nums; }

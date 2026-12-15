@@ -16,7 +16,7 @@ Components include buttons, text and search fields, selects, date pickers, tabs,
 
 ## Implemented visual baseline
 
-The shared stylesheet is the source of truth for current Vue screens. It uses a local system font stack, a white surface, cool grey workspace and borders, soft card elevation, and violet for primary actions and selected controls. The computed palette lives in `resources/css/app.css`. Use colour with a descriptive label on urgency, errors and case states. Preserve focus rings on interactive controls and keep the programmatically focused main landmark free of a page-wide outline.
+The shared stylesheet is the source of truth for current Vue screens. It uses a locally bundled font, a white surface, cool grey workspace and borders, soft card elevation, and violet for primary actions and selected controls. The computed palette lives in `resources/css/app.css`. Use colour with a descriptive label on urgency, errors and case states. Preserve focus rings on interactive controls and keep the programmatically focused main landmark free of a page-wide outline.
 
 Staff inputs and buttons are 40 px minimum at desktop widths. Narrow staff layouts and public entry screens use 44 px primary controls. Use a 15 px staff body, 14 px metadata and labels, and tabular figures for metrics. Filter groups and dense operational lists scale to the available width and wrap without page-level horizontal scroll.
 
@@ -56,3 +56,7 @@ The staff shell tokens live in `resources/css/staff-shell.css`. Use its semantic
 The staff date utilities in `resources/js/staff-display.ts` format report periods as UTC calendar dates and convert event timestamps to the available staff time zone. Date filter values stay in the format expected by the API. Trends uses a lazy-loaded SVG and a labelled data table that preserves keyboard drill-down. Measured zero days use muted baseline bars. The table starts with non-zero days and can show the complete series.
 
 Local font versions, licenses, and hashes are in [Font provenance](font-provenance.md). The responsive reference captures and accessibility checks are in [Visual QA](../qa/visual-qa-redesign/README.md).
+
+## Staff theme typography
+
+Change the default staff font in `resources/css/staff-theme.css`. Its `--staff-font` token feeds the staff console, sign-in screens and Tailwind staff font utility. Inter is self-hosted, with Noto Sans Tamil for Tamil glyphs. Organisation settings can select Inter, system sans-serif or Georgia for the signed-in console without an application rebuild. Existing legacy Montserrat settings resolve to Inter.

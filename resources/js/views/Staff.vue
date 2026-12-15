@@ -724,6 +724,8 @@ function selectMember(member: Member) {
 .staff-toolbar > div { margin-inline-end: auto; }
 .staff-meta { color: var(--muted); font-size: .8125rem; }
 .staff-toolbar input { width: min(100%, 16rem); }
+.staff-table tbody tr:focus-within { background: var(--accent-soft); }
+.role-picker button { min-height: 2.75rem; overflow-wrap: anywhere; }
 .staff-table { width: 100%; text-align: start; border-collapse: collapse; }
 .staff-table th, .staff-table td { text-align: start; padding: .55rem 1rem; border-bottom: 1px solid var(--border); }
 .staff-table th { background: #f3f7f5; color: var(--muted); font-size: .8125rem; }

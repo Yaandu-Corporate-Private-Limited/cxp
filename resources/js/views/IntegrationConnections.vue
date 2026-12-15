@@ -140,7 +140,7 @@ const createOpen = ref(false)
       <li v-for="row in rows" :key="row.reference">
         <div>
           <strong>{{ row.name }}</strong>
-          <p>{{ row.branch }} · {{ !row.active ? 'Revoked' : row.branch_active ? 'Active' : 'Branch inactive' }}</p>
+          <p class="staff-record-meta">{{ row.branch }} · <span class="queue-status">{{ !row.active ? 'Revoked' : row.branch_active ? 'Active' : 'Branch inactive' }}</span></p>
           <p>Webhook path <code>/…/{{ row.reference.slice(-6) }}/events</code> <button type="button" class="text-button" @click="copyPath(row.reference)">Copy webhook path</button></p>
           <p v-if="row.last_received_at">Last accepted event <time :datetime="row.last_received_at">{{ formatStaffDate(row.last_received_at) }}</time></p>
         </div>

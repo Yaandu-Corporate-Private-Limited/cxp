@@ -133,12 +133,19 @@ onMounted(refresh)
     <p v-if="busy.audit" role="status">Loading audit history…</p>
     <template v-if="audit">
       <p v-if="audit.data.length === 0">No audit events match this view.</p>
-      <ul v-else class="operations-history">
-        <li v-for="event in audit.data" :key="event.id">
-          <div><strong>{{ auditLabel(event.action) }}</strong><br><code class="staff-record-meta">{{ event.action }}</code></div>
-          <span>{{ formatStaffDate(event.occurred_at) }} · Staff #{{ event.actor_id }} · Resource #{{ event.resource_id }}</span>
-        </li>
-      </ul>
+      <div v-else class="audit-table" tabindex="0" role="region" aria-label="Audit history records">
+        <table>
+          <thead><tr><th scope="col">Action</th><th scope="col">Date and time</th><th scope="col">Actor</th><th scope="col">Resource</th></tr></thead>
+          <tbody>
+            <tr v-for="event in audit.data" :key="event.id">
+              <td><strong>{{ auditLabel(event.action) }}</strong><br><code class="staff-record-meta">{{ event.action }}</code></td>
+              <td>{{ formatStaffDate(event.occurred_at) }}</td>
+              <td>{{ event.actor_id == null ? 'System' : 'Staff #' + event.actor_id }}</td>
+              <td>{{ event.resource_id == null ? '—' : 'Resource #' + event.resource_id }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <button v-if="audit.next_before !== null" type="button" class="secondary" :disabled="busy.audit" @click="loadAudit(audit.next_before)">
         Older events
       </button>
@@ -157,4 +164,7 @@ onMounted(refresh)
 .operations-history { list-style: none; padding: 0; }
 .operations-history li { border-bottom: 1px solid var(--line, #d7dfe3); padding: .75rem 0; overflow-wrap: anywhere; }
 .operations-history span { display: block; margin-top: .25rem; }
+.audit-table { overflow-x: auto; max-width: 100%; }
+.audit-table table { width: 100%; text-align: start; }
+.audit-table :is(th, td) { padding: .65rem; border-bottom: 1px solid var(--line); text-align: start; }
 </style>

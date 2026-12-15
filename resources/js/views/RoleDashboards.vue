@@ -64,7 +64,7 @@ onMounted(() => load())
           </template>
         </Popover>
       </section>
-      <section class="panel workday-panel structure-editor" aria-labelledby="dashboard-attention">
+      <section class="panel workday-panel structure-editor" :class="{ 'role-attention-active': exceptions.length }" aria-labelledby="dashboard-attention">
         <h2 id="dashboard-attention">Needs attention</h2>
         <p v-if="!exceptions.length">No exceptions in these measures for this period.</p>
         <RouterLink v-for="metric in exceptions" :key="metric.key" class="workday-link" :to="{ path: '/reports', query: { ...dashboard.filters, metric: metric.key } }">
@@ -83,6 +83,7 @@ onMounted(() => load())
 </template>
 
 <style scoped>
+.role-attention-active { background: var(--danger-soft, #fff1f2); border-inline-start: .25rem solid var(--danger); }
 .role-options { display: grid; gap: .375rem; min-width: 12rem; }
 .role-options button { text-align: start; }
 .role-intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }

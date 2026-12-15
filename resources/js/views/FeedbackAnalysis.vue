@@ -362,6 +362,7 @@ async function retry() {
 </template>
 
 <style scoped>
+@media (min-width: 75rem) { .staff-feedback-split { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
 .review-workspace { display: grid; gap: .875rem; }
 .review-header, .review-summary, .review-aspect > div {
   display: flex;

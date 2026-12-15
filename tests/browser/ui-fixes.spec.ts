@@ -114,7 +114,8 @@ test('targeted staff interface captures and interactions', async ({ page, contex
   await capture('07-audit')
   if (!before) {
     await expect(page.getByText('Feedback contact accessed', { exact: true })).toBeVisible()
-    await expect(page.getByText(/Staff #1 · Resource #1/)).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Staff #1', exact: true })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Resource #1', exact: true })).toBeVisible()
     await expect(page.getByText('Time zone: Asia/Kolkata', { exact: true })).toHaveCount(1)
     await expect(page.getByText(/6:00 pm/)).toBeVisible()
   }

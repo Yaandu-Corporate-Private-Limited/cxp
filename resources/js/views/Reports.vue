@@ -401,7 +401,7 @@ async function exportRows() {
       </section>
       <section v-else-if="section === 'outcomes'" aria-labelledby="outcomes-heading">
         <h2 id="outcomes-heading" ref="sectionHeading" tabindex="-1">Outcome measures</h2>
-        <div class="report-cards">
+        <div class="report-cards outcome-grid">
           <section v-for="outcome in summary.outcomes" :key="outcome.label" class="panel">
             <h3>{{ outcome.label }}</h3>
             <p class="report-value">{{ outcomeValue(outcome) }}</p>
@@ -439,7 +439,7 @@ async function exportRows() {
         <label class="metric-search">Search metrics <input v-model="metricSearch" type="search" placeholder="Metric name or definition"></label>
         <label class="check-label"><input v-model="nonZeroOnly" type="checkbox"> Non-zero only</label>
         <p v-if="!visibleMetrics.length">No metrics match your search.</p>
-        <div v-else class="report-cards">
+        <div v-else class="report-cards metric-directory">
           <section v-for="(metrics, kind) in metricGroups" :key="kind">
             <h3>{{ label(kind) }}</h3>
             <ul class="record-list reports-metrics">
@@ -542,6 +542,10 @@ async function exportRows() {
 .report-headlines h3 { font-size: 1rem; }
 .report-attention h3 { font-size: 1.05rem; }
 .report-attention p { margin-bottom: 0; }
+.metric-directory { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+@media (min-width: 75rem) {
+  .outcome-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .report-trends { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: .875rem; margin-top: .75rem; align-items: start; }
 .metric-search { margin-top: .75rem; max-width: 24rem; }
 @media (max-width: 810px) { .report-trends { grid-template-columns: minmax(0, 1fr); } }

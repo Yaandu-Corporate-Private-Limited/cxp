@@ -12,6 +12,7 @@
 .staff-two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: start; }
 .staff-workday .ui-card-header, .staff-channel-list { margin-bottom: 8px; }
 .staff-workday .ui-table-scroll { margin: 8px -4px 0; }
+.staff-workday-footer { padding-top: .75rem; }
 .staff-workday .ui-table:has(.staff-assignment) { min-width: 440px; }
 .staff-feedback-list { padding: 0; margin-block: 10px; }
 .staff-feedback-list .ui-list-row { padding: 12px; }

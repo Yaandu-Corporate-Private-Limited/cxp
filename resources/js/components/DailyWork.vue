@@ -42,6 +42,12 @@ const cards: readonly { key: string; icon: string; tone: Tone; action: string }[
   { key: 'cases_open', icon: 'folder', tone: 'success', action: 'Open' },
 ]
 const columns = [{ key: 'ticket', label: 'Ticket' }, { key: 'deadline', label: 'Deadline' }, { key: 'assignee', label: 'Assignee' }, { key: 'action', label: 'Action' }]
+const greeting = computed(() => {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+})
 const currentDate = computed(() => formatDate(new Date().toISOString()).split(',')[0])
 const dashboardCards = computed(() => cards.flatMap(card => {
   const metric = metrics.value?.find(item => item.key === card.key)
@@ -113,7 +119,7 @@ onMounted(() => {
 
 <template>
   <div class="staff-workday">
-    <PageHeader title="Staff workspace" :description="['Hello, ' + name, currentDate, branch].filter(Boolean).join(' · ')">
+    <PageHeader title="Staff workspace" :description="[greeting + ', ' + name, currentDate, branch].filter(Boolean).join(' · ')">
       <template #actions>
         <RouterLink v-if="canCreate" class="ui-button ui-button--secondary" :to="{ path: '/casework', query: { view: 'cases', create: '1' } }"><Icon name="plus" />Create case</RouterLink>
         <RouterLink v-if="canIntake" class="ui-button ui-button--primary" :to="{ path: '/feedback-inbox', query: { record_new: '1' } }"><Icon name="plus" />Record feedback</RouterLink>
@@ -160,8 +166,22 @@ onMounted(() => {
             </template>
           </DataTable>
           <p v-if="errors.includes('deadline-details')" role="alert">Some ticket deadlines could not be loaded.</p>
+          <footer class="staff-workday-footer">
+            <RouterLink :to="{ path: '/casework', query: { view: 'tickets', mine: '1', active: '1' } }">View my tickets →</RouterLink>
+          </footer>
         </Card>
-        <RouterLink :to="{ path: '/casework', query: { view: 'tickets', mine: '1', active: '1' } }">View my tickets</RouterLink>
+        <Card aria-label="My cases">
+          <CardHeader title="My cases"><template #actions><RouterLink :to="{ path: '/casework', query: { view: 'cases', mine: '1', status: 'open' } }">View my cases →</RouterLink></template></CardHeader>
+          <p v-if="errors.includes('cases')" role="alert">Cases could not be loaded.</p>
+          <div v-else-if="!cases" role="status"><span class="sr-only">Loading cases…</span><span class="staff-skeleton"></span></div>
+          <EmptyState v-else-if="!cases.length" title="No open cases owned by you." icon="folder" />
+          <ul v-else>
+            <ListRow v-for="item in cases" :key="item.reference">
+              <RouterLink :to="{ path: '/casework', query: { case: item.reference } }">{{ item.title }}</RouterLink>
+              <template #trailing><StatusBadge :label="label(item.priority)" :tone="priorityTone(item.priority)" /></template>
+            </ListRow>
+          </ul>
+        </Card>
       </div>
 
       <aside class="staff-b3-stack" aria-label="Workspace highlights">
@@ -179,18 +199,6 @@ onMounted(() => {
               <template #leading><span class="ui-icon-tile"><Icon :name="feedbackSourceIcon(item.source)" /></span></template>
               <RouterLink class="staff-two-lines" :to="{ path: '/feedback-inbox', query: { record: item.reference } }">{{ item.preview }}</RouterLink>
               <small class="staff-record-meta"><StatusBadge :label="label(item.priority)" :tone="priorityTone(item.priority)" /> <time v-if="formatDate(item.created_at)" :datetime="item.created_at">{{ formatDate(item.created_at) }}</time></small>
-            </ListRow>
-          </ul>
-        </Card>
-        <Card aria-label="My cases">
-          <CardHeader title="My cases"><template #actions><RouterLink :to="{ path: '/casework', query: { view: 'cases', mine: '1', status: 'open' } }">View my cases →</RouterLink></template></CardHeader>
-          <p v-if="errors.includes('cases')" role="alert">Cases could not be loaded.</p>
-          <div v-else-if="!cases" role="status"><span class="sr-only">Loading cases…</span><span class="staff-skeleton"></span></div>
-          <EmptyState v-else-if="!cases.length" title="No open cases owned by you." icon="folder" />
-          <ul v-else>
-            <ListRow v-for="item in cases" :key="item.reference">
-              <RouterLink :to="{ path: '/casework', query: { case: item.reference } }">{{ item.title }}</RouterLink>
-              <template #trailing><StatusBadge :label="label(item.priority)" :tone="priorityTone(item.priority)" /></template>
             </ListRow>
           </ul>
         </Card>
