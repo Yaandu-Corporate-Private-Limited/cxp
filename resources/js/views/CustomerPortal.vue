@@ -23,13 +23,25 @@ const base = '/api/v1/customer'
 const record = ref<CustomerCase>()
 const receivedReference = ref('')
 const progress = computed(() => record.value ? progressText[record.value.progress] ?? progressText.under_review : undefined)
+const milestones = ['Received', 'Under review', 'Team working on it', 'Resolution shared', 'Customer confirmation']
+const activeMilestone = computed(() => {
+  switch (record.value?.progress) {
+    case 'closed': return 4
+    case 'awaiting_confirmation':
+    case 'closed_unconfirmed': return 3
+    case 'in_progress':
+    case 'update_available':
+    case 'reopened': return 2
+    default: return 1
+  }
+})
 const reference = ref('')
 const method = ref<'tracking' | 'otp'>('tracking')
 const code = ref('')
 const message = ref('')
 const reason = ref('')
 const rating = ref<number | null>(null)
-const decision = ref<'confirmed' | 'rejected'>('confirmed')
+const decision = ref<'confirmed' | 'partly_resolved' | 'rejected'>('confirmed')
 const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
@@ -201,6 +213,13 @@ function signOut() {
         <section v-if="progress" class="customer-progress" aria-labelledby="customer-progress-heading">
           <h2 id="customer-progress-heading">{{ progress.title }}</h2>
           <p>{{ progress.next }}</p>
+          <ol class="portal-timeline" aria-label="Feedback progress">
+            <li v-for="(milestone, index) in milestones" :key="milestone"
+              :class="{ reached: index <= activeMilestone }"
+              :aria-current="index === activeMilestone ? 'step' : undefined">
+              {{ milestone }}
+            </li>
+          </ol>
           <div v-if="latestUpdate" class="portal-update">
             <h3>{{ resolutionShared ? 'What we did' : 'Latest update' }}</h3>
             <p class="feedback-message">{{ latestUpdate.message }}</p>
@@ -208,6 +227,7 @@ function signOut() {
           <div class="button-row">
             <a v-if="['awaiting_confirmation', 'closed_unconfirmed'].includes(record.progress)" class="secondary workspace-action" href="#validation-title">Review resolution</a>
             <a v-else-if="record.progress === 'update_available'" class="secondary workspace-action" href="#customer-conversation">Read update</a>
+            <a class="secondary workspace-action" href="#reply-title">Send a message</a>
             <button type="button" class="secondary" :disabled="busy" @click="run(load, 'Status refreshed.')">Refresh status</button>
           </div>
         </section>
@@ -224,17 +244,19 @@ function signOut() {
           <h2 id="validation-title">Resolution decision</h2>
           <p v-if="validation.state === 'unverified_closed'">Closed without your confirmation. You can still request reopening.</p>
           <p v-else-if="validation.state === 'confirmed'">You confirmed the resolution.</p>
+          <p v-else-if="validation.state === 'partly_resolved'">Your feedback was partly resolved. The team will follow up on what is still outstanding.</p>
           <p v-else-if="validation.state === 'rejected'">Your request to reopen the case was recorded.</p>
           <p v-else-if="validation.follow_ups">Please confirm whether the resolution addressed your feedback.</p>
           <form v-if="['pending', 'unverified_closed'].includes(validation.state)" class="structure-editor" @submit.prevent="decide">
             <label v-if="validation.state === 'pending'">Did this resolve your feedback?
               <select v-model="decision">
                 <option value="confirmed">Yes, confirm resolution</option>
+                <option value="partly_resolved">Partly resolved</option>
                 <option value="rejected">No, request reopening</option>
               </select>
             </label>
-            <h3 v-if="decision === 'rejected' || validation.state === 'unverified_closed'">Tell us what is still wrong</h3>
-            <label v-if="decision === 'rejected' || validation.state === 'unverified_closed'">Reason for reopening
+            <h3 v-if="decision !== 'confirmed' || validation.state === 'unverified_closed'">Tell us what is still wrong</h3>
+            <label v-if="decision !== 'confirmed' || validation.state === 'unverified_closed'">Reason for reopening
               <textarea v-model="reason" rows="3" maxlength="2000" required></textarea>
             </label>
             <FeedbackRating v-model="rating" label="How satisfied are you? (optional)" clear-label="Clear rating" />
