@@ -31,3 +31,15 @@ Visual inventory: 3 passed (29.0s), 75 captures
 Notices and administration controls: 1 passed (16.0s)
 Installation settings and template save/reset: 3 passed (25.1s)
 ```
+
+## Workspace spacing follow-up
+
+The desktop rail is anchored to the viewport with its own scrolling navigation. My cases now sits below Needs action, with View my tickets inside the queue card.
+
+```sh
+npm run typecheck && npm test && npm run build
+YAANDU_ROUTING_FIXTURE=1 YAANDU_VISUAL_QA=1 YAANDU_BROWSER_PORT=8095 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-workspace-polish YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/redesign-visual-qa.spec.ts --project desktop --project mobile --reporter=line
+YAANDU_UI_FIXTURE=1 YAANDU_BROWSER_PORT=8096 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-workspace-short YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:e2e -- tests/browser/ui-fixes.spec.ts --project desktop --reporter=line
+```
+
+Typecheck exited 0. Vitest reported 16 passed (16). Vite built in 577ms. The desktop and mobile inventory reported 2 passed (37.3s), and the short viewport test reported 1 passed (17.5s). The updated build was deployed to localhost:8080 and readiness returned `{"status":"ok"}` using the existing PostgreSQL volume.

@@ -27,6 +27,7 @@ test('redesign inventory captures every supplied staff screen', async ({ page },
     await capture(name)
   }
 
+  await expect(page.locator('.staff-workday-grid > div').getByRole('heading', { name: 'My cases' })).toBeVisible()
   await capture('01-workspace')
   await visit('/dashboards', 'Needs attention', '02-role-dashboards')
   await page.goto('/feedback-inbox')
@@ -65,9 +66,9 @@ test('redesign inventory captures every supplied staff screen', async ({ page },
     const rail = await page.locator('.staff-shell .rail').evaluate(element => {
       const height = element.getBoundingClientRect().height
       window.scrollTo(0, document.documentElement.scrollHeight)
-      return { sticky: getComputedStyle(element).position, top: element.getBoundingClientRect().top, height, viewport: innerHeight, scroll: scrollY }
+      return { position: getComputedStyle(element).position, top: element.getBoundingClientRect().top, height, viewport: innerHeight, scroll: scrollY }
     })
-    expect(rail.sticky).toBe('sticky')
+    expect(rail.position).toBe('fixed')
     expect(rail.scroll).toBeGreaterThan(0)
     expect(Math.abs(rail.top)).toBeLessThanOrEqual(1)
     expect(Math.abs(rail.height - rail.viewport)).toBeLessThanOrEqual(1)

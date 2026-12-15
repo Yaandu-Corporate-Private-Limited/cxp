@@ -134,7 +134,20 @@
 .staff-shell .staff-drawer-backdrop { position: fixed; z-index: 8; inset: 0; background: rgb(14 18 34 / 56%); }
 
 @media (min-width: 768px) {
-  .workspace.staff-shell.navigation-collapsed { grid-template-columns: 64px minmax(0, 1fr); }
+  .workspace.staff-shell {
+    --staff-rail-width: var(--staff-sidebar-width);
+    grid-template-columns: var(--staff-rail-width) minmax(0, 1fr);
+    background: linear-gradient(to right, var(--staff-ink) var(--staff-rail-width), var(--staff-canvas) var(--staff-rail-width));
+  }
+  .workspace.staff-shell.navigation-collapsed { --staff-rail-width: 64px; }
+  .workspace.staff-shell .rail {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: var(--staff-rail-width);
+    z-index: 3;
+  }
+  .workspace.staff-shell .main-column { grid-column: 2; min-width: 0; }
   .staff-shell.navigation-collapsed .rail { padding-inline: 8px; }
   .staff-shell.navigation-collapsed .rail-heading { padding: 0; }
   .staff-shell.navigation-collapsed :is(.staff-brand-copy, .staff-rail-profile-copy, .staff-nav-count, .nav-group > p, .workspace-submenu-links, .nav-disclosure-links) { display: none; }
