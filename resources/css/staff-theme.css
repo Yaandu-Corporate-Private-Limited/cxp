@@ -11,6 +11,9 @@
 
 :root {
   --staff-font: "Montserrat Variable", "Noto Sans Tamil", Inter, system-ui, sans-serif;
+  --staff-nav-font-size: .875rem;
+  --staff-nav-font-weight: 600;
+  --staff-nav-line-height: 1.35;
 }
 
 [data-staff-font="system"] {

@@ -60,3 +60,5 @@ Local font versions, licenses, and hashes are in [Font provenance](font-provenan
 ## Staff theme typography
 
 Change the default staff font in `resources/css/staff-theme.css`. Its `--staff-font` token feeds the staff console, sign-in screens and Tailwind staff font utility. Montserrat is self-hosted, with Noto Sans Tamil for Tamil glyphs and Inter as an additional fallback. Organisation settings can select Montserrat, system sans-serif or Georgia for the signed-in console without an application rebuild. Existing Montserrat preferences select the default face.
+
+Staff navigation links and expandable rows share the menu typography tokens in `resources/css/staff-theme.css` at 14 pixels with the default browser text size. Smaller uppercase section captions and count badges are separate from menu row labels.

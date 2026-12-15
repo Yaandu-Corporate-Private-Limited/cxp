@@ -358,7 +358,7 @@ function revoke() {
           </WorkspaceSubmenu>
         </div>
         <details v-if="session.staff.canManageOrganisation" class="nav-group nav-disclosure" :open="systemNavigationActive">
-          <summary class="nav-heading"><Icon name="gear" /><span>System settings</span></summary>
+          <summary><Icon name="gear" /><span>System settings</span></summary>
           <div class="nav-disclosure-links">
             <RouterLink to="/workflow-policies" exact-active-class="selected"><Icon name="workflow" /><span>Workflow policies</span></RouterLink>
             <RouterLink to="/operations" exact-active-class="selected"><Icon name="operations" /><span>Operations</span></RouterLink>

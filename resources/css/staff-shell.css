@@ -83,13 +83,19 @@
 .workspace.staff-shell .rail .mark { background: var(--staff-accent); color: var(--staff-surface); border-radius: var(--staff-icon-radius); }
 .staff-shell .rail nav { flex: 1 1 0; align-content: start; gap: 12px; min-block-size: 0; margin-top: 12px; max-block-size: none; padding: 3px; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: 3px; }
 .workspace.staff-shell .rail .nav-group + .nav-group { border: 0; padding-top: 0; }
-.workspace.staff-shell .rail .nav-heading { color: color-mix(in srgb, var(--staff-section-label) 90%, var(--staff-surface)); font-size: .6875rem; font-weight: 650; }
+.workspace.staff-shell .rail p.nav-heading { color: color-mix(in srgb, var(--staff-section-label) 90%, var(--staff-surface)); font-size: .6875rem; font-weight: 650; }
+.workspace.staff-shell .rail nav :is(a, summary) {
+  font-size: var(--staff-nav-font-size);
+  font-weight: var(--staff-nav-font-weight);
+  line-height: var(--staff-nav-line-height);
+  letter-spacing: normal;
+}
 .workspace.staff-shell .rail :is(a, a .workspace-icon, .workspace-submenu > summary, .nav-disclosure > summary) { color: var(--staff-sidebar-text); }
 .workspace.staff-shell .rail :is(a, .workspace-submenu > summary, .nav-disclosure > summary):hover { color: var(--staff-surface); background: var(--staff-sidebar-hover); text-decoration: none; }
 .workspace.staff-shell .rail :is(a.selected, summary.submenu-active) { color: var(--staff-surface); background: var(--staff-sidebar-active); box-shadow: inset 3px 0 var(--staff-sidebar-indicator); }
 .workspace.staff-shell .rail a.selected .workspace-icon { color: currentColor; }
 .workspace.staff-shell .rail :focus-visible { outline-color: var(--staff-sidebar-indicator); }
-.staff-shell .rail .nav-disclosure > summary { justify-content: flex-start; gap: .625rem; text-transform: none; font-size: .84375rem; }
+.staff-shell .rail .nav-disclosure > summary { justify-content: flex-start; gap: .625rem; }
 .staff-shell .nav-disclosure > summary::after { margin-inline-start: auto; flex-shrink: 0; }
 .staff-shell .workspace-submenu > summary { min-width: 0; }
 .staff-shell .staff-nav-count { margin-inline-start: auto; padding-inline: 6px; border-radius: var(--staff-chip-radius); background: var(--staff-sidebar-active); color: var(--staff-surface); font-size: .6875rem; font-variant-numeric: tabular-nums; }
