@@ -45,15 +45,13 @@ const displayZone = computed(() => timezone.value ?? Intl.DateTimeFormat().resol
 provide(staffTimezone, timezone)
 const theme = computed(() => {
   const brand = session.staff?.branding
-  const fonts = { system: '"Noto Sans Tamil", system-ui, sans-serif', serif: 'Georgia, "Noto Sans Tamil", serif' }
-  const font = fonts[brand?.font as keyof typeof fonts]
   const hex = brand?.accent_colour
-  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return { fontFamily: font }
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return {}
   const channels = hex.slice(1).match(/../g)!.map(value => parseInt(value, 16) / 255)
   const luminance = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
   const dark = luminance[0]! * 0.2126 + luminance[1]! * 0.7152 + luminance[2]! * 0.0722 > 0.183
   const accent = dark ? `color-mix(in srgb, ${hex} 43%, black)` : hex
-  return { fontFamily: font, '--accent': accent, '--accent-hover': `color-mix(in srgb, ${accent} 85%, black)`, '--accent-soft': `color-mix(in srgb, ${hex} 12%, white)` }
+  return { '--accent': accent, '--accent-hover': `color-mix(in srgb, ${accent} 85%, black)`, '--accent-soft': `color-mix(in srgb, ${hex} 12%, white)` }
 })
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
@@ -298,7 +296,7 @@ function revoke() {
 
 <template>
   <a class="skip" href="#content" :inert="isMobile && navigationOpen" @click.prevent="mainContent?.focus()">Skip to content</a>
-  <div class="workspace staff-shell" :class="{ 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
+  <div class="workspace staff-shell" :data-staff-font="session.staff?.branding.font" :class="{ 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
     <div v-if="isMobile && navigationOpen" class="staff-drawer-backdrop" aria-hidden="true" @click="toggleNavigation"></div>
     <aside class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile ? true : undefined"
       :aria-label="isMobile ? 'Navigation menu' : undefined" @keydown.esc.stop="isMobile && navigationOpen && toggleNavigation()"
@@ -455,7 +453,7 @@ function revoke() {
               <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
               <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
               <label>Staff interface font
-                <select v-model="settings.font"><option :value="null">Default</option><option v-if="settings.font === 'montserrat'" value="montserrat">Legacy Montserrat (uses Inter)</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
+                <select v-model="settings.font"><option :value="null">Inter (default)</option><option v-if="settings.font === 'montserrat'" value="montserrat">Legacy Montserrat (uses Inter)</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
               </label>
               <div class="settings-logo">
                 <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">

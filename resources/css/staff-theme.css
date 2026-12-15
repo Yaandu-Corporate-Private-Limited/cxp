@@ -1,0 +1,25 @@
+@import "./staff-inter.css";
+
+@font-face {
+  font-family: 'Noto Sans Tamil';
+  src: url('../fonts/noto-sans-tamil/NotoSansTamil-tamil.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0B80-0BFF, U+200C, U+200D, U+25CC;
+}
+
+:root {
+  --staff-font: Inter, "Noto Sans Tamil", system-ui, sans-serif;
+}
+
+[data-staff-font="system"] {
+  --staff-font: system-ui, "Noto Sans Tamil", sans-serif;
+}
+
+[data-staff-font="serif"] {
+  --staff-font: Georgia, "Noto Sans Tamil", serif;
+}
+
+.staff-entry {
+  font-family: var(--staff-font);
+}
