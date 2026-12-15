@@ -158,6 +158,8 @@ onUnmounted(() => {
 <style scoped>
 .staff-notice-group > .staff-notice-context { display: grid; gap: .25rem; padding-block-end: .75rem; }
 .staff-notice-context h2 { margin: 0; }
+.staff-notice-line:has(time) time { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.staff-notice-line > button { justify-self: start; }
 .record-list > .staff-notice-line {
   display: grid;
   grid-template-columns: minmax(9rem, 1fr) minmax(8rem, 1fr) auto auto auto;

@@ -284,15 +284,19 @@ async function download(reference: string) {
         <StatusBadge :label="label(detail.priority) + ' priority'" :tone="priorityTone(detail.priority)" />
         <span>{{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</span>
       </div>
-      <nav class="view-switch case-sections" aria-label="Ticket sections">
-        <button v-for="item in sections" :key="item" type="button" :aria-pressed="section === item" @click="section = item">{{ item }}</button>
-      </nav>
-      <div class="staff-ticket-layout" :class="{ 'staff-ticket-layout--work': section === 'Work' }">
-      <div v-show="section === 'Work'" class="staff-casework-stack staff-ticket-work">
       <section class="ui-card staff-casework-stack" aria-label="Ticket workflow">
         <h3>{{ detail.workflow.name }}</h3>
         <Stepper label="Workflow progress" :steps="workflowSteps" />
       </section>
+      <details v-if="detail.feedback_context" class="feedback-translation" open>
+        <summary>Read customer feedback</summary>
+        <FeedbackContext :feedback="detail.feedback_context" />
+      </details>
+      <nav class="view-switch case-sections" aria-label="Ticket sections">
+        <button v-for="item in sections" :key="item" type="button" :aria-pressed="section === item" @click="section = item">{{ item }}</button>
+      </nav>
+      <div class="staff-ticket-layout" :class="{ 'staff-ticket-layout--work': section !== 'Deadlines' }">
+      <div v-show="section === 'Work'" class="staff-casework-stack staff-ticket-work">
       <section class="case-progress staff-casework-stack" aria-label="Next Step">
         <h3>Next Step</h3>
         <p v-if="detail.routing_decision" class="form-help">
@@ -319,10 +323,6 @@ async function download(reference: string) {
           <label>Assignment reason <textarea v-model="assignmentReason" maxlength="1000" rows="2" required></textarea></label>
         </form>
       </section>
-      <details v-if="detail.feedback_context" class="feedback-translation" open>
-        <summary>Read customer feedback</summary>
-        <FeedbackContext :feedback="detail.feedback_context" />
-      </details>
       <p v-if="detail.has_blockers" class="error">This ticket has unresolved prerequisites.</p>
 
       <div class="button-row">
@@ -364,8 +364,8 @@ async function download(reference: string) {
 
       </div>
 
-      <aside v-show="section === 'Work' || section === 'Deadlines'" class="staff-casework-stack staff-ticket-rail" aria-label="Ticket coordination">
-        <TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" :compact="section === 'Work'" />
+      <aside class="staff-casework-stack staff-ticket-rail" aria-label="Ticket coordination">
+        <TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" :compact="section !== 'Deadlines'" />
         <section v-show="section === 'Work'" class="ui-card staff-casework-stack" aria-label="People">
           <h3>People</h3>
           <div class="staff-assignment"><Avatar :name="detail.assignee" /> <span>Assignee {{ detail.assignee ?? 'Unassigned' }}</span></div>
@@ -389,7 +389,7 @@ async function download(reference: string) {
         </div>
       </aside>
 
-      <section v-show="section === 'Evidence'" class="structure-editor">
+      <section v-show="section === 'Evidence'" class="ui-card structure-editor staff-ticket-tab">
       <h3>Evidence</h3>
       <EmptyState v-if="!attachments.length" title="No attachments." icon="folder" />
       <ul class="record-list"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB<template v-if="detail.verification_evidence.includes(item.reference)"> · Included in latest verification</template></span></li></ul>
@@ -403,7 +403,7 @@ async function download(reference: string) {
       </div>
 
       </section>
-      <section v-show="section === 'Activity'" class="structure-editor">
+      <section v-show="section === 'Activity'" class="ui-card structure-editor staff-ticket-tab">
       <ActivityList :items="detail.activity" />
       <form v-if="detail.can_work" class="structure-editor" @submit.prevent="addComment">
         <label>Internal comment <textarea v-model="comment" rows="3" maxlength="3000" required></textarea></label>

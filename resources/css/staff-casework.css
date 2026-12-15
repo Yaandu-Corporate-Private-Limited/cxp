@@ -67,3 +67,10 @@
   .staff-ticket-work-actions { flex-wrap: nowrap; align-items: stretch; gap: .375rem; }
   .staff-ticket-work-actions > button { min-width: 0; padding-inline: .375rem; overflow-wrap: anywhere; }
 }
+
+.staff-ticket-tab { grid-column: 1; grid-row: 1; }
+@media (min-width: 75rem) {
+  .staff-ticket-layout--work > .staff-ticket-rail { grid-column: 2; grid-row: 1; }
+}
+
+.casework-queue-filters { margin-block: .75rem; }

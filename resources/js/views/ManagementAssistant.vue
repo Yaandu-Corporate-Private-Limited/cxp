@@ -97,8 +97,8 @@ async function ask() {
     <p v-if="busy" role="status">Checking authorised records…</p>
     <section v-if="result" class="panel workspace-surface assistant-answer workspace-reveal" aria-labelledby="assistant-answer">
       <h2 id="assistant-answer">Answer</h2>
+      <p v-if="result.period" class="staff-record-meta">{{ staffReportPeriod(result.period.from, result.period.to) }}</p>
       <p role="status">{{ result.answer }}</p>
-      <p v-if="result.period">{{ staffReportPeriod(result.period.from, result.period.to) }}</p>
       <template v-if="result.sources.length">
         <h3>Sources</h3>
         <ul class="record-list">

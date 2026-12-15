@@ -77,13 +77,15 @@ function decide(id: number, action: 'approve' | 'disable') {
 <template>
   <div class="section-heading">
     <h1>Scheduled reports</h1>
-    <RouterLink to="/reports">Reports and actions</RouterLink>
+    <div class="button-row">
+      <RouterLink to="/reports">Reports and actions</RouterLink>
+    <button v-if="data?.branches.length" type="button" class="primary" :aria-expanded="requestOpen" @click="requestOpen = !requestOpen">New schedule</button>
+    </div>
   </div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="!data && busy" role="status">Loading report schedules…</p>
   <template v-if="data">
-    <button v-if="data.branches.length" type="button" class="primary" :aria-expanded="requestOpen" @click="requestOpen = !requestOpen">New schedule</button>
     <form v-if="requestOpen" class="panel structure-editor" @submit.prevent="create">
       <h2>Request a schedule</h2>
       <label>Branch
@@ -111,7 +113,7 @@ function decide(id: number, action: 'approve' | 'disable') {
       <button class="primary" :disabled="busy">Request report schedule</button>
     </form>
     <SegmentedTabs label="Scheduled report views" :model-value="scheduleView" :tabs="scheduleTabs" @update:model-value="selectSchedule">
-    <section v-if="scheduleView !== 'runs'" class="panel structure-editor" aria-labelledby="report-schedule-heading">
+    <section v-if="scheduleView !== 'runs'" class="panel structure-editor schedule-results" aria-labelledby="report-schedule-heading">
       <h2 id="report-schedule-heading">Report schedules</h2>
       <EmptyState v-if="!visibleSchedules.length" title="No schedules in this view." icon="chart" />
       <ul v-else class="record-list">
@@ -145,3 +147,7 @@ function decide(id: number, action: 'approve' | 'disable') {
     </SegmentedTabs>
   </template>
 </template>
+
+<style scoped>
+.schedule-results { max-width: none; }
+</style>

@@ -42,6 +42,12 @@ const cards: readonly { key: string; icon: string; tone: Tone; action: string }[
   { key: 'cases_open', icon: 'folder', tone: 'success', action: 'Open' },
 ]
 const columns = [{ key: 'ticket', label: 'Ticket' }, { key: 'deadline', label: 'Deadline' }, { key: 'assignee', label: 'Assignee' }, { key: 'action', label: 'Action' }]
+const greeting = computed(() => {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+})
 const currentDate = computed(() => formatDate(new Date().toISOString()).split(',')[0])
 const dashboardCards = computed(() => cards.flatMap(card => {
   const metric = metrics.value?.find(item => item.key === card.key)
@@ -113,7 +119,7 @@ onMounted(() => {
 
 <template>
   <div class="staff-workday">
-    <PageHeader title="Staff workspace" :description="['Hello, ' + name, currentDate, branch].filter(Boolean).join(' · ')">
+    <PageHeader title="Staff workspace" :description="[greeting + ', ' + name, currentDate, branch].filter(Boolean).join(' · ')">
       <template #actions>
         <RouterLink v-if="canCreate" class="ui-button ui-button--secondary" :to="{ path: '/casework', query: { view: 'cases', create: '1' } }"><Icon name="plus" />Create case</RouterLink>
         <RouterLink v-if="canIntake" class="ui-button ui-button--primary" :to="{ path: '/feedback-inbox', query: { record_new: '1' } }"><Icon name="plus" />Record feedback</RouterLink>

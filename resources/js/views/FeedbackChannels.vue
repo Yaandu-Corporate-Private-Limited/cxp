@@ -115,7 +115,10 @@ async function save() {
 <template>
   <header class="queue-heading">
     <h1>Feedback channels</h1>
-    <a class="secondary workspace-action" href="/feedback" target="_blank" rel="noopener">Open direct feedback form</a>
+    <div class="button-row">
+      <a class="secondary workspace-action" href="/feedback" target="_blank" rel="noopener">Open direct feedback form</a>
+      <button v-if="branches.length" type="button" class="primary" @click="editing = null; qr = ''">New channel</button>
+    </div>
   </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
@@ -123,9 +126,7 @@ async function save() {
   <template v-if="data">
     <div class="channel-workspace">
       <Card aria-label="Channels">
-        <CardHeader title="Channels">
-          <template v-if="branches.length" #actions><button type="button" class="secondary" @click="editing = null; qr = ''">New channel</button></template>
-        </CardHeader>
+        <CardHeader title="Channels" />
         <EmptyState v-if="!data.channels.length" title="No QR or widget channels are available." icon="qr" />
         <ul v-else class="staff-channel-list">
           <ListRow v-for="channel in data.channels" :key="channel.id" :selected="editing?.id === channel.id">

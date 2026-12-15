@@ -84,7 +84,9 @@ async function validateDraft() {
 </script>
 
 <template>
-  <h1>Workflow policies</h1>
+  <header class="queue-heading">
+    <div><h1>Workflow policies</h1><p>Review escalation recipients and published ticket workflows.</p></div>
+  </header>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="!catalogue && !error" role="status">Loading workflow policies…</p>
@@ -92,11 +94,11 @@ async function validateDraft() {
     <section class="panel structure-editor workflow-panel" aria-labelledby="escalation-matrix">
       <h2 id="escalation-matrix">Escalation matrix</h2>
       <dl class="escalation-matrix">
-        <dt>Reminder</dt><dd>The ticket assignee and case owner are notified before the deadline.</dd>
-        <dt>Level 1</dt><dd>At the deadline, notify staff with Level 1 access, such as the department lead.</dd>
-        <dt>Level 2</dt><dd>One escalation interval later, notify staff with Level 2 access, such as the branch lead.</dd>
-        <dt>Level 3</dt><dd>After another interval, notify staff with Level 3 access, such as quality or experience leads.</dd>
-        <dt>Level 4</dt><dd>After another interval, notify staff with Level 4 access, such as executive oversight.</dd>
+        <div><dt>Reminder</dt><dd>The ticket assignee and case owner are notified before the deadline.</dd></div>
+        <div><dt>Level 1</dt><dd>At the deadline, notify staff with Level 1 access, such as the department lead.</dd></div>
+        <div><dt>Level 2</dt><dd>One escalation interval later, notify staff with Level 2 access, such as the branch lead.</dd></div>
+        <div><dt>Level 3</dt><dd>After another interval, notify staff with Level 3 access, such as quality or experience leads.</dd></div>
+        <div><dt>Level 4</dt><dd>After another interval, notify staff with Level 4 access, such as executive oversight.</dd></div>
       </dl>
       <p>For each level, the case owner is the fallback when no eligible recipient is configured. Assign escalation permissions in Roles and permissions. The version pinned to the ticket controls the timing.</p>
     </section>
@@ -154,3 +156,16 @@ async function validateDraft() {
     </form>
   </template>
 </template>
+
+<style scoped>
+.escalation-matrix { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.escalation-matrix > div {
+  display: grid;
+  align-content: start;
+  gap: .4rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+}
+.escalation-matrix dt { color: var(--accent); }
+</style>
