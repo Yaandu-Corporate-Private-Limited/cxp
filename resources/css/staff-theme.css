@@ -1,3 +1,4 @@
+@import "@fontsource-variable/montserrat";
 @import "./staff-inter.css";
 
 @font-face {
@@ -9,7 +10,7 @@
 }
 
 :root {
-  --staff-font: Inter, "Noto Sans Tamil", system-ui, sans-serif;
+  --staff-font: "Montserrat Variable", "Noto Sans Tamil", Inter, system-ui, sans-serif;
 }
 
 [data-staff-font="system"] {

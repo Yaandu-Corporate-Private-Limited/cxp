@@ -28,6 +28,8 @@ test('redesign inventory captures every supplied staff screen', async ({ page },
   }
 
   await expect(page.locator('.staff-workday-grid > div').getByRole('heading', { name: 'My cases' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Staff workspace' })).toHaveCSS('font-family', /^"Montserrat Variable"/)
+  expect(await page.evaluate(async () => (await document.fonts.load('650 24px "Montserrat Variable"', 'Staff workspace')).some(font => font.status === 'loaded'))).toBe(true)
   await capture('01-workspace')
   await visit('/dashboards', 'Needs attention', '02-role-dashboards')
   await page.goto('/feedback-inbox')
