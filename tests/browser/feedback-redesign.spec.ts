@@ -100,7 +100,7 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   await expect(page.getByRole('img', { name: 'QR code for this feedback form' })).toBeVisible()
   expect(await overflow()).toBe(true)
   expect(errors).toEqual([])
-  await directory.getByRole('button', { name: 'New channel' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'New channel', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Create channel' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('feedback-channels.png'), animations: 'disabled' })
 })
