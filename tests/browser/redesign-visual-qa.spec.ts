@@ -28,7 +28,23 @@ test('redesign inventory captures every supplied staff screen', async ({ page },
   }
 
   await expect(page.locator('.staff-workday-grid > div').getByRole('heading', { name: 'My cases' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Staff workspace' })).toHaveCSS('font-family', /^"Montserrat Variable"/)
+  expect(await page.evaluate(async () => (await document.fonts.load('650 24px "Montserrat Variable"', 'Staff workspace')).some(font => font.status === 'loaded'))).toBe(true)
   await capture('01-workspace')
+  const narrow = await page.getByRole('button', { name: 'Show navigation menu' }).isVisible()
+  if (narrow) await page.getByRole('button', { name: 'Show navigation menu' }).click()
+  const navigation = page.getByRole('navigation', { name: 'Staff navigation' })
+  await navigation.locator('summary').filter({ hasText: 'System settings' }).click()
+  const menuTypography = await navigation.locator('a:visible, summary:visible').evaluateAll(items =>
+    items.map(item => {
+      const { fontSize, fontWeight, lineHeight, letterSpacing } = getComputedStyle(item)
+      return [fontSize, fontWeight, lineHeight, letterSpacing].join('/')
+    }),
+  )
+  expect(menuTypography.length).toBeGreaterThan(5)
+  expect(new Set(menuTypography).size).toBe(1)
+  if (narrow) await page.getByRole('dialog', { name: 'Navigation menu' }).getByRole('button', { name: 'Hide navigation menu' }).click()
+
   await visit('/dashboards', 'Needs attention', '02-role-dashboards')
   await page.goto('/feedback-inbox')
   const row = page.getByRole('button', { name: 'Synthetic billing delay for ' + info.project.name + '.', exact: true })

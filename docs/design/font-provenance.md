@@ -1,6 +1,6 @@
 # Staff font provenance
 
-All listed faces use the SIL Open Font License 1.1. Inter WOFF2 files came from the supplied staff console reference. Their embedded version identifies the upstream revision. Staff routes use Inter in place of legacy Montserrat preferences. Montserrat is bundled only with lazy-loaded customer routes. System fonts come from the device.
+All listed faces use the SIL Open Font License 1.1. Inter WOFF2 files came from the supplied staff console reference. Their embedded version identifies the upstream revision. The shared theme bundles Montserrat as the staff default and makes it available to customer routes. Inter remains a staff fallback for scripts Montserrat does not cover. System fonts come from the device.
 
 | File | Embedded version | Source and license | SHA-256 |
 |---|---|---|---|

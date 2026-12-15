@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import '@fontsource-variable/montserrat'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'

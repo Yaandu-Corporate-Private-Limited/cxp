@@ -358,7 +358,7 @@ function revoke() {
           </WorkspaceSubmenu>
         </div>
         <details v-if="session.staff.canManageOrganisation" class="nav-group nav-disclosure" :open="systemNavigationActive">
-          <summary class="nav-heading"><Icon name="gear" /><span>System settings</span></summary>
+          <summary><Icon name="gear" /><span>System settings</span></summary>
           <div class="nav-disclosure-links">
             <RouterLink to="/workflow-policies" exact-active-class="selected"><Icon name="workflow" /><span>Workflow policies</span></RouterLink>
             <RouterLink to="/operations" exact-active-class="selected"><Icon name="operations" /><span>Operations</span></RouterLink>
@@ -453,7 +453,7 @@ function revoke() {
               <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
               <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
               <label>Staff interface font
-                <select v-model="settings.font"><option :value="null">Inter (default)</option><option v-if="settings.font === 'montserrat'" value="montserrat">Legacy Montserrat (uses Inter)</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
+                <select v-model="settings.font"><option :value="null">Montserrat (default)</option><option v-if="settings.font === 'montserrat'" value="montserrat">Montserrat (saved preference)</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
               </label>
               <div class="settings-logo">
                 <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">

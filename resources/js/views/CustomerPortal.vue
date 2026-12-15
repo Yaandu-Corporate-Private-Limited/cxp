@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import '@fontsource-variable/montserrat'
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'

@@ -4,7 +4,7 @@ Use a dense, calm enterprise workspace with a white content plane, neutral suppo
 
 | Token | Values |
 |---|---|
-| Typography | Inter with system fallback. 13 px metadata, 14 px staff table and form text, 16 px portal body, 20 px section, 26 px page title. Body line height 1.5. Use tabular figures for times and KPI values. |
+| Typography | Montserrat with Tamil, Inter and system fallbacks. 13 px metadata, 14 px staff table and form text, 16 px portal body, 20 px section, 26 px page title. Body line height 1.5. Use tabular figures for times and KPI values. |
 | Surface and text | White #FFFFFF, workspace #F5F6FB, primary text #182037, secondary #506078, divider #E0E4EF. |
 | Interaction | Primary #5242BF with white text, hover #4032A4, focus #175CD3 with 2 px offset. Inactive controls carry a discoverable reason where appropriate. |
 | Status | Critical #9E2424, warning #815000, verified #146341, informational #174F96. Use an icon and readable label with colour. |
@@ -59,4 +59,6 @@ Local font versions, licenses, and hashes are in [Font provenance](font-provenan
 
 ## Staff theme typography
 
-Change the default staff font in `resources/css/staff-theme.css`. Its `--staff-font` token feeds the staff console, sign-in screens and Tailwind staff font utility. Inter is self-hosted, with Noto Sans Tamil for Tamil glyphs. Organisation settings can select Inter, system sans-serif or Georgia for the signed-in console without an application rebuild. Existing legacy Montserrat settings resolve to Inter.
+Change the default staff font in `resources/css/staff-theme.css`. Its `--staff-font` token feeds the staff console, sign-in screens and Tailwind staff font utility. Montserrat is self-hosted, with Noto Sans Tamil for Tamil glyphs and Inter as an additional fallback. Organisation settings can select Montserrat, system sans-serif or Georgia for the signed-in console without an application rebuild. Existing Montserrat preferences select the default face.
+
+Staff navigation links and expandable rows share the menu typography tokens in `resources/css/staff-theme.css` at 14 pixels with the default browser text size. Smaller uppercase section captions and count badges are separate from menu row labels.
