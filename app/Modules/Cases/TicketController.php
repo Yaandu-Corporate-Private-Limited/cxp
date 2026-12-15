@@ -72,7 +72,7 @@ class TicketController
             ...$visible,
             'feedback_context' => $routing->context($request, $row->feedback_id),
             'mandatory' => (bool) $row->mandatory,
-            'workflow' => ['name' => $policy->name, 'version' => $policy->version],
+            'workflow' => ['name' => $policy->name, 'version' => $policy->version, 'status_path' => $this->workflow->statusPath($policy)],
             'transitions' => $transitions,
             'investigation' => $row->investigation === null ? null : Crypt::decryptString($row->investigation),
             'resolution_summary' => $row->resolution_summary === null ? null : Crypt::decryptString($row->resolution_summary),
@@ -113,7 +113,7 @@ class TicketController
     {
         $values = $request->validate($this->creationRules());
         $ticket = DB::transaction(function () use ($request, $reference, $values): string {
-            $case = $this->access->scope($request->user(), DB::table('cases'), 'branch_id', permission: 'case.manage')
+            $case = $this->access->scope($request->user(), DB::table('cases'), 'branch_id', departmentColumn: null, permission: 'case.manage')
                 ->where('reference', $reference)->lockForUpdate()->firstOrFail();
             abort_if($case->status === 'closed', 409, 'Reopen the case before adding tickets.');
 

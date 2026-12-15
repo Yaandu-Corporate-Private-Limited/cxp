@@ -48,3 +48,11 @@ Customer tracking presents organisation messages and customer replies in chronol
 Use a white navigation rail and a pale neutral canvas. Deep teal marks navigation selection, primary actions and data-focused feature panels. Reserve amber for work that needs attention. Use a dark feature panel for a single focal point within a view, with supporting measures on white surfaces.
 
 Compare period counts against one shared scale. Keep both values visible as text, including zero. Render the comparison only when the current scope and edition support it. Present related rates and satisfaction below the feature without giving each metric its own accent.
+
+## Staff console implementation
+
+The staff shell tokens live in `resources/css/staff-shell.css`. Use its semantic accent, danger, muted, border and surface variables for staff styles. Shared staff primitives live under `resources/js/components/staff-ui`. Use their loading, empty, error and focus behavior when building a queue or detail view. Collapse the desktop sidebar to an icon rail at tablet widths and use the keyboard-dismissable drawer on mobile.
+
+The staff date utilities in `resources/js/staff-display.ts` format report periods as UTC calendar dates and convert event timestamps to the available staff time zone. Date filter values stay in the format expected by the API. Trends uses a lazy-loaded SVG and a labelled data table that preserves keyboard drill-down. Measured zero days use muted baseline bars. The table starts with non-zero days and can show the complete series.
+
+Local font versions, licenses, and hashes are in [Font provenance](font-provenance.md). The responsive reference captures and accessibility checks are in [Visual QA](../qa/visual-qa-redesign/README.md).

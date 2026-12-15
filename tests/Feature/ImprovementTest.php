@@ -46,8 +46,13 @@ class ImprovementTest extends TestCase
         $this->postJson($path.'/review', ['note' => 'Self review'])->assertForbidden();
 
         $this->signIn($other);
-        $this->getJson('/api/v1/improvement-plans')->assertJsonCount(0, 'data');
-        $this->getJson($path)->assertNotFound();
+        $this->getJson('/api/v1/improvement-plans')->assertOk()->assertJsonCount(0, 'data')->assertDontSee($plan);
+        $this->getJson($path)->assertNotFound()->assertJsonMissingPath('data');
+        $this->putJson($path, $revision)->assertNotFound()->assertDontSee('Updated handoff analysis');
+        $this->postJson($path.'/actions', ['kind' => 'corrective', 'description' => 'Synthetic outside action'])->assertNotFound();
+        $this->putJson($path.'/actions/'.$action, ['note' => 'Synthetic outside action'])->assertNotFound();
+        $this->postJson($path.'/monitor')->assertNotFound();
+        $this->postJson($path.'/tickets', ['ticket_reference' => $reference])->assertNotFound();
         $this->postJson($path.'/review', ['note' => 'Wrong site'])->assertNotFound();
         $this->postJson('/api/v1/improvement-plans', $input)->assertNotFound();
 

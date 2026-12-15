@@ -1,17 +1,19 @@
 # Privacy and retention architecture
 
+The [proposed lifecycle contract](data-lifecycle-contract.md) specifies the A03 design. The [counsel decisions](privacy-open-questions-for-counsel.md) and [implementation gaps](data-lifecycle-gap-and-backlog.md) remain open. The sections below record existing behavior and earlier planning assumptions.
+
 Inventory purposes, source, controller and processor responsibilities, notices, permissions, subprocessors, storage locations and expiry per deployment. Record notice or consent version and permitted channel. Separate contact, sensitive text and evidence from operational metadata and encrypt them with customer-owned key material. Use anonymous submission without requiring identity. Limit notifications to generic status and a secure entry point. No feedback, customer contact, OTP, token, or private message belongs in logs or third-party error tools.
 
 | Class | Proposed lifecycle or pre-release decision |
 |---|---|
 | First-party case content | Pilot customer sets periods from closure and reopening based on purpose, sector requirements and policy. Require a signed schedule before real data. Shorter periods may apply to attachments and contact. |
 | Contact, consent and rights | Access and correction through verified requests. Export minimally, route erasure through a tracked workflow, retain documented lawful holds and consent evidence only as needed. |
-| OTP and sessions | Planning defaults of 5 minutes for OTP and 15 minutes idle for customer access. Store hashed secrets, rate-limit issue and verification, expire abandoned flows. |
+| OTP and sessions | Technical challenge and session windows are flow-specific. The current customer OTP challenge expires after 10 minutes, and customer session duration uses configuration. Physical removal is a separate lifecycle decision. Store hashed secrets, rate-limit issue and verification, expire abandoned flows. |
 | Provider content | Production Google disabled. Any approved transient cache expires within the approved window and is excluded from backups and downstream indexing. |
 | Audit and backups | Redacted metadata and dedicated access. Site selects approved retention. Remove expired backups by lifecycle and protect live holds in a separate process. Restore in quarantine, replay erasure tombstones, check restricted expiry, then release. |
 | AI and search | Index and process only permitted content. Expire vectors, snippets, transcription and caches together with source data. External AI requires pre-approved purpose, data scope, location and provider retention. |
 
-The retention worker inventories active storage, private objects, async jobs, search, caches and eligible copies. Purge after checking legal hold and source capability. Record outcomes with minimal identifiers or digests and monitor lag. Legal holds cannot override Google contractual expiry by default. Set measurable purge and verification targets in the deployment schedule.
+The proposed retention worker would inventory active storage, private objects, async jobs, search, caches and eligible copies, and consult the shared hold and source controls. The current feedback purge has no general hold check. Record outcomes with minimal identifiers or digests and monitor lag. Legal holds cannot override Google contractual expiry by default. Set measurable purge and verification targets in the deployment schedule.
 
 India's DPDP implementation is phased. The 2025 Act commencement notice and Rules publish different commencement groups. Have qualified privacy and healthcare counsel map the client deployment, consent/notice, rights, incident process, retention and any cross-border obligations to applicable dates and obligations before using live data. No legal assessment has been completed. [Act commencement notice](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf), [DPDP Rules Gazette](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf)
 
@@ -31,7 +33,7 @@ Case records use an optional feedback reference. When feedback expires, its orig
 
 The optional scanner receives bounded file contents over a dedicated internal network. A clean result is required before durable storage. Accepted files download as attachments through five-minute signed paths with live staff scope checks. Case-specific retention, production object storage, backup restoration, and independent verification evidence are later release gates. [ClamD socket and scan framing](https://docs.clamav.net/manual/Usage/ClamdProtocol.html)
 
-Before a purge or after a quarantined restore, run `php artisan feedback:retention-preview` for aggregate counts at the current cutoff. `eligible` counts expired feedback the existing purge can remove. `deferred_evidence` counts expired feedback with private-object metadata. `case_links_detached` is the subset of eligible feedback whose case link would become null. The preview is read-only. Counts can change as writes and expiry continue. Case records and their ticket evidence follow the separate case retention policy.
+Before a purge or after a quarantined restore, run `php artisan feedback:retention-preview` for aggregate counts at the current cutoff. `eligible` counts expired feedback the existing purge can remove. `deferred_evidence` counts expired feedback with private-object metadata. `case_links_detached` is the subset of eligible feedback whose case link would become null. The preview is read-only. Counts can change as writes and expiry continue. Case records and their ticket evidence require a separate retention policy. The current feedback purge does not dispose of them.
 
 ## Lifecycle approval gate
 

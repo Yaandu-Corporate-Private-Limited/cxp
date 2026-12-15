@@ -39,6 +39,25 @@ class TicketWorkflow
         return json_decode($policy->definition, true, flags: JSON_THROW_ON_ERROR);
     }
 
+    public function statusPath(object $policy): array
+    {
+        $edges = array_keys($this->definition($policy)['transitions']);
+        $reachable = ['open' => true];
+        $pending = ['open'];
+        while ($pending !== []) {
+            $status = array_shift($pending);
+            foreach ($edges as $edge) {
+                [$from, $to] = explode(':', $edge);
+                if ($from === $status && ! isset($reachable[$to])) {
+                    $reachable[$to] = true;
+                    $pending[] = $to;
+                }
+            }
+        }
+
+        return array_values(array_intersect(config('casework.ticket_statuses'), array_keys($reachable)));
+    }
+
     public function attach(object $ticket): object
     {
         $pinned = $this->pinnedPolicy($ticket->id);

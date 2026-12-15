@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import { staffReportDay, staffReportPeriod, useStaffDate } from '../staff-display'
 import axios from 'axios'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, useSession } from '../session'
-import ReportCharts from './ReportCharts.vue'
-import WorkspaceIcon from '../components/WorkspaceIcon.vue'
+import Icon from '../components/Icon.vue'
 import { caseError, label } from '../casework/types'
 
+const ReportCharts = defineAsyncComponent(() => import('./ReportCharts.vue'))
 const session = useSession()
 
 type Filters = { from: string; to: string; branch_id?: number; department_id?: number; category_id?: number; aspect_topic?: string }
@@ -49,6 +50,7 @@ const section = computed<Section>(() => route.query.metric ? 'records'
 const filtersOpen = ref(false)
 const sectionHeading = ref<HTMLElement>()
 const metricSearch = ref('')
+const nonZeroOnly = ref(false)
 const selectedChart = ref('feedback_trend')
 
 const filters = ref<Filters>({ from: '', to: '' })
@@ -66,7 +68,11 @@ const departments = computed(() => summary.value?.departments.filter(item => !fi
 const actions = computed(() => summary.value?.actions.map(key => summary.value?.metrics.find(metric => metric.key === key)).filter((metric): metric is Metric => Boolean(metric)) ?? [])
 const sentiment = computed(() => summary.value?.metrics.filter(metric => summary.value?.sentiment_distribution.metrics.includes(metric.key)) ?? [])
 const visibleMetrics = computed(() => (summary.value?.metrics ?? []).filter(metric =>
-  (metric.label + ' ' + metric.definition).toLocaleLowerCase().includes(metricSearch.value.trim().toLocaleLowerCase())))
+  (!nonZeroOnly.value || metric.count > 0) && (metric.label + ' ' + metric.definition).toLocaleLowerCase().includes(metricSearch.value.trim().toLocaleLowerCase())))
+const metricGroups = computed(() => visibleMetrics.value.reduce<Record<string, Metric[]>>((groups, metric) => {
+  (groups[metric.kind] ??= []).push(metric)
+  return groups
+}, {}))
 const feedbackReceived = computed(() => summary.value?.metrics.find(metric => metric.key === 'feedback_received'))
 const slaOutcome = computed(() => summary.value?.outcomes.find(outcome => outcome.metric === 'tickets_sla_met'))
 const attention = computed(() => actions.value.filter(metric => metric.count > 0))
@@ -75,7 +81,7 @@ const activeScope = computed(() => {
   const applied = summary.value?.filters
   if (!applied) return []
   return [
-    applied.from + ' – ' + applied.to + ' UTC',
+    staffReportPeriod(applied.from, applied.to),
     summary.value?.branches.find(branch => branch.id === applied.branch_id)?.name ?? 'All branches',
     summary.value?.departments.find(dept => dept.id === applied.department_id)?.name ?? 'All departments',
   ]
@@ -85,7 +91,7 @@ function sentimentShare(count: number) {
   const total = summary.value?.sentiment_distribution.total ?? 0
   return total === 0 ? 0 : Math.round(count * 1000 / total) / 10
 }
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+const formatDate = useStaffDate()
 
 function baseQuery(values: Partial<Filters> = routeFilters()): LocationQueryRaw {
   return { from: values.from || undefined, to: values.to || undefined, branch_id: values.branch_id, department_id: values.department_id }
@@ -349,11 +355,11 @@ async function exportRows() {
         </section>
         <section v-if="feedbackReceived" class="volume-brief" aria-labelledby="volume-heading">
           <div>
-            <WorkspaceIcon name="inbox" />
+            <Icon name="inbox" />
             <h3 id="volume-heading">Feedback received</h3>
             <p class="volume-number">{{ feedbackReceived.count }}</p>
             <p v-if="previousVolume !== undefined" class="volume-note">{{ previousVolume }} in the previous period</p>
-            <button class="text-button" type="button" @click="openOutcome('feedback_received')">View feedback records <WorkspaceIcon name="arrow" /></button>
+            <button class="text-button" type="button" @click="openOutcome('feedback_received')">View feedback records <Icon name="arrow" /></button>
           </div>
           <div v-if="previousVolume !== undefined" class="volume-chart" aria-label="Feedback counts by period">
             <div v-for="item in [{ label: 'Current period', value: feedbackReceived.count }, { label: 'Previous period', value: previousVolume }]" :key="item.label">
@@ -377,6 +383,7 @@ async function exportRows() {
             <h3>Customer satisfaction</h3>
             <p class="report-value">{{ summary.satisfaction.average === null ? '—' : summary.satisfaction.average + ' / ' + summary.satisfaction.scale }}</p>
             <p>{{ summary.satisfaction.rated ? summary.satisfaction.rated + ' rated responses' : 'No ratings in this period' }}</p>
+            <meter v-if="summary.satisfaction.average !== null" aria-label="Average feedback rating" :max="summary.satisfaction.scale" :value="summary.satisfaction.average"></meter>
           </section>
         </div>
 
@@ -385,7 +392,7 @@ async function exportRows() {
         <h2 id="quick-actions-heading" ref="sectionHeading" tabindex="-1">Work queues</h2>
         <ul class="action-metrics">
           <li v-for="metric in displayQueues" :key="metric.key">
-            <button class="metric-action" :class="{ 'metric-action-active': metric.count > 0 }" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
+            <button class="metric-action" :class="{ 'metric-action-active': metric.count > 0, 'report-breached': metric.key === 'tickets_overdue' && metric.count > 0 }" :aria-labelledby="'action-label-' + metric.key" :aria-describedby="'action-count-' + metric.key" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">
               <span :id="'action-label-' + metric.key">{{ metric.label }}</span>
               <strong :id="'action-count-' + metric.key">{{ metric.count }}</strong>
             </button>
@@ -430,13 +437,19 @@ async function exportRows() {
       <section v-else-if="section === 'metrics'" class="panel" aria-labelledby="report-metrics-heading">
         <h2 id="report-metrics-heading" ref="sectionHeading" tabindex="-1">All metrics</h2>
         <label class="metric-search">Search metrics <input v-model="metricSearch" type="search" placeholder="Metric name or definition"></label>
+        <label class="check-label"><input v-model="nonZeroOnly" type="checkbox"> Non-zero only</label>
         <p v-if="!visibleMetrics.length">No metrics match your search.</p>
-        <ul v-else class="record-list reports-metrics metric-results">
-          <li v-for="metric in visibleMetrics" :key="metric.key">
-            <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
-            <strong>{{ metric.count }}</strong>
-          </li>
-        </ul>
+        <div v-else class="report-cards">
+          <section v-for="(metrics, kind) in metricGroups" :key="kind">
+            <h3>{{ label(kind) }}</h3>
+            <ul class="record-list reports-metrics">
+              <li v-for="metric in metrics" :key="metric.key">
+                <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
+                <strong :class="{ 'report-nonzero': metric.count > 0 }">{{ metric.count }}</strong>
+              </li>
+            </ul>
+          </section>
+        </div>
       </section>
       <section v-else-if="active" class="panel report-detail" aria-labelledby="report-detail-heading">
         <div class="section-heading">
@@ -445,7 +458,7 @@ async function exportRows() {
         </div>
         <p>{{ active.definition }}</p>
         <p v-if="detailFilters && (detailContext || detailFilters.from !== summary.filters.from || detailFilters.to !== summary.filters.to)" class="record-scope">
-          <strong v-if="detailContext">{{ detailContext }} · </strong>{{ detailFilters.from }} – {{ detailFilters.to }} UTC
+          <strong v-if="detailContext">{{ detailContext }} · </strong>{{ staffReportPeriod(detailFilters.from, detailFilters.to) }}
         </p>
         <button v-if="session.staff?.features.report_comparisons" type="button" class="secondary" :disabled="comparing || loading || loadingRows" @click="compare">Compare with previous period</button>
         <p v-if="comparing" role="status">Loading period comparison…</p>
@@ -459,11 +472,11 @@ async function exportRows() {
             <li v-for="(period, name) in { Current: comparison.current, Previous: comparison.previous }" :key="name">
               <strong>{{ name }} · {{ period.count }}</strong>
               <div class="period-track" aria-hidden="true"><span :style="{ width: periodWidth(period.count, comparison) }"></span></div>
-              <p>{{ period.filters.from }} through {{ period.filters.to }} UTC</p>
+              <p>{{ staffReportPeriod(period.filters.from, period.filters.to) }}</p>
               <button type="button" class="text-button" :disabled="loading || loadingRows || comparing" @click="openPeriod(period)">View {{ name.toLowerCase() }} records</button>
               <details>
                 <summary>{{ name }} daily counts</summary>
-                <ul class="record-list"><li v-for="day in period.daily" :key="day.date"><time :datetime="day.date">{{ day.date }}</time><span>{{ day.count }}</span></li></ul>
+                <ul class="record-list"><li v-for="day in period.daily" :key="day.date"><time :datetime="day.date">{{ staffReportDay(day.date) }}</time><span>{{ day.count }}</span></li></ul>
               </details>
             </li>
           </ul>
@@ -480,7 +493,7 @@ async function exportRows() {
               </div>
               <div>
                 <span>{{ label(row.status) }}<template v-if="row.rating !== null"> · {{ row.rating }}/5</template></span>
-                <time :datetime="row.event_time">{{ date.format(new Date(row.event_time)) }} UTC</time>
+                <time :datetime="row.event_time">{{ formatDate(row.event_time) }}</time>
               </div>
             </li>
           </ul>
@@ -523,13 +536,14 @@ async function exportRows() {
 }
 .report-tool-list a { padding: .625rem; border-radius: .375rem; text-decoration: none; }
 .report-tool-list a:hover, .report-tool-list a:focus-visible { background: var(--accent-soft); }
+.report-breached strong { color: var(--danger); }
+.report-nonzero { color: var(--accent); }
 .report-overview { display: grid; gap: .75rem; }
 .report-headlines h3 { font-size: 1rem; }
 .report-attention h3 { font-size: 1.05rem; }
 .report-attention p { margin-bottom: 0; }
 .report-trends { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: .875rem; margin-top: .75rem; align-items: start; }
 .metric-search { margin-top: .75rem; max-width: 24rem; }
-.metric-results { margin-bottom: 0; }
 @media (max-width: 810px) { .report-trends { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) {
   .reports-navigation > * { padding-inline: .5rem; }

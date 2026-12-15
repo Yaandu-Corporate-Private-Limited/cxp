@@ -89,12 +89,13 @@ class EvidenceController
         $this->find($request, $reference, $attachment);
 
         return response()->json([
-            'url' => URL::temporarySignedRoute('casework.evidence.download', now()->addMinutes(5), compact('reference', 'attachment'), absolute: false),
+            'url' => URL::temporarySignedRoute('casework.evidence.download', now()->addMinutes(5), [...compact('reference', 'attachment'), 'recipient' => $request->user()->id], absolute: false),
         ]);
     }
 
     public function download(Request $request, string $reference, string $attachment): StreamedResponse
     {
+        abort_unless((string) $request->query('recipient') === (string) $request->user()->id, 404);
         $row = $this->find($request, $reference, $attachment);
         $encrypted = Storage::disk('case_evidence')->get($row->storage_path);
         abort_if($encrypted === null, 404);

@@ -124,7 +124,7 @@ class ManagementAssistantController
 
     private function branches(Request $request): Builder
     {
-        return $this->access->scope($request->user(), DB::table('branches'), 'id', permission: 'report.view');
+        return $this->access->scope($request->user(), DB::table('branches'), 'id', departmentColumn: null, permission: 'report.view');
     }
 
     private function departments(Request $request): Builder

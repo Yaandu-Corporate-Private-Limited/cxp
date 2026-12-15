@@ -58,7 +58,7 @@ class SyntheticStaffSeeder extends Seeder
             $visual->forceFill([
                 'is_administrator' => true,
                 'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
-                'two_factor_recovery_codes' => encrypt(json_encode(['synthetic-browser-recovery', 'synthetic-visual-recovery'], JSON_THROW_ON_ERROR)),
+                'two_factor_recovery_codes' => encrypt(json_encode(['synthetic-browser-recovery', 'synthetic-visual-recovery', 'synthetic-report-recovery', 'synthetic-bulk-recovery'], JSON_THROW_ON_ERROR)),
                 'two_factor_confirmed_at' => now(),
             ])->save();
 
@@ -88,6 +88,9 @@ class SyntheticStaffSeeder extends Seeder
             $praise = app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'browser-recognition'), [
                 'branch_id' => $branch, 'department_id' => $department, 'message' => 'Synthetic praise for helpful billing staff.', 'language' => 'en',
             ], (string) Str::uuid())['reference'];
+            app(FeedbackIntake::class)->store(new FirstPartyFeedbackSource('manual', 'browser-tamil'), [
+                'branch_id' => $branch, 'department_id' => $department, 'message' => 'சோதனை கருத்து: சேவை நன்றாக இருந்தது.', 'language' => 'ta',
+            ], (string) Str::uuid());
             config(['feedback_ai.enabled' => $analysisEnabled]);
             $case = DB::table('cases')->insertGetId([
                 'reference' => (string) Str::ulid(), 'branch_id' => $branch, 'owner_id' => $user->id,
@@ -99,6 +102,35 @@ class SyntheticStaffSeeder extends Seeder
             DB::table('staff_grants')->insert([
                 'user_id' => $user->id, 'role' => 'department_executive', 'branch_id' => $branch, 'department_id' => $department,
             ]);
+            if (getenv('YAANDU_SCOPE_FIXTURE') === '1') {
+                $worker = new User([
+                    'name' => 'Synthetic Department Worker',
+                    'email' => "department-{$viewport}@example.test",
+                    'password' => 'synthetic-browser-password',
+                ]);
+                $worker->forceFill([
+                    'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+                    'two_factor_recovery_codes' => encrypt(json_encode(['synthetic-browser-recovery'], JSON_THROW_ON_ERROR)),
+                    'two_factor_confirmed_at' => now(),
+                ])->save();
+                DB::table('staff_grants')->insert([
+                    'user_id' => $worker->id, 'role' => 'department_executive', 'branch_id' => $branch, 'department_id' => $department,
+                ]);
+                $otherDepartment = DB::table('departments')->insertGetId([
+                    'branch_id' => $branch, 'name' => 'Synthetic sibling department', 'code' => 'sibling',
+                ]);
+                foreach ([$department => 'Synthetic in-scope', $otherDepartment => 'Synthetic out-of-scope'] as $scope => $label) {
+                    $ticket = DB::table('tickets')->insertGetId([
+                        'reference' => (string) Str::ulid(), 'case_id' => $case, 'branch_id' => $branch,
+                        'department_id' => $scope, 'assignee_id' => $worker->id, 'title' => $label.' ticket',
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                    DB::table('workflow_notices')->insert([
+                        'user_id' => $worker->id, 'ticket_id' => $ticket, 'event_key' => 'scope-'.$ticket,
+                        'template' => 'sla_reminder', 'message' => $label.' notice', 'created_at' => now(),
+                    ]);
+                }
+            }
         }
     }
 }

@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { useStaffDate } from '../staff-display'
 import { onMounted, ref } from 'vue'
+import Button from '../components/staff-ui/Button.vue'
 import { api } from '../session'
 import { caseError } from '../casework/types'
+
+const formatStaffDate = useStaffDate()
 
 type Connection = { reference: string; name: string; branch: string; active: number; branch_active: boolean; last_received_at: string | null }
 type History = { name: string; days: { day: string; received: number; replayed: number; rejected: number; conflicts: number }[] }
@@ -70,6 +74,34 @@ function update() {
     await load()
   })
 }
+const revokeDialog = ref<HTMLDialogElement>()
+const revokeTrigger = ref<HTMLElement>()
+
+function startRevocation(reference: string, event: MouseEvent) {
+  pending.value = { reference, action: 'revoke' }
+  revokeTrigger.value = event.currentTarget as HTMLElement
+  revokeDialog.value?.showModal()
+}
+
+function closeRevocation() {
+  pending.value = undefined
+  revokeTrigger.value?.focus()
+}
+
+async function confirmRevocation() {
+  await update()
+  if (!pending.value) revokeDialog.value?.close()
+}
+
+async function copyPath(reference: string) {
+  try {
+    await navigator.clipboard.writeText('/api/v1/integrations/feedback/' + reference + '/events')
+    notice.value = 'Webhook path copied.'
+  } catch {
+    error.value = 'Could not copy the webhook path.'
+  }
+}
+
 const createOpen = ref(false)
 </script>
 
@@ -109,20 +141,20 @@ const createOpen = ref(false)
         <div>
           <strong>{{ row.name }}</strong>
           <p>{{ row.branch }} · {{ !row.active ? 'Revoked' : row.branch_active ? 'Active' : 'Branch inactive' }}</p>
-          <p>Webhook path <code>/api/v1/integrations/feedback/{{ row.reference }}/events</code></p>
-          <p v-if="row.last_received_at">Last accepted event <time :datetime="row.last_received_at">{{ new Date(row.last_received_at).toLocaleString() }}</time></p>
+          <p>Webhook path <code>/…/{{ row.reference.slice(-6) }}/events</code> <button type="button" class="text-button" @click="copyPath(row.reference)">Copy webhook path</button></p>
+          <p v-if="row.last_received_at">Last accepted event <time :datetime="row.last_received_at">{{ formatStaffDate(row.last_received_at) }}</time></p>
         </div>
         <div class="button-row">
           <button class="secondary" :disabled="busy" @click="loadHistory(row.reference)">Delivery history</button>
           <template v-if="row.active">
           <button class="secondary" :disabled="busy" @click="pending = { reference: row.reference, action: 'rotate' }">Rotate secret</button>
-          <button class="secondary" :disabled="busy" @click="pending = { reference: row.reference, action: 'revoke' }">Revoke connection</button>
+          <Button variant="danger" :disabled="busy" @click="startRevocation(row.reference, $event)">Revoke connection</Button>
           </template>
         </div>
-        <div v-if="pending?.reference === row.reference" class="structure-editor">
-          <p>{{ pending.action === 'rotate' ? 'The previous secret stops working immediately.' : 'Revocation permanently stops this connection.' }}</p>
+        <div v-if="pending?.reference === row.reference && pending.action === 'rotate'" class="structure-editor">
+          <p>The previous secret stops working immediately.</p>
           <div class="button-row">
-            <button class="primary" :disabled="busy" @click="update">{{ pending.action === 'rotate' ? 'Confirm rotation' : 'Confirm revocation' }}</button>
+            <button class="primary" :disabled="busy" @click="update">Confirm rotation</button>
             <button class="secondary" :disabled="busy" @click="pending = undefined">Cancel</button>
           </div>
         </div>
@@ -133,6 +165,16 @@ const createOpen = ref(false)
       <button class="secondary" :disabled="busy || !hasMore" @click="perform(() => load(page + 1))">Next</button>
     </div>
   </section>
+  <dialog ref="revokeDialog" class="panel revoke-dialog" aria-labelledby="connection-revoke-heading"
+    @close="closeRevocation" @cancel="busy && $event.preventDefault()">
+    <h2 id="connection-revoke-heading">Revoke connection</h2>
+    <p>Revocation permanently stops this connection.</p>
+    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <div class="button-row">
+      <button type="button" class="secondary" autofocus :disabled="busy" @click="revokeDialog?.close()">Cancel</button>
+      <Button variant="danger" :loading="busy" @click="confirmRevocation">Confirm revocation</Button>
+    </div>
+  </dialog>
   <section v-if="history" class="panel" aria-labelledby="delivery-history-heading">
     <h2 id="delivery-history-heading">Delivery history</h2>
     <p>{{ history.name }} · Last 30 UTC calendar days</p>
@@ -147,3 +189,8 @@ const createOpen = ref(false)
     <button class="secondary" type="button" @click="history = undefined">Close delivery history</button>
   </section>
 </template>
+
+<style scoped>
+.revoke-dialog { margin: auto; max-width: min(28rem, 90vw); }
+.revoke-dialog::backdrop { background: color-mix(in srgb, var(--staff-ink) 55%, transparent); }
+</style>

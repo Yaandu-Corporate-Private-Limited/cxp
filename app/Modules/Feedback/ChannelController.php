@@ -31,7 +31,7 @@ class ChannelController
 
         return response()->json([
             'channels' => $channels,
-            'branches' => $this->access->scope($user, DB::table('branches'), 'id', permission: 'feedback.channels')
+            'branches' => $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'feedback.channels')
                 ->where('active', true)->orderBy('name')->get(['id', 'name']),
             'departments' => $this->access->scope($user, DB::table('departments'), 'branch_id', 'id', 'feedback.channels')
                 ->where('active', true)->orderBy('name')->get(['id', 'name', 'branch_id']),

@@ -25,6 +25,7 @@ COPY bootstrap bootstrap
 COPY config config
 COPY database database
 COPY public public
+RUN test ! -e public/hot && test ! -L public/hot
 COPY resources resources
 COPY routes routes
 COPY storage storage
