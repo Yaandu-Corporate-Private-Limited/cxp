@@ -45,3 +45,5 @@
 }
 .staff-shell .staff-feedback-list .text-button[aria-pressed="true"] { text-decoration: none; }
 .inbox-more-filters > summary { cursor: pointer; }
+
+.staff-kpi-progress { display: block; width: 100%; height: .35rem; accent-color: var(--staff-danger); }

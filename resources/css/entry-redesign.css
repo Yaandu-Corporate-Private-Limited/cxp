@@ -1,0 +1,112 @@
+.entry.staff-entry {
+  --accent: #4f46e5;
+  --accent-hover: #3930bc;
+  padding: 0;
+  background: #fff;
+}
+
+.staff-entry .staff-entry-layout {
+  width: 100%;
+  min-height: 100dvh;
+  grid-template-columns: 51% minmax(0, 1fr);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.staff-entry .staff-entry-brand {
+  padding: clamp(1.5rem, 4vw, 4rem);
+  background: #0e1222;
+}
+
+.staff-entry .mark, .customer-header .mark {
+  background: #4f46e5;
+  color: #fff;
+}
+
+.staff-entry .staff-entry-copy p { max-width: 22ch; }
+.staff-entry-copy > span, .staff-entry-brand footer { color: #a9b2cb; }
+.staff-entry-copy ul { list-style: none; padding: 0; margin: 1.25rem 0 0; }
+.staff-entry-copy li { margin-block: .6rem; font-size: .875rem; }
+.staff-entry-copy li::before { content: '✓'; color: #a5b4fc; margin-inline-end: .625rem; }
+.staff-entry-brand footer { font-size: .75rem; }
+
+.staff-entry .entry-panel {
+  max-width: 28rem;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.staff-entry h1, .portal-page h1 { font-size: clamp(1.4rem, 3vw, 2rem); letter-spacing: -.035em; }
+.entry-intro { color: #586075; font-size: .875rem; }
+.entry-links { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; margin-top: .875rem; }
+.password-control { position: relative; display: block; }
+.password-control input { width: 100%; padding-inline-end: 4.75rem; }
+.password-control button { position: absolute; inset-inline-end: .625rem; top: 50%; transform: translateY(-50%); }
+.entry-code { letter-spacing: .4em; font-variant-numeric: tabular-nums; }
+.staff-entry [role="status"] { padding: .75rem; border-radius: .5rem; background: #f0f1f6; }
+
+.entry.customer-entry:not(.embedded-feedback) {
+  --accent: #4f46e5;
+  --accent-hover: #3930bc;
+  --accent-soft: #eeeffd;
+  align-content: start;
+  gap: 0;
+  padding: 0 0 2rem;
+  background: #f1f2f7;
+  font-family: var(--staff-font);
+}
+
+.customer-header {
+  width: min(100%, 36rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .75rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid #e5e7ef;
+}
+.customer-header .brand { margin: 0; }
+.customer-language { margin: 0; }
+.customer-language select { min-height: 2.5rem; background: transparent; font-size: .875rem; }
+.customer-entry:not(.embedded-feedback) > .portal-page {
+  width: min(100%, 36rem);
+  max-width: none;
+  min-height: min(75dvh, 46rem);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: clamp(1rem, 4vw, 2rem);
+  box-shadow: none;
+}
+.portal-page .feedback-receipt { display: grid; gap: .75rem; text-align: center; }
+.portal-receipt-mark { display: grid; place-items: center; margin-inline: auto; width: 3rem; height: 3rem; border-radius: 50%; background: #e8f7ef; color: #0a7a4b; }
+.portal-reference { background: #f0f1f6; border-radius: .625rem; padding: .875rem; }
+.portal-next { text-align: start; padding-inline-start: 1.25rem; }
+.portal-page .portal-track-link { width: 100%; text-align: center; display: block; margin: 0; }
+.portal-page .customer-timeline li { max-width: 88%; }
+.portal-page .customer-timeline .customer-own-message { justify-self: end; margin: 0; background: var(--accent); color: #fff; }
+.portal-page .customer-own-message header { color: inherit; }
+.portal-page .customer-replies { border-top: 1px solid #e5e7ef; padding-top: 1rem; }
+.portal-page .customer-decision { background: #f0f1f6; padding: 1rem; border-radius: .625rem; margin-block: 1rem; }
+.portal-contact { display: grid; gap: .75rem; padding: 1rem; background: #f3f4f8; border-radius: .625rem; }
+.portal-contact legend { font-weight: 700; }
+
+@media (max-width: 767px) {
+  .staff-entry .staff-entry-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .staff-entry .staff-entry-brand { padding: .75rem 1rem; }
+  .staff-entry-brand footer { display: none; }
+}
+
+.portal-update {
+  padding: .75rem;
+  margin-block: .75rem;
+  border: 1px solid #e5e7ef;
+  border-radius: .625rem;
+  background: #fff;
+}
+.portal-update h3 { font-size: .875rem; }
+.portal-update p:last-child { margin-bottom: 0; }
+
+.portal-page .portal-branch { grid-template-columns: minmax(0, 1fr); }

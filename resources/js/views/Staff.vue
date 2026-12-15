@@ -424,7 +424,7 @@ function selectMember(member: Member) {
 
 <template>
   <header class="queue-heading staff-page-heading">
-    <h1>Staff administration</h1>
+    <div><h1>Staff administration</h1><p class="staff-page-description">Manage people, access and status.</p></div>
     <div v-if="workspace === 'staff' && !createOpen && !bulkOpen && !current" class="button-row">
       <button type="button" class="secondary" :disabled="loading" @click="bulkOpen = true; error = ''; notice = ''">Bulk create staff</button>
       <button ref="createButton" type="button" class="primary" @click="openCreate()">Create staff</button>

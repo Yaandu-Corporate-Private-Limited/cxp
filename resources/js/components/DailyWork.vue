@@ -133,6 +133,12 @@ onMounted(() => {
     <ul v-else-if="dashboardCards.length" class="staff-kpi-grid" aria-label="Performance snapshot">
       <li v-for="card in dashboardCards" :key="card.key">
         <KpiCard :title="card.label" :value="card.count" :icon="card.icon" :tone="card.tone">
+          <template v-if="card.key === 'tickets_overdue' && onTime" #bar>
+            <progress class="staff-kpi-progress" :value="card.count" :max="onTime.open" aria-label="Open tickets with breached deadlines"></progress>
+          </template>
+          <template v-if="card.key === 'tickets_overdue' && onTime" #footer>
+            <span>{{ card.count }} of {{ onTime.open }} open tickets</span>
+          </template>
           <template #action>
             <RouterLink v-if="card.key === 'feedback_new'" :to="{ path: '/feedback-inbox', query: { status: 'new' } }" aria-label="New feedback awaiting triage">{{ card.action }} →</RouterLink>
             <RouterLink v-else :to="{ path: '/reports', query: { ...period, metric: card.key } }">{{ card.action }} →</RouterLink>

@@ -2,6 +2,7 @@
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
+import FeedbackRating from '../components/FeedbackRating.vue'
 
 type CustomerCase = {
   reference: string; status: string; progress: keyof typeof progressText
@@ -34,6 +35,11 @@ const loading = ref(true)
 const error = ref('')
 const notice = ref('')
 const validation = computed(() => record.value?.validation)
+const latestUpdate = computed(() => record.value?.messages.reduce<CustomerCase['messages'][number] | undefined>(
+  (latest, item) => !latest || Date.parse(item.published_at) > Date.parse(latest.published_at) ? item : latest,
+  undefined,
+))
+const resolutionShared = computed(() => record.value?.progress === 'awaiting_confirmation' || record.value?.progress === 'closed_unconfirmed')
 const timeline = computed(() => [
   ...(record.value?.messages ?? []).map(item => ({ key: 'message-' + item.version, from: 'Organisation', text: item.message, date: item.published_at })),
   ...(record.value?.replies ?? []).map(item => ({ key: 'reply-' + item.id, from: 'You', text: item.message, date: item.created_at })),
@@ -154,8 +160,11 @@ function signOut() {
 
 <template>
   <main class="entry customer-entry">
-    <div class="entry-panel feedback-public">
+    <header class="customer-header">
       <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
+      <RouterLink to="/feedback">Share feedback</RouterLink>
+    </header>
+    <div class="entry-panel feedback-public portal-page">
       <h1>Track feedback</h1>
       <p v-if="loading" role="status">Checking case access…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -192,13 +201,18 @@ function signOut() {
         <section v-if="progress" class="customer-progress" aria-labelledby="customer-progress-heading">
           <h2 id="customer-progress-heading">{{ progress.title }}</h2>
           <p>{{ progress.next }}</p>
+          <div v-if="latestUpdate" class="portal-update">
+            <h3>{{ resolutionShared ? 'What we did' : 'Latest update' }}</h3>
+            <p class="feedback-message">{{ latestUpdate.message }}</p>
+          </div>
           <div class="button-row">
             <a v-if="['awaiting_confirmation', 'closed_unconfirmed'].includes(record.progress)" class="secondary workspace-action" href="#validation-title">Review resolution</a>
             <a v-else-if="record.progress === 'update_available'" class="secondary workspace-action" href="#customer-conversation">Read update</a>
             <button type="button" class="secondary" :disabled="busy" @click="run(load, 'Status refreshed.')">Refresh status</button>
           </div>
         </section>
-        <h2 id="customer-conversation">Conversation</h2>
+        <h2 id="customer-conversation">Messages</h2>
+        <p class="entry-intro">Only messages meant for you appear here.</p>
         <p v-if="!timeline.length">There are no messages yet.</p>
         <ol v-else class="customer-timeline">
           <li v-for="item in timeline" :key="item.key" :class="{ 'customer-own-message': item.from === 'You' }">
@@ -219,15 +233,11 @@ function signOut() {
                 <option value="rejected">No, request reopening</option>
               </select>
             </label>
+            <h3 v-if="decision === 'rejected' || validation.state === 'unverified_closed'">Tell us what is still wrong</h3>
             <label v-if="decision === 'rejected' || validation.state === 'unverified_closed'">Reason for reopening
               <textarea v-model="reason" rows="3" maxlength="2000" required></textarea>
             </label>
-            <label>How satisfied are you? (optional)
-              <select v-model="rating">
-                <option :value="null">No rating</option>
-                <option v-for="score in 5" :key="score" :value="score">{{ score }} of 5</option>
-              </select>
-            </label>
+            <FeedbackRating v-model="rating" label="How satisfied are you? (optional)" clear-label="Clear rating" />
             <button class="primary" :disabled="busy">{{ validation.state === 'unverified_closed' ? 'Request reopening' : 'Submit decision' }}</button>
           </form>
         </section>
@@ -244,5 +254,5 @@ function signOut() {
 </template>
 
 <style scoped>
-.customer-entry { font-family: "Montserrat Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.customer-entry { font-family: var(--staff-font); }
 </style>

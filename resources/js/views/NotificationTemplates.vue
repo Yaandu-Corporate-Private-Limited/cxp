@@ -67,7 +67,7 @@ onMounted(load)
 
 <template>
   <header class="queue-heading">
-    <h1>Notification templates</h1>
+    <div><h1>Notification templates</h1><p class="staff-page-description">Edit the wording of future in-app notices.</p></div>
     <div class="button-row">
       <RouterLink class="secondary workspace-action" to="/operations">Back to operations</RouterLink>
       <button type="button" class="secondary" :disabled="busy" @click="load">Reload templates</button>
