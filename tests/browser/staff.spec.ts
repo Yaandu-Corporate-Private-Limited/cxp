@@ -317,6 +317,7 @@ test.describe.serial('verified administrator workflow', () => {
       await expect(publicPage.getByRole('heading', { name: 'Share feedback' })).toBeVisible()
       const feedbackText = 'Synthetic QR registration delay ' + testInfo.project.name
       await publicPage.getByLabel('Your feedback').fill(feedbackText)
+      await publicPage.getByRole('button', { name: 'Continue', exact: true }).click()
       await publicPage.getByRole('checkbox').check()
       await publicPage.screenshot({ path: testInfo.outputPath('public-feedback.png') })
       await publicPage.getByRole('button', { name: 'Send feedback' }).click()
@@ -586,10 +587,11 @@ test.describe.serial('verified administrator workflow', () => {
         await portal.getByRole('textbox', { name: 'Private reply', exact: true }).fill('Please review the remaining issue.')
         await portal.getByRole('button', { name: 'Send reply' }).click()
         await expect(portal.getByRole('status')).toHaveText('Reply recorded.')
-        await portal.getByRole('combobox', { name: 'Did this resolve your feedback?' }).selectOption('rejected')
+        const partial = testInfo.project.name === 'tablet'
+        await portal.getByRole('combobox', { name: 'Did this resolve your feedback?' }).selectOption(partial ? 'partly_resolved' : 'rejected')
         await portal.getByLabel('Reason for reopening').fill('The issue happened again.')
         await portal.getByRole('button', { name: 'Submit decision' }).click()
-        await expect(portal.getByText('Your request to reopen the case was recorded.')).toBeVisible()
+        await expect(portal.getByText(partial ? 'Your feedback was partly resolved. The team will follow up on what is still outstanding.' : 'Your request to reopen the case was recorded.')).toBeVisible()
         await expect(portal.getByRole('heading', { name: 'Case reopened' })).toBeVisible()
         await portal.screenshot({ path: testInfo.outputPath('customer-portal.png') })
         await portal.getByRole('button', { name: 'Sign out' }).click()

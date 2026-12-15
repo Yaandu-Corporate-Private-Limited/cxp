@@ -35,7 +35,7 @@ class CustomerValidation
             'state' => $decision, 'rating' => $rating, 'reason' => $reason === null ? null : Crypt::encryptString($reason),
             'decided_at' => now(), 'next_action_at' => null,
         ]);
-        if ($decision === 'rejected') {
+        if (in_array($decision, ['partly_resolved', 'rejected'], true)) {
             $owners = app(StaffAccess::class)->eligibleUsers('case.manage', $case->branch_id);
             $owner = $owners->first(fn (object $user): bool => (int) $user->id !== (int) $case->owner_id);
             DB::table('customer_validations')->where('id', $row->id)->update([

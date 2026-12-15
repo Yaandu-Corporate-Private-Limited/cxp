@@ -78,9 +78,9 @@ paths:
               required: [validation, decision]
               properties:
                 validation: {type: integer}
-                decision: {enum: [confirmed, rejected]}
+                decision: {enum: [confirmed, partly_resolved, rejected]}
                 rating: {type: [integer, 'null'], minimum: 1, maximum: 5}
-                reason: {type: [string, 'null'], maxLength: 2000, description: Required for reopening}
+                reason: {type: [string, 'null'], maxLength: 2000, description: Required for partly resolved and reopening decisions}
       responses:
         '200': {description: Decision recorded}
         '409': {description: Validation is stale or already decided}

@@ -25,7 +25,7 @@ class CustomerCaseController
             $latest?->state === 'pending' => 'awaiting_confirmation',
             $case->status === 'closed' && $latest?->state === 'unverified_closed' => 'closed_unconfirmed',
             $case->status === 'closed' => 'closed',
-            $latest?->state === 'rejected' => 'reopened',
+            in_array($latest?->state, ['partly_resolved', 'rejected'], true) => 'reopened',
             $conversation['messages'] !== [] => 'update_available',
             DB::table('tickets')->where('case_id', $case->id)->where('status', '<>', 'open')->exists() => 'in_progress',
             default => 'under_review',
@@ -70,9 +70,9 @@ class CustomerCaseController
         $customer = $this->authenticated($request);
         $values = $request->validate([
             'validation' => ['required', 'integer'],
-            'decision' => ['required', Rule::in(['confirmed', 'rejected'])],
+            'decision' => ['required', Rule::in(['confirmed', 'partly_resolved', 'rejected'])],
             'rating' => ['nullable', 'integer', 'between:1,5'],
-            'reason' => ['nullable', 'required_if:decision,rejected', 'string', 'max:2000'],
+            'reason' => ['nullable', 'required_if:decision,partly_resolved,rejected', 'string', 'max:2000'],
         ]);
         DB::transaction(function () use ($customer, $values): void {
             $case = DB::table('cases')->where('id', $customer->id)->lockForUpdate()->firstOrFail();
@@ -92,7 +92,7 @@ class CustomerCaseController
             'replies' => $this->messages($case->id),
             'validation' => $latest === null ? null : [
                 'state' => $latest->state, 'follow_ups' => $latest->follow_ups, 'rating' => $latest->rating,
-                'reassignment_pending' => $latest->state === 'rejected' && $latest->reassigned_to === null
+                'reassignment_pending' => in_array($latest->state, ['partly_resolved', 'rejected'], true) && $latest->reassigned_to === null
                     && (int) $latest->previous_owner_id === (int) $case->owner_id,
                 'reason' => $latest->reason === null ? null : Crypt::decryptString($latest->reason),
             ],

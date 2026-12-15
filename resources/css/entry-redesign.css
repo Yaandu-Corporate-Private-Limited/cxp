@@ -110,3 +110,17 @@
 .portal-update p:last-child { margin-bottom: 0; }
 
 .portal-page .portal-branch { grid-template-columns: minmax(0, 1fr); }
+
+.portal-steps { display: flex; gap: .25rem; margin-bottom: .875rem; }
+.portal-steps span { flex: 1 1 0; height: .2rem; border-radius: .25rem; background: #dce1ed; }
+.portal-steps .complete { background: var(--accent); }
+.portal-fields { display: grid; gap: .75rem; min-width: 0; padding: 0; border: 0; }
+.portal-fields [role="status"] { margin: 0; }
+.portal-code-input { letter-spacing: .35em; font-variant-numeric: tabular-nums; }
+.portal-timeline { list-style: none; display: grid; gap: .65rem; padding: .75rem; margin-block: .75rem; background: #f0f1f6; border-radius: .625rem; }
+.portal-timeline li { display: flex; align-items: baseline; gap: .65rem; color: #586075; }
+.portal-timeline li::before { content: ''; display: inline-block; flex: 0 0 .55rem; height: .55rem; border-radius: 50%; background: #bcc5d7; }
+.portal-timeline li.reached { color: #172033; }
+.portal-timeline li.reached::before { background: var(--accent); }
+.portal-timeline li[aria-current="step"] { font-weight: 700; }
+.portal-timeline li[aria-current="step"]::before { background: #fff; outline: 2px solid var(--accent); }

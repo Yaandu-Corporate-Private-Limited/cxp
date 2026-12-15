@@ -134,7 +134,7 @@ class ReportQueries
                 ->whereExists(fn (Builder $event) => $event->from('case_activities as history')
                     ->whereColumn('history.case_id', 'cases.id')->where('history.action', 'case_reopened'))
                 ->orWhereExists(fn (Builder $decision) => $decision->from('customer_validations as rejection')
-                    ->whereColumn('rejection.case_id', 'cases.id')->where('rejection.state', 'rejected'))),
+                    ->whereColumn('rejection.case_id', 'cases.id')->whereIn('rejection.state', ['partly_resolved', 'rejected']))),
             'tickets_escalated' => $query->whereExists(fn (Builder $event) => $event->from('ticket_sla_timers as timer')
                 ->join('ticket_sla_events as escalation', 'escalation.timer_id', '=', 'timer.id')
                 ->whereColumn('timer.ticket_id', 'ticket.id')->where('escalation.kind', 'breach')),
@@ -164,11 +164,11 @@ class ReportQueries
             'response_review' => $query->whereExists(fn (Builder $response) => $response->from('case_responses as review')
                 ->whereColumn('review.case_id', 'cases.id')->where('review.state', 'in_review')->where('review.authored_by', '<>', $request->user()->id)),
             'validation_pending' => $query->where('validation.state', 'pending'),
-            'validation_decided' => $query->whereIn('validation.state', ['confirmed', 'rejected']),
+            'validation_decided' => $query->whereIn('validation.state', ['confirmed', 'partly_resolved', 'rejected']),
             'validation_confirmed' => $query->where('validation.state', 'confirmed'),
-            'validation_rejected' => $query->where('validation.state', 'rejected'),
+            'validation_rejected' => $query->whereIn('validation.state', ['partly_resolved', 'rejected']),
             'validation_unverified' => $query->where('validation.state', 'unverified_closed'),
-            'validation_rated' => $query->whereIn('validation.state', ['confirmed', 'rejected'])->whereNotNull('validation.rating'),
+            'validation_rated' => $query->whereIn('validation.state', ['confirmed', 'partly_resolved', 'rejected'])->whereNotNull('validation.rating'),
             default => null,
         };
 
@@ -216,7 +216,7 @@ class ReportQueries
             ->join('case_responses as response', 'response.id', '=', 'validation.case_response_id')
             ->where('validation.id', fn (Builder $latest) => $latest->from('customer_validations as candidate')
                 ->whereColumn('candidate.case_id', 'cases.id')->selectRaw('max(candidate.id)'))
-            ->whereIn('validation.state', ['pending', 'confirmed', 'rejected', 'unverified_closed']);
+            ->whereIn('validation.state', ['pending', 'confirmed', 'partly_resolved', 'rejected', 'unverified_closed']);
     }
 
     public function destinations(Request $request, string $kind, array $ids): array
