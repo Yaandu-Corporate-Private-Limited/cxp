@@ -106,7 +106,7 @@ const createOpen = ref(false)
 </script>
 
 <template>
-  <div class="queue-heading"><h1>Integration connections</h1><button type="button" class="primary" :aria-expanded="createOpen" @click="createOpen = !createOpen">Add connection</button></div>
+  <div class="queue-heading"><div><h1>Integration connections</h1><p class="staff-page-description">Manage where feedback comes from.</p></div><button type="button" class="primary" :aria-expanded="createOpen" @click="createOpen = !createOpen">Add connection</button></div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <section class="panel feedback-detail" aria-labelledby="google-business-profile">

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
+import FeedbackRating from '../components/FeedbackRating.vue'
 
 type Locale = 'en' | 'ta'
 
@@ -16,6 +17,7 @@ type Form = {
   questions: { id: string; required: boolean; label: Record<Locale, string>; options: Record<string, Record<Locale, string>> }[]
 }
 const route = useRoute()
+const embedded = computed(() => route.path.startsWith('/feedback/widget/'))
 const endpoint = '/api/v1/public/feedback' + (route.params.key ? '/' + encodeURIComponent(String(route.params.key)) : '')
 const form = ref<Form | null>(null)
 const branch = ref<number | null>(null)
@@ -40,6 +42,16 @@ const rating = ref<number | null>(null)
 const consent = ref(false)
 const reference = ref('')
 const tracking = ref('')
+const referenceCopied = ref(false)
+
+async function copyReceipt() {
+  try {
+    await navigator.clipboard.writeText(reference.value)
+    referenceCopied.value = true
+  } catch {
+    referenceCopied.value = false
+  }
+}
 const busy = ref(false)
 const error = ref('')
 let previousPayload = ''
@@ -157,38 +169,52 @@ async function submit() {
 </script>
 
 <template>
-  <main class="entry customer-entry" :class="{ 'embedded-feedback': route.path.startsWith('/feedback/widget/') }" :lang="language">
-    <div class="entry-panel feedback-public">
-      <p v-if="form" class="brand">{{ form.organisation }}</p>
-      <h1>{{ text.title }}</h1>
+  <main class="entry customer-entry" :class="{ 'embedded-feedback': embedded }" :lang="language">
+    <header v-if="!embedded" class="customer-header">
+      <div class="brand"><span class="mark" aria-hidden="true">{{ (form?.organisation || 'Yaandu CX').charAt(0) }}</span>{{ form?.organisation || 'Yaandu CX' }}</div>
+      <label class="customer-language"><span class="sr-only">Language / மொழி</span>
+        <select v-model="language"><option value="en">English</option><option value="ta">தமிழ்</option></select>
+      </label>
+    </header>
+    <div class="entry-panel feedback-public portal-page">
+      <p v-if="embedded && form" class="brand">{{ form.organisation }}</p>
+      <h1 v-if="!reference">{{ text.title }}</h1>
       <p v-if="form?.channel">{{ form.channel.name }}</p>
       <p v-if="!form && !error" role="status">Loading feedback form…</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <section v-if="reference" class="feedback-receipt" role="status">
-        <h2>{{ text.submitted }}</h2>
-        <p>{{ text.reference }} <code>{{ reference }}</code></p>
+        <span class="portal-receipt-mark" aria-hidden="true">✓</span>
+        <h1>{{ language === 'ta' ? text.submitted : 'Thank you' }}</h1>
+        <p v-if="language === 'en'">{{ text.submitted }} Our team will review it.</p>
+        <div class="portal-reference">
+          <p>{{ text.reference }} <code>{{ reference }}</code></p>
+          <button v-if="language === 'en'" type="button" class="secondary" @click="copyReceipt">{{ referenceCopied ? 'Reference copied' : 'Copy reference' }}</button>
+        </div>
         <template v-if="tracking">
           <p>{{ language === 'ta' ? 'இந்த கண்காணிப்பு குறியீட்டைப் பாதுகாப்பாகச் சேமிக்கவும்.' : 'Save this private tracking code.' }} <code>{{ tracking }}</code></p>
         </template>
-        <a href="/track" :target="route.path.startsWith('/feedback/widget/') ? '_blank' : undefined" rel="noopener noreferrer">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track feedback' }}</a>
+        <div v-if="language === 'en'" class="portal-next">
+          <h2>What happens next</h2>
+          <ol><li>We review your feedback.</li><li>The team checks what happened.</li><li>Use your reference and access code to check for updates.</li></ol>
+        </div>
+        <a class="primary workspace-action portal-track-link" href="/track" :target="embedded ? '_blank' : undefined" rel="noopener noreferrer">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track feedback' }}</a>
       </section>
       <template v-else-if="form">
         <p v-if="!form.branches.length" role="status">Feedback is currently unavailable.</p>
         <form v-else @submit.prevent="submit">
-          <label>Language / மொழி
+          <label v-if="embedded">Language / மொழி
             <select v-model="language"><option value="en">English</option><option value="ta">தமிழ்</option></select>
           </label>
           <p class="form-help">{{ text.instruction }}</p>
-          <div class="public-fields">
+          <FeedbackRating v-model="rating" :label="text.rating" :clear-label="text.noRating" />
+          <div class="public-fields portal-branch">
             <label>{{ text.branch }}
               <select v-model="branch" required :disabled="!!form.channel">
                 <option :value="null" disabled>{{ text.select }}</option>
                 <option v-for="item in form.branches" :key="item.id" :value="item.id">{{ item.name }}</option>
               </select>
             </label>
-            <label>{{ text.rating }}
-              <select v-model="rating"><option :value="null">{{ text.noRating }}</option><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select>
-            </label>
+
           </div>
           <label>{{ text.message }} <textarea v-model="message" rows="5" minlength="5" maxlength="4000" required></textarea></label>
           <label v-for="question in form.questions" :key="question.id">{{ question.label[language] }}
@@ -203,6 +229,8 @@ async function submit() {
             </label>
             <p id="attachment-help" class="form-help">{{ text.attachmentHelp }}</p>
           </template>
+          <fieldset class="portal-contact">
+          <legend>{{ language === 'ta' ? text.contact : 'Contact and consent' }}</legend>
           <label>{{ text.contact }} <input ref="contactField" v-model.trim="contact" type="email" autocomplete="email" maxlength="254"></label>
           <template v-if="needsEmailCode">
             <button class="secondary" type="button" :disabled="busy || sendingCode" @click="requestEmailCode">{{ text.requestCode }}</button>
@@ -212,6 +240,7 @@ async function submit() {
             </label>
           </template>
           <label class="check-label"><input v-model="consent" type="checkbox" required> {{ text.consent }}</label>
+          </fieldset>
           <button class="primary" :disabled="busy || sendingCode || (needsEmailCode && !emailChallenge)">{{ text.submit }}</button>
         </form>
       </template>
@@ -221,5 +250,5 @@ async function submit() {
 </template>
 
 <style scoped>
-.customer-entry { font-family: "Montserrat Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.customer-entry { font-family: var(--staff-font); }
 </style>

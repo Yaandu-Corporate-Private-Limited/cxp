@@ -71,7 +71,7 @@ onMounted(refresh)
 
 <template>
   <header class="queue-heading">
-    <h1>Operations</h1>
+    <div><h1>Operations</h1><p class="staff-page-description">System health, retention and audit history.</p></div>
     <div class="button-row">
       <RouterLink class="secondary workspace-action" to="/notification-templates">Notification templates</RouterLink>
       <button type="button" class="secondary" :disabled="Object.values(busy).some(Boolean)" @click="refresh">Refresh operations</button>
@@ -160,6 +160,19 @@ onMounted(refresh)
 .operations-metrics > div { padding: .625rem; background: var(--surface-raised); border: 1px solid var(--border); border-radius: .5rem; overflow-wrap: anywhere; }
 .operations-metrics dt { font-size: .875rem; }
 .operations-metrics dd { font-weight: 650; margin: .25rem 0 0; }
+@media (min-width: 75rem) {
+  .operations-layout { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+}
+[aria-labelledby="operations-retention"] .operations-metrics {
+  grid-template-columns: minmax(0, 1fr);
+}
+[aria-labelledby="operations-retention"] .operations-metrics > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .5rem;
+  background: transparent;
+}
 .operations-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
 .operations-history { list-style: none; padding: 0; }
 .operations-history li { border-bottom: 1px solid var(--line, #d7dfe3); padding: .75rem 0; overflow-wrap: anywhere; }

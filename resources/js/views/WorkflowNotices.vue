@@ -105,7 +105,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <PageHeader title="Workflow notices">
+  <PageHeader title="Workflow notices" description="Escalations and reminders, grouped by ticket.">
     <template #actions>
       <button type="button" class="secondary" :disabled="!unread.length || reading" @click="markRead(unread.map(notice => notice.id))">Mark all as read</button>
     </template>
@@ -118,7 +118,10 @@ onUnmounted(() => {
       <div v-else class="staff-casework-stack">
         <section v-for="group in groups" :key="group.id" class="ui-card staff-notice-group">
           <header v-if="group.reference" class="staff-notice-context">
-            <h2>{{ group.context.ticket?.title ?? 'Ticket' }}</h2>
+            <div class="notice-group-heading">
+              <h2>{{ group.context.ticket?.title ?? 'Ticket' }}</h2>
+              <RouterLink :to="{ path: '/casework', query: { ticket: group.reference } }">Open ticket →</RouterLink>
+            </div>
             <div class="ui-actions">
               <RouterLink :to="{ path: '/casework', query: { ticket: group.reference } }" :title="group.reference">
                 {{ shortReference('TKT', group.reference) }}
@@ -158,6 +161,7 @@ onUnmounted(() => {
 <style scoped>
 .staff-notice-group > .staff-notice-context { display: grid; gap: .25rem; padding-block-end: .75rem; }
 .staff-notice-context h2 { margin: 0; }
+.notice-group-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
 .staff-notice-line:has(time) time { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .staff-notice-line > button { justify-self: start; }
 .record-list > .staff-notice-line {

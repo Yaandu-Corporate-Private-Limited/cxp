@@ -581,7 +581,7 @@ test.describe.serial('verified administrator workflow', () => {
         await portal.getByLabel('Anonymous tracking code', { exact: true }).fill(receipt.code)
         await portal.getByRole('button', { name: 'View my case' }).click()
         await expect(portal.getByRole('heading', { name: 'Your confirmation is needed' })).toBeVisible()
-        await expect(portal.getByText('We reviewed your feedback and updated our handover process.')).toBeVisible()
+        await expect(portal.getByRole('region', { name: 'Your confirmation is needed' }).getByText('We reviewed your feedback and updated our handover process.')).toBeVisible()
         await expect(portal.getByText('Synthetic handover note.')).toHaveCount(0)
         await portal.getByRole('textbox', { name: 'Private reply', exact: true }).fill('Please review the remaining issue.')
         await portal.getByRole('button', { name: 'Send reply' }).click()

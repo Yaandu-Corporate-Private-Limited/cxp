@@ -190,3 +190,8 @@
 }
 
 .staff-shell .staff-nav-count--overdue { background: var(--staff-danger); color: var(--staff-surface); }
+
+.staff-page-description {
+  margin: .25rem 0 0;
+  color: var(--staff-muted);
+}

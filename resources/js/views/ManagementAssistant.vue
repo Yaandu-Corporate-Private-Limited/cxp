@@ -57,10 +57,10 @@ async function ask() {
 </script>
 
 <template>
-  <h1>Management assistant</h1>
+  <header class="queue-heading"><div><h1>Management assistant</h1><p class="staff-page-description">Ask about the records you have permission to view.</p></div></header>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="!catalogue && !error" role="status">Loading supported questions…</p>
-  <div v-if="catalogue" class="assistant-layout" :class="{ 'with-answer': result }">
+  <div v-if="catalogue" class="assistant-layout">
     <form class="panel task-form" @submit.prevent="ask">
       <div class="assistant-prompts">
         <h2>Start with a question</h2>
@@ -123,6 +123,6 @@ async function ask() {
 .assistant-answer { border-inline-start: .25rem solid var(--accent); }
 .assistant-layout > [role="status"] { grid-column: 1 / -1; grid-row: 2; }
 @media (min-width: 1070px) {
-  .assistant-layout.with-answer { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .assistant-layout { max-width: 54rem; }
 }
 </style>

@@ -85,7 +85,7 @@ async function validateDraft() {
 
 <template>
   <header class="queue-heading">
-    <div><h1>Workflow policies</h1><p>Review escalation recipients and published ticket workflows.</p></div>
+    <div><h1>Workflow policies</h1><p class="staff-page-description">See how deadlines escalate and which policy each ticket follows.</p></div>
   </header>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>

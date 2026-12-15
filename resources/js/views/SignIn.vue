@@ -8,6 +8,7 @@ const route = useRoute()
 const router = useRouter()
 const email = ref(typeof route.query.email === 'string' ? route.query.email : '')
 const password = ref('')
+const showPassword = ref(false)
 const confirmation = ref('')
 const code = ref('')
 const challenge = ref(props.mode === 'sso')
@@ -67,32 +68,43 @@ async function submit() {
       <aside class="staff-entry-brand" aria-label="Yaandu CX">
         <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
         <div class="staff-entry-copy">
-          <p>Customer experience<br>and operations</p>
-          <span>Feedback, casework, and service performance in one workspace.</span>
+          <p>Turn customer feedback<br>into action</p>
+          <span>One workspace for feedback, casework and service performance.</span>
+          <ul>
+            <li>Give each case an owner</li>
+            <li>Track deadlines and escalations</li>
+            <li>Ask customers to confirm the resolution</li>
+          </ul>
         </div>
-        <div class="workspace-hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <footer>Yaandu Corporate Private Limited</footer>
       </aside>
       <div class="entry-panel">
       <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
       <h1>{{ challenge ? 'Verify your sign-in' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Staff sign-in' }}</h1>
+      <p class="entry-intro">{{ challenge ? (recovery ? 'Enter one of your saved recovery codes.' : 'Enter the six-digit code from your authenticator app.') : mode === 'forgot' ? 'Enter your work email to request a reset link.' : mode === 'reset' ? 'Choose a new password for your staff account.' : 'Use your work account to continue.' }}</p>
       <form @submit.prevent="submit">
         <label v-if="!challenge">Work email <input v-model="email" type="email" autocomplete="username" required></label>
-        <label v-if="!challenge && mode !== 'forgot'">Password
-          <input v-model="password" type="password" :autocomplete="mode === 'reset' ? 'new-password' : 'current-password'" required>
-        </label>
+        <div v-if="!challenge && mode !== 'forgot'"><label for="staff-password">Password</label>
+          <span class="password-control">
+            <input id="staff-password" v-model="password" :type="showPassword ? 'text' : 'password'" :autocomplete="mode === 'reset' ? 'new-password' : 'current-password'" required>
+            <button type="button" class="text-button" :aria-label="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
+          </span>
+        </div>
         <label v-if="mode === 'reset'">Confirm password <input v-model="confirmation" type="password" autocomplete="new-password" required></label>
         <label v-if="challenge">{{ recovery ? 'Recovery code' : 'Authenticator code' }}
-          <input v-model="code" :inputmode="recovery ? 'text' : 'numeric'" autocomplete="one-time-code" required>
+          <input v-model="code" :class="{ 'entry-code': !recovery }" :inputmode="recovery ? 'text' : 'numeric'" autocomplete="one-time-code" required>
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="message" role="status">{{ message }}</p>
         <button class="primary" :disabled="busy">{{ busy ? 'Please wait…' : challenge ? 'Verify' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Save password' : 'Sign in' }}</button>
       </form>
+      <div class="entry-links">
       <button v-if="challenge" class="text-button" type="button" @click="recovery = !recovery; code = ''">{{ recovery ? 'Use authenticator code' : 'Use a recovery code' }}</button>
       <RouterLink v-else-if="mode === 'login'" to="/forgot-password">Forgot password?</RouterLink>
       <a v-else-if="!challenge" href="/login">Back to sign-in</a>
       <a v-if="mode === 'login' && !challenge && enterpriseSso" href="/sso/start">Sign in with enterprise SSO</a>
-      <a v-if="mode === 'sso'" href="/login">Back to sign-in</a>
+      <a v-if="challenge && (mode === 'sso' || mode === 'login')" href="/login">Back to sign-in</a>
+      </div>
       </div>
     </div>
   </main>
