@@ -31,6 +31,21 @@ test('administrator bulk creates scoped staff and manages a custom role', async 
   await page.getByRole('button', { name: 'Roles and permissions' }).click()
   await expect(page.getByRole('button', { name: 'Delete role', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Duplicate as custom role' })).toBeVisible()
+  const roleNavigation = page.getByRole('navigation', { name: 'Roles', exact: true })
+  const builtInRole = ({
+    desktop: 'Location auditor',
+    tablet: 'Organisation reporting viewer',
+    mobile: 'Quality reviewer',
+  } as Record<string, string>)[viewport] ?? 'Location auditor'
+  const updatedBuiltIn = 'Synthetic updated built-in role ' + viewport
+  await roleNavigation.getByRole('button', { name: builtInRole, exact: true }).click()
+  await page.getByRole('button', { name: 'Edit ' + builtInRole, exact: true }).click()
+  await page.getByLabel('Role name').fill(updatedBuiltIn)
+  await page.getByRole('button', { name: 'Save role' }).click()
+  await expect(roleNavigation.getByRole('button', { name: updatedBuiltIn, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Retire role', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm retirement', exact: true }).click()
+  await expect(roleNavigation.getByRole('button', { name: updatedBuiltIn, exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Create role' }).click()
   await page.getByLabel('Role name').fill('Synthetic bulk viewer ' + viewport)
   await page.getByRole('checkbox').first().check()

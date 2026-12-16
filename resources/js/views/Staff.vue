@@ -19,6 +19,8 @@ const roles = ref<Record<string, string>>({})
 const permissions = ref<Record<string, string[]>>({})
 type CustomRole = { name: string; scope: string; permissions: string[] }
 const customRoles = ref<Record<string, CustomRole>>({})
+const roleNames = ref<Record<string, string>>({})
+const editablePermissions = ref<Record<string, string[]>>({})
 const assignablePermissions = ref<Record<string, string[]>>({})
 const roleDraft = ref<CustomRole>()
 const editingRole = ref('')
@@ -72,7 +74,7 @@ const builtInRoleLabels: Record<string, string> = {
 }
 
 function roleLabel(value: string) {
-  return customRoles.value[value]?.name ?? builtInRoleLabels[value] ?? value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
+  return roleNames.value[value] ?? customRoles.value[value]?.name ?? builtInRoleLabels[value] ?? value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
 }
 
 async function load() {
@@ -82,6 +84,8 @@ async function load() {
   permissions.value = staff.data.permissions
   grants.value = staff.data.grants
   customRoles.value = staff.data.custom_roles
+  roleNames.value = staff.data.role_names ?? {}
+  editablePermissions.value = staff.data.editable_permissions ?? {}
   assignablePermissions.value = staff.data.assignable_permissions
   branches.value = structure.data.branches
   departments.value = structure.data.departments
@@ -154,9 +158,8 @@ async function editRole(key = '') {
   permissionModule.value = ''
   if (key) selectedRole.value = key
   editingRole.value = key
-  const existing = customRoles.value[key]
-  roleDraft.value = existing
-    ? { ...existing, permissions: [...existing.permissions] }
+  roleDraft.value = key
+    ? { name: roleLabel(key), scope: roles.value[key]!, permissions: [...(permissions.value[key] ?? [])] }
     : { name: '', scope: 'department', permissions: [] }
   await nextTick()
   roleNameInput.value?.focus()
@@ -188,7 +191,7 @@ function saveRole() {
     if (editingRole.value) await api.put('/api/v1/staff/roles/' + editingRole.value, fields)
     else selectedRole.value = (await api.post('/api/v1/staff/roles', { ...fields, scope: draft.scope })).data.key
     roleDraft.value = undefined
-  }, 'Custom role saved.')
+  }, editingRole.value && !customRoles.value[editingRole.value] ? 'Built-in role updated.' : 'Custom role saved.')
 }
 
 const bulkOpen = ref(false)
@@ -221,7 +224,7 @@ function deleteRole() {
     }
     deletingRole.value = ''
     selectedRole.value = ''
-  }, 'Custom role deleted.')
+  }, customRoles.value[key] ? 'Custom role deleted.' : 'Built-in role retired.')
 }
 
 function changeStatus(member: Member) {
@@ -290,7 +293,7 @@ const roleGroups = computed(() => {
   ]
 })
 const permissionPool = computed(() => roleDraft.value
-  ? assignablePermissions.value[roleDraft.value.scope] ?? []
+  ? (editingRole.value ? editablePermissions.value[editingRole.value] : assignablePermissions.value[roleDraft.value.scope]) ?? []
   : permissions.value[activeRole.value] ?? [])
 const permissionModules = computed(() => [...new Set(permissionPool.value.map(permission => permission.split('.')[0]))])
 const actions = ['View', 'Create', 'Edit', 'Assign', 'Approve', 'Export', 'Configure', 'Other']
@@ -678,30 +681,30 @@ function selectMember(member: Member) {
       <div class="role-body">
         <div class="role-summary">
           <div>
-            <p class="role-kind">{{ customRoles[activeRole] ? 'Custom role' : 'Built-in role · Locked' }}</p>
+            <p class="role-kind">{{ customRoles[activeRole] ? 'Custom role' : activeRole === 'system_administrator' ? 'Built-in role · Protected' : 'Built-in role' }}</p>
             <h3>{{ roleLabel(activeRole) }}</h3>
             <p class="staff-meta">{{ scopes[roles[activeRole]] }} scope · {{ permissionPool.length }} {{ permissionPool.length === 1 ? 'permission' : 'permissions' }}</p>
           </div>
           <div v-if="session.staff?.administrator" class="button-row">
-            <template v-if="customRoles[activeRole]">
+            <template v-if="activeRole !== 'system_administrator'">
               <button type="button" class="secondary" :disabled="busy" @click="editRole(activeRole)">Edit {{ roleLabel(activeRole) }}</button>
               <button type="button" class="secondary role-delete" :disabled="busy || activeRoleGrants > 0"
-                :aria-describedby="activeRoleGrants ? 'role-deletion-blocker' : undefined" @click="deletingRole = activeRole">Delete role</button>
+                :aria-describedby="activeRoleGrants ? 'role-deletion-blocker' : undefined" @click="deletingRole = activeRole">{{ customRoles[activeRole] ? 'Delete role' : 'Retire role' }}</button>
             </template>
-            <button v-else type="button" class="secondary" @click="duplicateRole(activeRole)">Duplicate as custom role</button>
+            <button v-if="!customRoles[activeRole]" type="button" class="secondary" @click="duplicateRole(activeRole)">Duplicate as custom role</button>
           </div>
         </div>
-        <p v-if="!customRoles[activeRole]" class="role-guidance">Built-in roles are read-only. Duplicate this role to choose a name and edit its assignable permissions.</p>
+        <p v-if="activeRole === 'system_administrator'" class="role-guidance">System administrator is protected. You can duplicate its assignable permissions to create a custom role.</p>
         <p v-else-if="!session.staff?.administrator" class="role-guidance">An installation administrator can edit or delete this role.</p>
         <p v-else-if="activeRoleGrants" id="role-deletion-blocker" class="role-guidance">
-          Revoke this role’s {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }} in the staff directory to enable deletion.
+          Revoke this role’s {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }} in the staff directory before removing it. To move an assignment, grant the replacement role first.
         </p>
         <div v-if="deletingRole === activeRole" class="role-confirm" role="group" aria-label="Confirm role deletion">
-          <strong>Delete {{ roleLabel(activeRole) }}?</strong>
+          <strong>{{ customRoles[activeRole] ? 'Delete' : 'Retire' }} {{ roleLabel(activeRole) }}?</strong>
           <p>This permanently removes the role from the list of available roles.</p>
           <div class="button-row">
             <button type="button" class="secondary" :disabled="busy" @click="deletingRole = ''">Cancel</button>
-            <button type="button" class="ui-button ui-button--danger" :disabled="busy || activeRoleGrants > 0" @click="deleteRole">Confirm deletion</button>
+            <button type="button" class="ui-button ui-button--danger" :disabled="busy || activeRoleGrants > 0" @click="deleteRole">{{ customRoles[activeRole] ? 'Confirm deletion' : 'Confirm retirement' }}</button>
           </div>
         </div>
       <div class="role-matrix-scroll" tabindex="0" aria-label="Permission matrix scroll area">

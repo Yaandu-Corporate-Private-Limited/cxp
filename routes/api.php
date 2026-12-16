@@ -230,9 +230,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
         Route::get('/staff', [StaffController::class, 'index']);
         Route::post('/staff', [StaffController::class, 'create'])->middleware('throttle:20,1');
         Route::post('/staff/bulk', [StaffController::class, 'bulkCreate'])->middleware('throttle:5,1');
-        Route::delete('/staff/roles/{role}', [StaffController::class, 'deleteRole'])->where('role', 'custom_[0-9a-z]{26}');
+        Route::delete('/staff/roles/{role}', [StaffController::class, 'deleteRole'])->where('role', '[a-z][a-z0-9_]{0,47}');
         Route::post('/staff/roles', [StaffController::class, 'saveRole']);
-        Route::put('/staff/roles/{role}', [StaffController::class, 'saveRole'])->where('role', 'custom_[0-9a-z]{26}');
+        Route::put('/staff/roles/{role}', [StaffController::class, 'saveRole'])->where('role', '[a-z][a-z0-9_]{0,47}');
         Route::post('/staff/invitations', [StaffController::class, 'invite'])->middleware('throttle:20,1');
         Route::put('/staff/{user}', [StaffController::class, 'update'])->whereNumber('user');
         Route::put('/staff/{user}/password', [StaffController::class, 'resetPassword'])->whereNumber('user')->middleware('throttle:6,1');

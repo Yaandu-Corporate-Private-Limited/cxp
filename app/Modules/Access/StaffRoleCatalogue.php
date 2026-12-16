@@ -8,15 +8,28 @@ class StaffRoleCatalogue
 {
     public function definitions(): array
     {
-        $custom = DB::table('custom_staff_roles')->orderBy('name')->get()->mapWithKeys(fn (object $role): array => [
-            $role->key => [
+        $definitions = config('staff_roles');
+        foreach (DB::table('custom_staff_roles')->orderBy('name')->get() as $role) {
+            if ($role->retired_at !== null) {
+                unset($definitions[$role->key]);
+
+                continue;
+            }
+            $definitions[$role->key] = [
                 'scope' => $role->scope,
                 'permissions' => json_decode($role->permissions, true, flags: JSON_THROW_ON_ERROR),
                 'name' => $role->name,
-            ],
-        ])->all();
+            ];
+        }
 
-        return config('staff_roles') + $custom;
+        return $definitions;
+    }
+
+    public function editablePermissions(string $role, string $scope): array
+    {
+        $original = config('staff_roles')[$role]['permissions'] ?? [];
+
+        return array_values(array_unique([...$this->assignablePermissions($scope), ...$original]));
     }
 
     public function assignablePermissions(string $scope): array
