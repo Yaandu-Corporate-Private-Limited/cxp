@@ -253,7 +253,8 @@ test.describe.serial('verified administrator workflow', () => {
     await page.screenshot({ path: testInfo.outputPath('staff-directory.png') })
     await page.getByRole('button', { name: 'Roles and permissions' }).click()
     const customRoles = page.getByRole('region', { name: 'Roles and permissions' })
-    await expect(customRoles.getByRole('heading', { level: 3 })).toHaveCount(1)
+    await expect(customRoles.getByRole('region', { name: 'Built-in roles' })).toBeVisible()
+    await expect(customRoles.getByRole('region', { name: 'Custom roles' })).toBeVisible()
     await page.getByRole('button', { name: 'Create role' }).click()
     const customRoleName = 'Reception reviewer ' + testInfo.project.name
     await customRoles.getByLabel('Role name').fill(customRoleName)
