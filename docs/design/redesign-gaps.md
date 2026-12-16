@@ -4,8 +4,8 @@
 
 | Reference element | Current behavior |
 |---|---|
-| Global search and Ctrl K | The shell displays a disabled search field and explains the available page filters. The shortcut is a reference hint. The console has page-specific search, with no shared search endpoint. |
-| Active branch and branch switcher | Staff structure data can identify a branch when exactly one accessible branch is active. The sidebar omits a branch label in other cases. The shell disables switching because the current product applies branch filters per page. |
+| Global search and Ctrl K | Ctrl/Cmd+K opens scoped feedback, case and ticket search. |
+| Active branch and branch switcher | The branch selector defaults search, feedback, cases, tickets and reports to the selected permitted branch. |
 | Sidebar counts | Pills use the role dashboard's scoped period counts when it returns the relevant metrics. Cases shows open cases. Tickets shows tickets with breached deadlines, using a red pill for positive counts and the tooltip “Tickets with overdue deadlines”. Feedback shows feedback awaiting triage. |
 | Unread notifications | The bell reflects unread notices in the current scoped endpoint response, limited to the latest 50. It shares the notice feed described in the pre-B5 follow-up. The API supplies no separate account-wide unread total. |
 | Organisation time zone | The staff identity response omits organisation timezone. Check permitted settings projections and cover the gap before changing page-level date formatting. |

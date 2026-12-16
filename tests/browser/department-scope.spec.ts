@@ -12,6 +12,14 @@ test('department workspace, tickets and notices reflect only the assigned scope'
   await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
   await expect(page.getByText('Synthetic out-of-scope')).toHaveCount(0)
 
+  await page.getByRole('button', { name: 'Search feedback, cases and tickets' }).click()
+  const search = page.getByRole('dialog', { name: 'Search staff records' })
+  await search.getByRole('searchbox').fill('Synthetic')
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(search.getByRole('link', { name: /Synthetic in-scope ticket/ })).toBeVisible()
+  await expect(search.getByText(/Synthetic out-of-scope/)).toHaveCount(0)
+  await search.getByRole('button', { name: 'Close', exact: true }).click()
+
   await page.goto('/casework?view=tickets')
   const tickets = page.getByRole('table', { name: 'Tickets' })
   await expect(tickets).toContainText('Synthetic in-scope ticket')

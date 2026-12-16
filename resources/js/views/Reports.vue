@@ -35,6 +35,7 @@ type Comparison = { current: Period; previous: Period; difference: number; chang
 const comparison = ref<Comparison>()
 const previousVolume = ref<number>()
 const comparing = ref(false)
+const props = defineProps<{ defaultBranch?: number }>()
 const route = useRoute()
 const router = useRouter()
 const reportSections = [
@@ -113,7 +114,10 @@ function routeFilters(prefix = ''): Partial<Filters> {
   }
   const topic = route.query[prefix + 'aspect_topic']
   if (prefix && typeof topic === 'string' && /^[a-z_]{1,32}$/.test(topic)) values.aspect_topic = topic
-  if (!prefix) delete values.category_id
+  if (!prefix) {
+    delete values.category_id
+    values.branch_id ??= props.defaultBranch
+  }
   return values
 }
 
@@ -204,7 +208,7 @@ async function syncReport() {
 }
 
 let comparisonMetric: string | undefined
-watch(() => route.fullPath, () => { if (route.path === '/reports') void syncReport() }, { immediate: true })
+watch([() => route.fullPath, () => props.defaultBranch], () => { if (route.path === '/reports') void syncReport() }, { immediate: true })
 
 async function applyFilters() {
   const view = section.value === 'records' ? 'overview' : section.value
