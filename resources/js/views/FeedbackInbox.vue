@@ -29,6 +29,7 @@ type Detail = Feedback & {
   duplicates: { reference: string; status: string }[]
   events: { action: string; occurred_at: string; note: string | null }[]
 }
+const props = defineProps<{ defaultBranch?: number }>()
 const route = useRoute()
 const formatDate = useStaffDate()
 const queueCounts = ref<Record<string, number>>()
@@ -195,6 +196,7 @@ function removeFilter(key: FilterKey) {
 onMounted(async () => {
   try {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
+    filters.value.branch_id = props.defaultBranch ? String(props.defaultBranch) : ''
     if (typeof route.query.status === 'string' && statuses.includes(route.query.status)) filters.value.status = route.query.status
     await load()
     if (route.query.record_new === '1' && intakeBranches.value.length) intakeForm.value = true

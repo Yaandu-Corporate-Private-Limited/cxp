@@ -9,6 +9,8 @@ paths:
     get:
       summary: List cases in authorised branches
       parameters:
+        - {name: q, in: query, schema: {type: string, minLength: 3, maxLength: 120}, description: Title or reference search within the current permissions}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 30}}
         - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: branch_id, in: query, schema: {type: integer}}
         - {name: status, in: query, schema: {type: string, enum: [open, closed]}}
@@ -109,6 +111,8 @@ paths:
     get:
       summary: List tickets in the current staff scope
       parameters:
+        - {name: q, in: query, schema: {type: string, minLength: 3, maxLength: 120}, description: Title or reference search within the current permissions}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 30}}
         - {name: page, in: query, schema: {type: integer, minimum: 1}}
         - {name: branch_id, in: query, schema: {type: integer}}
         - {name: department_id, in: query, schema: {type: integer}}

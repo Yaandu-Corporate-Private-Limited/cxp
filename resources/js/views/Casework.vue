@@ -27,6 +27,7 @@ type Detail = CaseRow & {
   tickets: (Pick<TicketRow, 'reference' | 'title' | 'status' | 'priority' | 'department'> & { mandatory: boolean; routing_decision: string | null })[]
   activity: Activity[]; recognition: { topic: string; department_id: number | null }[]
 }
+const props = defineProps<{ defaultBranch?: number }>()
 const route = useRoute()
 const formatDate = useStaffDate()
 const caseColumns = [{ key: 'title', label: 'Case' }, { key: 'owner', label: 'Owner' }, { key: 'priority', label: 'Priority' }, { key: 'status', label: 'Status' }]
@@ -280,6 +281,7 @@ onUnmounted(() => { loadVersion++ })
 onMounted(async () => {
   try {
     directory.value = (await api.get('/api/v1/organisation/structure')).data
+    filter.value.branch_id = props.defaultBranch ? String(props.defaultBranch) : ''
     filter.value.mine = route.query.mine === '1'
     filter.value.responseReview = route.query.response_review === '1'
     filter.value.active = route.query.active === '1' || route.query.view === 'tickets'

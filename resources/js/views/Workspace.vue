@@ -10,6 +10,7 @@ import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
 
 const Organisation = defineAsyncComponent(() => import('./Organisation.vue'))
 const Staff = defineAsyncComponent(() => import('./Staff.vue'))
+const StaffSearch = defineAsyncComponent(() => import('../components/StaffSearch.vue'))
 const FeedbackInbox = defineAsyncComponent(() => import('./FeedbackInbox.vue'))
 const FeedbackChannels = defineAsyncComponent(() => import('./FeedbackChannels.vue'))
 const FeedbackAnalysis = defineAsyncComponent(() => import('./FeedbackAnalysis.vue'))
@@ -72,11 +73,22 @@ const navigationOpen = ref(desktop.matches)
 const openNavigationButton = ref<HTMLButtonElement>()
 const closeNavigationButton = ref<HTMLButtonElement>()
 const accountMenu = ref<HTMLDetailsElement>()
-const branches = ref<{ name: string; active: boolean }[]>([])
-const singleBranch = computed(() => {
-  const active = branches.value.filter(branch => branch.active)
-  return active.length === 1 ? active[0]?.name : undefined
-})
+const branches = ref<{ id: number; name: string; active: boolean }[]>([])
+const permittedBranches = computed(() => branches.value.filter(branch => branch.active))
+const branchScope = ref<number>()
+const branchName = computed(() => permittedBranches.value.find(branch => branch.id === branchScope.value)?.name)
+const branchStorageKey = computed(() => 'yaandu.staff.branch.' + session.staff?.id)
+const singleBranch = computed(() => branchName.value ?? (permittedBranches.value.length === 1 ? permittedBranches.value[0]?.name : undefined))
+
+function switchBranch(event: Event) {
+  const value = Number((event.target as HTMLSelectElement).value)
+  branchScope.value = permittedBranches.value.some(branch => branch.id === value) ? value : undefined
+  if (branchScope.value) sessionStorage.setItem(branchStorageKey.value, String(branchScope.value))
+  else sessionStorage.removeItem(branchStorageKey.value)
+  if (route.path === '/reports') {
+    void router.replace({ path: route.path, query: { ...route.query, branch_id: branchScope.value, department_id: undefined, page: undefined } })
+  }
+}
 const organisation = computed(() => session.staff?.branding.display_name ?? 'Yaandu CX')
 const breadcrumbs: Record<string, string> = {
   '/': 'Workspace', '/feedback-inbox': 'Feedback inbox', '/feedback-analysis': 'AI classification review',
@@ -163,8 +175,12 @@ onMounted(async () => {
     if (session.staff?.verified) {
       void refreshUnread()
       noticePoll = window.setInterval(refreshUnread, 60_000)
-      void api.get<{ branches: { name: string; active: boolean }[] }>('/api/v1/organisation/structure')
-        .then(({ data }) => { branches.value = data.branches })
+      void api.get<{ branches: { id: number; name: string; active: boolean }[] }>('/api/v1/organisation/structure')
+        .then(({ data }) => {
+          branches.value = data.branches
+          const saved = Number(sessionStorage.getItem(branchStorageKey.value))
+          if (permittedBranches.value.some(branch => branch.id === saved)) branchScope.value = saved
+        })
         .catch(() => { branches.value = [] })
     }
     if (session.staff?.verified && session.staff.canViewReports) {
@@ -380,14 +396,12 @@ function revoke() {
         </button>
         <nav class="staff-breadcrumb" aria-label="Breadcrumb"><span aria-current="page">{{ breadcrumb }}</span></nav>
         <div class="staff-shell-controls" v-if="session.staff.verified">
-          <span class="staff-shell-search" tabindex="0" role="group" aria-label="Global search is unavailable. Use the filters on each page." data-help="Global search is unavailable. Use the filters on each page.">
-            <Icon name="search" />
-            <input type="search" aria-label="Search feedback, cases and tickets" placeholder="Search staff records" disabled>
-            <kbd>Ctrl K</kbd>
-          </span>
-          <span class="staff-shell-branch" tabindex="0" role="group" aria-label="Branch switching is unavailable. Use the branch filter on each page." data-help="Branch switching is unavailable. Use the branch filter on each page.">
-            <button type="button" disabled aria-label="Switch branch">{{ singleBranch ?? 'Branch' }} <Icon name="chev" /></button>
-          </span>
+          <StaffSearch :key="branchScope ?? 0" :branch="branchScope" :branch-label="branchName ?? 'All permitted branches'" />
+          <select v-if="permittedBranches.length" class="staff-branch-select" aria-label="Switch branch"
+            :value="branchScope ?? ''" @change="switchBranch">
+            <option value="">All permitted branches</option>
+            <option v-for="branch in permittedBranches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
+          </select>
           <RouterLink class="staff-shell-bell" to="/workflow-notices" :aria-label="hasUnread ? 'Workflow notices, unread notices' : 'Workflow notices'">
             <Icon name="bell" /><span v-if="hasUnread" class="staff-unread-dot"></span>
           </RouterLink>
@@ -409,7 +423,7 @@ function revoke() {
           <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
             <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
           </p>
-          <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" />
+          <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" :key="route.fullPath + ':' + (branchScope ?? 0)" :default-branch="branchScope" />
           <WorkflowNotices v-else-if="page === '/workflow-notices' && session.staff.verified" />
           <WorkflowPolicies v-else-if="page === '/workflow-policies' && session.staff.canManageOrganisation" />
           <Recognition v-else-if="page === '/recognition' && session.staff.verified" />
@@ -422,8 +436,8 @@ function revoke() {
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
           <RoleDashboards v-else-if="page === '/dashboards' && session.staff.canViewReports" />
           <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
-          <Reports v-else-if="page === '/reports' && session.staff.canViewReports" />
-          <Casework v-else-if="page === '/casework' && session.staff.verified" :key="route.fullPath" />
+          <Reports v-else-if="page === '/reports' && session.staff.canViewReports" :default-branch="branchScope" />
+          <Casework v-else-if="page === '/casework' && session.staff.verified" :key="route.fullPath + ':' + (branchScope ?? 0)" :default-branch="branchScope" />
           <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation v-else-if="page === '/organisation' && session.staff.verified" />

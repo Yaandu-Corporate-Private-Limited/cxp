@@ -24,6 +24,8 @@ class CaseController
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
+            'q' => ['nullable', 'string', 'min:3', 'max:120'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:30'],
             'status' => ['nullable', Rule::in(['open', 'closed'])],
             'branch_id' => ['nullable', 'integer'],
             'page' => ['nullable', 'integer', 'min:1'],
@@ -31,6 +33,9 @@ class CaseController
             'mine' => ['sometimes', 'boolean'],
         ]);
         $cases = $this->scope($request);
+        if (isset($filters['q'])) {
+            CaseworkSearch::apply($cases, 'cases', $filters['q'], 'CASE');
+        }
         if ($filters['response_review'] ?? false) {
             $this->access->scope($request->user(), $cases, 'cases.branch_id', departmentColumn: null, permission: 'response.review')
                 ->whereExists(fn (Builder $query) => $query->from('case_responses')
@@ -42,7 +47,7 @@ class CaseController
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('cases.status', $filters['status']))
             ->when(isset($filters['branch_id']), fn (Builder $query) => $query->where('cases.branch_id', $filters['branch_id']))
             ->join('users as owner', 'owner.id', '=', 'cases.owner_id')
-            ->orderByDesc('cases.id')->simplePaginate(25, [
+            ->orderByDesc('cases.id')->simplePaginate($filters['per_page'] ?? 25, [
                 'cases.reference', 'cases.branch_id', 'cases.title', 'cases.status', 'cases.priority', 'owner.name as owner',
             ]);
 

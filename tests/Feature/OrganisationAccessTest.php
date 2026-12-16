@@ -281,7 +281,7 @@ class OrganisationAccessTest extends TestCase
         $this->postJson("/api/v1/staff/{$staff->id}/grants", ['role' => $key])->assertCreated();
         $grantId = DB::table('staff_grants')->where('role', $key)->value('id');
         $this->deleteJson("/api/v1/staff/roles/$key")->assertConflict();
-        $this->deleteJson('/api/v1/staff/roles/branch_manager')->assertNotFound();
+        $this->deleteJson('/api/v1/staff/roles/system_administrator')->assertForbidden();
         $this->signIn($staff);
         $this->deleteJson("/api/v1/staff/roles/$key")->assertForbidden();
         $this->signIn($admin);
@@ -290,6 +290,41 @@ class OrganisationAccessTest extends TestCase
         $this->getJson('/api/v1/staff')->assertOk()->assertJsonMissingPath("roles.$key");
         $this->assertDatabaseHas('staff_grants', ['id' => $grantId, 'role' => $key]);
         $this->assertDatabaseHas('audit_events', ['action' => 'staff.role.deleted', 'actor_id' => $admin->id]);
+    }
+
+    public function test_existing_role_updates_grants_in_place_and_can_be_retired_after_revocation(): void
+    {
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $staff = User::factory()->create();
+        $branch = DB::table('branches')->insertGetId($this->bareBranch('North'));
+        $endpoint = '/api/v1/staff/roles/branch_manager';
+        $values = ['name' => 'Location lead', 'permissions' => ['feedback.view']];
+
+        $this->signIn($admin);
+        $this->postJson("/api/v1/staff/{$staff->id}/grants", ['role' => 'branch_manager', 'branch_id' => $branch])->assertCreated();
+        $grant = DB::table('staff_grants')->where('user_id', $staff->id)->value('id');
+        $this->putJson('/api/v1/staff/roles/system_administrator', $values)->assertForbidden();
+        $this->deleteJson($endpoint)->assertConflict();
+
+        $this->signIn($staff);
+        $this->getJson("/api/v1/branches/$branch")->assertOk();
+        $this->putJson($endpoint, $values)->assertForbidden();
+        $this->signIn($admin);
+        $this->putJson($endpoint, [...$values, 'scope' => 'installation'])->assertUnprocessable();
+        $this->putJson($endpoint, $values)->assertOk()->assertJsonPath('key', 'branch_manager');
+        $this->getJson('/api/v1/staff')->assertJsonPath('role_names.branch_manager', 'Location lead')
+            ->assertJsonPath('roles.branch_manager', 'branch')->assertJsonMissingPath('custom_roles.branch_manager');
+        $this->assertDatabaseHas('staff_grants', ['id' => $grant, 'role' => 'branch_manager', 'revoked_at' => null]);
+
+        $this->signIn($staff);
+        $this->getJson("/api/v1/branches/$branch")->assertNotFound();
+        $this->signIn($admin);
+        $this->deleteJson("/api/v1/staff/grants/$grant")->assertOk();
+        $this->deleteJson($endpoint)->assertNoContent();
+        $this->getJson('/api/v1/staff')->assertJsonMissingPath('roles.branch_manager');
+        $this->putJson($endpoint, $values)->assertNotFound();
+        $this->postJson("/api/v1/staff/{$staff->id}/grants", ['role' => 'branch_manager', 'branch_id' => $branch])->assertUnprocessable();
+        $this->assertDatabaseHas('staff_grants', ['id' => $grant, 'role' => 'branch_manager']);
     }
 
     public function test_staff_profile_edit_is_authorised_and_email_changes_invalidate_credentials(): void

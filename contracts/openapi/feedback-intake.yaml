@@ -64,6 +64,7 @@ paths:
     get:
       summary: List visible feedback filtered by exact keywords or reference and triage criteria
       parameters:
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 30}}
         - {name: q, in: query, schema: {type: string, maxLength: 120}}
         - {name: branch_id, in: query, schema: {type: integer}}
         - {name: department_id, in: query, schema: {type: integer}}

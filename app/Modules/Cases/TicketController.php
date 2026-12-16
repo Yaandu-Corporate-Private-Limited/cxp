@@ -25,11 +25,16 @@ class TicketController
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
+            'q' => ['nullable', 'string', 'min:3', 'max:120'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:30'],
             'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer'],
             'status' => ['nullable', Rule::in(config('casework.ticket_statuses'))],
             'active' => ['sometimes', 'boolean'], 'mine' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $query = $this->scope($request);
+        if (isset($filters['q'])) {
+            CaseworkSearch::apply($query, 'ticket', $filters['q'], 'TKT');
+        }
         foreach (['branch_id', 'department_id', 'status'] as $field) {
             if (isset($filters[$field])) {
                 $query->where('ticket.'.$field, $filters[$field]);
@@ -43,7 +48,7 @@ class TicketController
         }
         $page = $query->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')->orderByDesc('ticket.id')
-            ->simplePaginate(30, ['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.assignee_id',
+            ->simplePaginate($filters['per_page'] ?? 30, ['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.assignee_id',
                 'ticket.branch_id', 'ticket.department_id', 'departments.name as department', 'assignee.name as assignee']);
 
         return response()->json(['data' => $page->items(), 'has_more' => $page->hasMorePages()]);

@@ -28,9 +28,13 @@ class StaffController
                 ->withCasts(['invitation_pending' => 'boolean'])->orderBy('name')->get(),
             'roles' => $roles->map(fn (array $role) => $role['scope']),
             'permissions' => $roles->map(fn (array $role) => $role['permissions']),
-            'custom_roles' => $roles->filter(fn (array $role): bool => isset($role['name'])),
+            'custom_roles' => $roles->filter(fn (array $role, string $key): bool => isset($role['name']) && ! array_key_exists($key, config('staff_roles'))),
+            'role_names' => $roles->filter(fn (array $role): bool => isset($role['name']))->map(fn (array $role): string => $role['name']),
             'assignable_permissions' => $request->user()->is_administrator
                 ? collect(['installation', 'branch', 'department'])->mapWithKeys(fn (string $scope): array => [$scope => $catalogue->assignablePermissions($scope)])
+                : [],
+            'editable_permissions' => $request->user()->is_administrator
+                ? $roles->map(fn (array $role, string $key): array => $catalogue->editablePermissions($key, $role['scope']))
                 : [],
             'grants' => DB::table('staff_grants')->whereNull('revoked_at')->orderBy('id')->get(),
         ]);
@@ -273,14 +277,17 @@ class StaffController
         abort_unless($request->user()->is_administrator, 403);
 
         return DB::transaction(function () use ($request, $catalogue, $role): JsonResponse {
+            $this->lockStaffChanges();
+            abort_if($role === 'system_administrator', 403, 'System administrator is protected.');
             $existing = $role === null ? null : DB::table('custom_staff_roles')->where('key', $role)->lockForUpdate()->first();
-            abort_if($role !== null && $existing === null, 404);
-            $scope = $existing?->scope ?? $request->input('scope');
+            $builtIn = config('staff_roles')[$role] ?? null;
+            abort_if($existing?->retired_at !== null || ($role !== null && $existing === null && $builtIn === null), 404);
+            $scope = $existing?->scope ?? $builtIn['scope'] ?? $request->input('scope');
             $values = $request->validate([
                 'name' => ['required', 'string', 'max:80'],
-                'scope' => $existing === null ? ['required', Rule::in(['installation', 'branch', 'department'])] : ['prohibited'],
+                'scope' => $role === null ? ['required', Rule::in(['installation', 'branch', 'department'])] : ['prohibited'],
                 'permissions' => ['required', 'array', 'min:1', 'max:60'],
-                'permissions.*' => ['required', 'string', 'distinct', Rule::in($catalogue->assignablePermissions(is_string($scope) ? $scope : ''))],
+                'permissions.*' => ['required', 'string', 'distinct', Rule::in($catalogue->editablePermissions($role ?? '', is_string($scope) ? $scope : ''))],
             ]);
 
             $fields = [
@@ -289,18 +296,18 @@ class StaffController
                 'updated_at' => now(),
             ];
             if ($existing === null) {
-                $key = 'custom_'.strtolower((string) Str::ulid());
+                $key = $role ?? 'custom_'.strtolower((string) Str::ulid());
                 $id = DB::table('custom_staff_roles')->insertGetId([
-                    ...$fields, 'key' => $key, 'scope' => $values['scope'], 'created_at' => now(),
+                    ...$fields, 'key' => $key, 'scope' => $scope, 'created_at' => now(),
                 ]);
             } else {
                 $key = $existing->key;
                 $id = $existing->id;
                 DB::table('custom_staff_roles')->where('id', $id)->update($fields);
             }
-            $this->audit($request, $existing === null ? 'staff.role.created' : 'staff.role.updated', $id);
+            $this->audit($request, $role === null ? 'staff.role.created' : 'staff.role.updated', $id);
 
-            return response()->json(['key' => $key], $existing === null ? 201 : 200);
+            return response()->json(['key' => $key], $role === null ? 201 : 200);
         });
     }
 
@@ -309,12 +316,25 @@ class StaffController
         abort_unless($request->user()->is_administrator, 403);
         DB::transaction(function () use ($request, $role): void {
             $this->lockStaffChanges();
-            $existing = DB::table('custom_staff_roles')->where('key', $role)->lockForUpdate()->firstOrFail();
+            abort_if($role === 'system_administrator', 403, 'System administrator is protected.');
+            $builtIn = config('staff_roles')[$role] ?? null;
+            $existing = DB::table('custom_staff_roles')->where('key', $role)->whereNull('retired_at')->lockForUpdate()->first();
+            abort_if($existing === null && ($builtIn === null || DB::table('custom_staff_roles')->where('key', $role)->exists()), 404);
             abort_if(DB::table('staff_grants')->where('role', $role)->whereNull('revoked_at')
                 ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                 ->exists(), 409, 'Revoke active grants for this role before deleting it.');
-            DB::table('custom_staff_roles')->where('id', $existing->id)->delete();
-            $this->audit($request, 'staff.role.deleted', $existing->id);
+            if ($builtIn !== null) {
+                $id = $existing?->id ?? DB::table('custom_staff_roles')->insertGetId([
+                    'key' => $role, 'name' => $role, 'scope' => $builtIn['scope'],
+                    'permissions' => json_encode($builtIn['permissions'], JSON_THROW_ON_ERROR),
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+                DB::table('custom_staff_roles')->where('id', $id)->update(['retired_at' => now(), 'updated_at' => now()]);
+            } else {
+                $id = $existing->id;
+                DB::table('custom_staff_roles')->where('id', $id)->delete();
+            }
+            $this->audit($request, 'staff.role.deleted', $id);
         });
 
         return response()->json(null, 204);

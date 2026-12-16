@@ -22,6 +22,7 @@ class InboxController
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:30'],
             'branch_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
             'source' => ['nullable', Rule::in(array_keys(config('feedback.retention_days')))],
@@ -47,7 +48,7 @@ class InboxController
         if (isset($filters['q'])) {
             $this->search($query, $filters['q']);
         }
-        $page = $query->orderByDesc('feedback.id')->simplePaginate(30, ['feedback.*']);
+        $page = $query->orderByDesc('feedback.id')->simplePaginate($filters['per_page'] ?? 30, ['feedback.*']);
 
         return response()->json([
             'data' => collect($page->items())->map(fn (object $row) => $this->summary($row, true)),
@@ -185,6 +186,11 @@ class InboxController
     {
         if (Str::isUlid($value)) {
             $query->where('reference', Str::upper($value));
+
+            return;
+        }
+        if (preg_match('/^FB-([0-9A-Z]{6})$/i', $value, $match)) {
+            $query->whereLike('reference', '%'.strtoupper($match[1]));
 
             return;
         }
