@@ -29,9 +29,12 @@ test('administrator bulk creates scoped staff and manages a custom role', async 
   await page.getByRole('button', { name: 'Create accounts' }).click()
   await expect(page.getByRole('status')).toHaveText('2 staff accounts created.')
   await page.getByRole('button', { name: 'Roles and permissions' }).click()
+  const roleNavigation = page.getByRole('navigation', { name: 'Roles', exact: true })
+  await roleNavigation.getByRole('button', { name: 'System administrator', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Retire role', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit System administrator', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Delete role', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Duplicate as custom role' })).toBeVisible()
-  const roleNavigation = page.getByRole('navigation', { name: 'Roles', exact: true })
   const builtInRole = ({
     desktop: 'Location auditor',
     tablet: 'Organisation reporting viewer',
