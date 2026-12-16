@@ -282,6 +282,13 @@ watch([staffSearch, statusFilter], () => { page.value = 1 })
 watch(pageCount, count => { page.value = Math.min(page.value, count) })
 
 const activeRole = computed(() => roles.value[selectedRole.value] ? selectedRole.value : Object.keys(customRoles.value)[0] ?? Object.keys(roles.value)[0])
+const roleGroups = computed(() => {
+  const keys = Object.keys(roles.value)
+  return [
+    { label: 'Custom roles', keys: keys.filter(key => Boolean(customRoles.value[key])) },
+    { label: 'Built-in roles', keys: keys.filter(key => !customRoles.value[key]) },
+  ]
+})
 const permissionPool = computed(() => roleDraft.value
   ? assignablePermissions.value[roleDraft.value.scope] ?? []
   : permissions.value[activeRole.value] ?? [])
@@ -660,30 +667,43 @@ function selectMember(member: Member) {
     </form>
     <div v-else-if="activeRole" class="role-browser">
       <nav aria-label="Roles" class="role-picker">
-        <button v-for="(_, key) in roles" :key="key" type="button" :aria-pressed="activeRole === key" @click="selectRole(key)">
-          {{ roleLabel(key) }}
-        </button>
+        <section v-for="group in roleGroups" :key="group.label" class="role-picker-group" :aria-label="group.label">
+          <h3>{{ group.label }} <span class="staff-meta">{{ group.keys.length }}</span></h3>
+          <p v-if="!group.keys.length" class="staff-meta">Create a role or duplicate a built-in role to get started.</p>
+          <button v-for="key in group.keys" :key="key" type="button" :aria-pressed="activeRole === key" @click="selectRole(key)">
+            {{ roleLabel(key) }}
+          </button>
+        </section>
       </nav>
       <div class="role-body">
-      <div class="section-heading">
-        <div><h3>{{ roleLabel(activeRole) }}</h3><p class="staff-meta">{{ scopes[roles[activeRole]] }} scope · {{ permissionPool.length }} {{ permissionPool.length === 1 ? 'permission' : 'permissions' }}</p></div>
-        <div v-if="customRoles[activeRole] && session.staff?.administrator" class="button-row">
-          <button type="button" class="secondary" @click="editRole(activeRole)">Edit {{ roleLabel(activeRole) }}</button>
-          <button type="button" class="secondary" :disabled="busy || activeRoleGrants > 0" @click="deletingRole = activeRole">Delete role</button>
+        <div class="role-summary">
+          <div>
+            <p class="role-kind">{{ customRoles[activeRole] ? 'Custom role' : 'Built-in role · Locked' }}</p>
+            <h3>{{ roleLabel(activeRole) }}</h3>
+            <p class="staff-meta">{{ scopes[roles[activeRole]] }} scope · {{ permissionPool.length }} {{ permissionPool.length === 1 ? 'permission' : 'permissions' }}</p>
+          </div>
+          <div v-if="session.staff?.administrator" class="button-row">
+            <template v-if="customRoles[activeRole]">
+              <button type="button" class="secondary" :disabled="busy" @click="editRole(activeRole)">Edit {{ roleLabel(activeRole) }}</button>
+              <button type="button" class="secondary role-delete" :disabled="busy || activeRoleGrants > 0"
+                :aria-describedby="activeRoleGrants ? 'role-deletion-blocker' : undefined" @click="deletingRole = activeRole">Delete role</button>
+            </template>
+            <button v-else type="button" class="secondary" @click="duplicateRole(activeRole)">Duplicate as custom role</button>
+          </div>
         </div>
-      </div>
-      <div v-if="!customRoles[activeRole]" class="button-row">
-        <p class="staff-meta">Built-in role · Locked. Only assignable permissions are copied to custom roles.</p>
-        <button v-if="session.staff?.administrator" type="button" class="secondary" @click="duplicateRole(activeRole)">Duplicate as custom role</button>
-      </div>
-      <p v-if="customRoles[activeRole] && activeRoleGrants" class="staff-meta">
-        Active grants must be revoked before deleting this role. {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }}.
-      </p>
-      <div v-if="deletingRole === activeRole" class="button-row" role="group" aria-label="Confirm role deletion">
-        <span>Delete {{ roleLabel(activeRole) }}?</span>
-        <button type="button" class="primary" :disabled="busy" @click="deleteRole">Confirm deletion</button>
-        <button type="button" class="secondary" :disabled="busy" @click="deletingRole = ''">Cancel</button>
-      </div>
+        <p v-if="!customRoles[activeRole]" class="role-guidance">Built-in roles are read-only. Duplicate this role to choose a name and edit its assignable permissions.</p>
+        <p v-else-if="!session.staff?.administrator" class="role-guidance">An installation administrator can edit or delete this role.</p>
+        <p v-else-if="activeRoleGrants" id="role-deletion-blocker" class="role-guidance">
+          Revoke this role’s {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }} in the staff directory to enable deletion.
+        </p>
+        <div v-if="deletingRole === activeRole" class="role-confirm" role="group" aria-label="Confirm role deletion">
+          <strong>Delete {{ roleLabel(activeRole) }}?</strong>
+          <p>This permanently removes the role from the list of available roles.</p>
+          <div class="button-row">
+            <button type="button" class="secondary" :disabled="busy" @click="deletingRole = ''">Cancel</button>
+            <button type="button" class="ui-button ui-button--danger" :disabled="busy || activeRoleGrants > 0" @click="deleteRole">Confirm deletion</button>
+          </div>
+        </div>
       <div class="role-matrix-scroll" tabindex="0" aria-label="Permission matrix scroll area">
         <table aria-label="Permissions for selected role">
           <thead><tr><th scope="col">Module</th><th v-for="action in actions" :key="action" scope="col">{{ action }}</th></tr></thead>
@@ -747,6 +767,16 @@ function selectMember(member: Member) {
 .role-permission-options > * { margin: 0; padding: .375rem; overflow-wrap: anywhere; }
 .role-browser { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); }
 .role-picker { display: grid; align-content: start; border-inline-end: 1px solid var(--border); }
+.role-picker-group h3 { display: flex; justify-content: space-between; gap: .5rem; padding: .65rem .7rem; background: var(--surface-raised); margin: 0; font-size: .875rem; }
+.role-picker-group > p { padding: .5rem .7rem; margin: 0; }
+.role-picker-group button { width: 100%; }
+.role-summary { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
+.role-summary h3 { margin: .25rem 0; overflow-wrap: anywhere; }
+.role-body .role-kind { display: inline-block; padding: .15rem .5rem; border-radius: .375rem; background: var(--accent-soft); color: var(--accent-hover); font-size: .75rem; font-weight: 650; }
+.role-body .role-guidance, .role-confirm { padding: .75rem; border-radius: .5rem; background: var(--surface-raised); }
+.role-delete { color: var(--staff-danger); }
+.role-confirm { border: 1px solid var(--border); }
+.role-confirm .button-row { margin-top: .75rem; }
 .role-picker button { text-align: start; padding: .7rem; border: 0; border-radius: 0; border-block-end: 1px solid var(--border); }
 .role-picker button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
 .role-matrix-scroll { overflow: auto; }
@@ -755,7 +785,7 @@ function selectMember(member: Member) {
 .role-matrix-permission { display: block; }
 @media (max-width: 48rem) {
   .role-browser { grid-template-columns: minmax(0, 1fr); }
-  .role-picker { border-inline-end: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .role-picker { border-inline-end: 0; border-block-end: 1px solid var(--border); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .role-actions { border-top: 1px solid var(--border); padding-top: .75rem; }
 .staff-detail { display: grid; gap: .875rem; }
