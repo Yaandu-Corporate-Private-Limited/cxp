@@ -32,3 +32,5 @@ The route inventory verifies classification and middleware coverage. Exhaustive 
 ## Console refresh · 17 December 2026 (in progress)
 
 Apply the supplied HTML and PNG references to existing Vue workflows. Use bundled Inter for the default interface, preserve saved font choices and retain role-aware controls. Use existing scoped API responses only. Prototype-only controls and sample records are not product data. Local database verification and database-backed tests require MySQL per the current request. No schema or contract changes.
+
+Local preview clarification, 17 December 2026. Use the existing PostgreSQL Compose service locally and MySQL on the server. Local preview of 24d7d36 verified at http://localhost:8080/login. See staff-redesign-parity.md for deployment limits.
