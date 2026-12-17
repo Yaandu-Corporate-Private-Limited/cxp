@@ -43,3 +43,15 @@ YAANDU_UI_FIXTURE=1 YAANDU_BROWSER_PORT=8096 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-w
 ```
 
 Typecheck exited 0. Vitest reported 16 passed (16). Vite built in 577ms. The desktop and mobile inventory reported 2 passed (37.3s), and the short viewport test reported 1 passed (17.5s). The updated build was deployed to localhost:8080 and readiness returned `{"status":"ok"}` using the existing PostgreSQL volume.
+
+### Staff sign-in on narrow screens
+
+The sign-in, password recovery, reset and verification views share the same compact card at widths up to 820 px. The card centers when it fits and allows the page to scroll when the form needs more room. The desktop split layout remains in use at wider widths.
+
+`npm run build` completed with `✓ built in 611ms`. The following command used a disposable synthetic database and reported `3 passed (8.7s)` across 1440 × 900, 768 × 1024 and 390 × 844.
+
+```sh
+YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' YAANDU_BROWSER_PORT=8196 npx playwright test tests/browser/staff.spec.ts -g 'staff sign-in and recovery'
+```
+
+The browser checks covered balanced spacing on narrow screens, horizontal overflow, sign-in button visibility, keyboard focus and navigation through password recovery and reset.

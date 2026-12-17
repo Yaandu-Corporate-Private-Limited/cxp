@@ -93,10 +93,32 @@
 .portal-contact { display: grid; gap: .75rem; padding: 1rem; background: #f3f4f8; border-radius: .625rem; }
 .portal-contact legend { font-weight: 700; }
 
-@media (max-width: 767px) {
-  .staff-entry .staff-entry-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .staff-entry .staff-entry-brand { padding: .75rem 1rem; }
-  .staff-entry-brand footer { display: none; }
+@media (max-width: 820px) {
+  .entry.staff-entry {
+    padding-block: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom));
+    padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    align-items: safe center;
+    background: #f0f1f6;
+  }
+
+  .staff-entry .staff-entry-layout {
+    width: min(100%, 28rem);
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    box-shadow: var(--card-shadow);
+  }
+
+  .staff-entry .staff-entry-brand { padding: .875rem clamp(1rem, 5vw, 2rem); }
+  .staff-entry-brand :is(.staff-entry-copy, footer) { display: none; }
+  .staff-entry .entry-panel { padding: clamp(1rem, 5vw, 2rem); }
+  .staff-entry .entry-links { column-gap: 1.25rem; row-gap: 0; }
+  .staff-entry :is(.entry-links > *, .password-control button) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
 }
 
 .portal-update {

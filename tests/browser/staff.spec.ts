@@ -33,6 +33,20 @@ test('staff sign-in and recovery are available by keyboard', async ({ page }, te
   await expect(page.getByRole('textbox', { name: 'Work email' })).toBeFocused()
   const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   expect(noOverflow).toBe(true)
+  if (page.viewportSize()!.width <= 820) {
+    const card = page.locator('.staff-entry-layout')
+    const brand = page.getByRole('complementary', { name: 'Yaandu CX' })
+    await expect(brand.getByText('Give each case an owner')).toBeHidden()
+    const [cardBox, brandBox, headingBox] = await Promise.all([
+      card.boundingBox(),
+      brand.boundingBox(),
+      page.getByRole('heading', { name: 'Staff sign-in' }).boundingBox(),
+    ])
+    const spaceBelowCard = page.viewportSize()!.height - cardBox!.y - cardBox!.height
+    expect(Math.abs(cardBox!.y - spaceBelowCard)).toBeLessThan(24)
+    expect(headingBox!.y - (brandBox!.y + brandBox!.height)).toBeLessThanOrEqual(40)
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport()
+  }
   await page.screenshot({ path: testInfo.outputPath('sign-in.png') })
 
   await page.getByRole('link', { name: 'Forgot password?' }).click()
