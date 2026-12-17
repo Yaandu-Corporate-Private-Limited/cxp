@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
@@ -195,6 +196,10 @@ onMounted(async () => {
       const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
         settings.value = data.data
         settingsOptions.value = data.options
+        const industry = route.query.industry
+        if (page.value === '/settings' && route.query.setup === 'organisation' && typeof industry === 'string' && data.options.industries.includes(industry)) {
+          settings.value.industry = industry
+        }
       })
       if (page.value === '/settings') await loadSettings
       else void loadSettings.catch(() => undefined)
@@ -352,6 +357,7 @@ function revoke() {
                 :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined"
                 :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Tickets with overdue deadlines" aria-hidden="true">{{ metricCount('tickets_overdue') }}</span></a>
             </RouterLink>
+            <RouterLink to="/casework?view=tickets&queue=escalations">Escalation queue</RouterLink>
           </WorkspaceSubmenu>
           <RouterLink to="/workflow-notices" exact-active-class="selected"><Icon name="bell" /><span>Workflow notices</span></RouterLink>
         </div>
@@ -359,6 +365,7 @@ function revoke() {
           <p class="nav-heading">Insights and improvement</p>
           <WorkspaceSubmenu v-if="session.staff.canViewReports" label="Reporting" icon="chart" :active="['/reports', '/dashboards', '/report-builder', '/scheduled-reports'].includes(page)">
             <RouterLink to="/reports" exact-active-class="selected">Reports and actions</RouterLink>
+            <RouterLink to="/reports?metric=validation_pending">Customer validation</RouterLink>
             <RouterLink to="/dashboards" exact-active-class="selected">Role dashboards</RouterLink>
             <RouterLink v-if="session.staff.features.report_builder" to="/report-builder" exact-active-class="selected">Report builder</RouterLink>
             <RouterLink v-if="session.staff.features.scheduled_reports" to="/scheduled-reports" exact-active-class="selected">Scheduled reports</RouterLink>
@@ -405,9 +412,22 @@ function revoke() {
             <option value="">All permitted branches</option>
             <option v-for="branch in permittedBranches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
           </select>
-          <RouterLink class="staff-shell-bell" to="/workflow-notices" :aria-label="hasUnread ? 'Workflow notices, unread notices' : 'Workflow notices'">
+          <button class="staff-shell-bell" type="button" popovertarget="recent-notices" :aria-label="hasUnread ? 'Workflow notices, unread notices' : 'Workflow notices'">
             <Icon name="bell" /><span v-if="hasUnread" class="staff-unread-dot"></span>
-          </RouterLink>
+          </button>
+          <section id="recent-notices" popover="auto" aria-label="Recent notices">
+            <header class="section-heading"><h2>Notifications</h2><RouterLink to="/workflow-notices">All notices →</RouterLink></header>
+            <p v-if="noticeFeed.error.value" role="alert">Notices could not be loaded.</p>
+            <p v-else-if="!noticeFeed.loaded.value" role="status">Loading notices…</p>
+            <p v-else-if="!noticeFeed.notices.value.length">No workflow notices.</p>
+            <ul v-else class="record-list">
+              <li v-for="item in noticeFeed.notices.value.slice(0, 4)" :key="item.id">
+                <RouterLink :to="item.ticket_reference ? { path: '/casework', query: { ticket: item.ticket_reference } } : '/workflow-notices'">
+                  <strong v-if="!item.read_at">Unread · </strong>{{ item.message }}
+                </RouterLink>
+              </li>
+            </ul>
+          </section>
         </div>
         <details ref="accountMenu" class="account-menu" @keydown.esc.stop="accountMenu?.removeAttribute('open'); accountMenu?.querySelector('summary')?.focus()">
           <summary aria-label="Account menu"><span class="staff-avatar" aria-hidden="true">{{ initials }}</span><span class="account-name">{{ session.staff.name }}</span></summary>
@@ -432,9 +452,9 @@ function revoke() {
           <ImprovementPlans v-else-if="page === '/improvement' && session.staff.canViewCapa" />
           <ScheduledReports v-else-if="page === '/scheduled-reports' && session.staff.verified && session.staff.features.scheduled_reports" />
           <ManagementAssistant v-else-if="page === '/management-assistant' && session.staff.canViewReports && session.staff.features.management_assistant" />
-          <SetupWizard v-else-if="page === '/setup' && session.staff.canManageOrganisation" />
+          <SetupWizard :industries="settingsOptions?.industries ?? []" v-else-if="page === '/setup' && session.staff.canManageOrganisation" />
           <NotificationTemplates v-else-if="page === '/notification-templates' && session.staff.canManageOrganisation" />
-          <OperationsConsole v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
+          <OperationsConsole :key="String(route.query.section)" v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
           <RoleDashboards v-else-if="page === '/dashboards' && session.staff.canViewReports" />
           <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
@@ -442,7 +462,7 @@ function revoke() {
           <Casework v-else-if="page === '/casework' && session.staff.verified" :key="route.fullPath + ':' + (branchScope ?? 0)" :default-branch="branchScope" />
           <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
-          <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
+          <Organisation :key="String(route.query.section)" v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
           <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
           <template v-else-if="page === '/settings'">
@@ -450,6 +470,7 @@ function revoke() {
               <div><h1>Organisation settings</h1><p>Identity, local time and customer-facing branding.</p></div>
               <button v-if="settings && settingsOptions" form="organisation-profile" class="primary" :disabled="busy">Save settings</button>
             </header>
+            <OrganisationTabs v-if="session.staff.canManageOrganisation" />
             <div v-if="settings && settingsOptions" class="profile-layout">
               <form id="organisation-profile" class="ui-card settings-fields" @submit.prevent="saveSettings">
                 <h2>Organisation profile</h2>

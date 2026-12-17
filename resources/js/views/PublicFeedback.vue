@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
+import VerificationCode from '../components/VerificationCode.vue'
 import FeedbackRating from '../components/FeedbackRating.vue'
 
 type Locale = 'en' | 'ta'
@@ -236,6 +237,22 @@ async function submit() {
             <select v-model="language"><option value="en">English</option><option value="ta">தமிழ்</option></select>
           </label>
           <p class="form-help">{{ text.instruction }}</p>
+          <template v-for="question in form.questions" :key="question.id">
+            <fieldset v-if="Object.keys(question.options).length === 4" class="portal-choices">
+              <legend>{{ question.label[language] }}</legend>
+              <label v-for="(option, choice) in question.options" :key="choice">
+                <input v-model="answers[question.id]" class="sr-only" type="radio" :name="'question-' + question.id" :value="choice" :required="question.required">
+                {{ option[language] }}
+              </label>
+              <button v-if="!question.required && answers[question.id]" type="button" class="text-button" @click="answers[question.id] = ''">{{ language === 'ta' ? 'அழி' : 'Clear' }}</button>
+            </fieldset>
+            <label v-else>{{ question.label[language] }}
+              <select v-model="answers[question.id]" :required="question.required">
+                <option value="">{{ text.option }}</option>
+                <option v-for="(label, choice) in question.options" :key="choice" :value="choice">{{ label[language] }}</option>
+              </select>
+            </label>
+          </template>
           <FeedbackRating v-model="rating" :label="text.rating" :clear-label="text.noRating" />
           <div class="public-fields portal-branch">
             <label>{{ text.branch }}
@@ -247,12 +264,6 @@ async function submit() {
 
           </div>
           <label>{{ text.message }} <textarea v-model="message" rows="5" minlength="5" maxlength="4000" required></textarea></label>
-          <label v-for="question in form.questions" :key="question.id">{{ question.label[language] }}
-            <select v-model="answers[question.id]" :required="question.required">
-              <option value="">{{ text.option }}</option>
-              <option v-for="(label, choice) in question.options" :key="choice" :value="choice">{{ label[language] }}</option>
-            </select>
-          </label>
           <template v-if="form.attachments_enabled">
             <label>{{ text.attachment }}
               <input type="file" accept=".pdf,.png,.jpg,.jpeg" aria-describedby="attachment-help" @change="chooseAttachment">
@@ -276,7 +287,7 @@ async function submit() {
           <fieldset v-if="step === 'verify'" class="portal-fields">
             <p v-if="codeNotice" role="status">{{ codeNotice }}</p>
             <label>{{ text.emailCode }}
-              <input class="portal-code-input" v-model="emailCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+              <VerificationCode v-model="emailCode" />
             </label>
           </fieldset>
           <button class="primary" :disabled="busy || sendingCode || (embedded && needsEmailCode && !emailChallenge)">{{ embedded ? text.submit : step === 'feedback' ? text.continue : step === 'verify' ? text.verifySubmit : needsEmailCode ? text.requestCode : text.submit }}</button>

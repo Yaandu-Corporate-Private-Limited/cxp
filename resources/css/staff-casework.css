@@ -92,3 +92,32 @@
 @media (min-width: 1360px) {
   .staff-shell #content .casework-board { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+
+.staff-shell #content .ticket-page { background: transparent; border: none; padding: 0; box-shadow: none; }
+.ticket-page .case-progress, [aria-labelledby=case-heading] .case-progress { background: white; box-shadow: var(--staff-card-shadow); border: 1px solid var(--staff-border); border-radius: 14px; padding: 18px; }
+.staff-shell .ticket-page .feedback-translation { background: white; border: 1px solid var(--staff-border); border-radius: 14px; }
+.ticket-page .staff-ticket-tab { min-width: 0; }
+.mobile-ticket-owner { display: none; }
+@media (max-width: 600px) {
+  .ticket-page .mobile-ticket-owner { display: block; margin: 0; color: var(--staff-muted); }
+  .staff-shell #content .ticket-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ticket-page.ticket-working :is(.staff-ticket-layout, .staff-ticket-work) { display: contents; }
+  .ticket-page.ticket-working .staff-ticket-work > :not(.case-progress),
+  .ticket-page.ticket-working .staff-ticket-rail { order: 3; }
+  .ticket-page.ticket-working > :is([aria-label="Ticket workflow"], details.feedback-translation) { order: 2; }
+  .ticket-page.ticket-working .staff-ticket-work .case-progress { order: 1; }
+  .ticket-page .staff-ticket-work .case-progress .button-row:empty { display: none; }
+  .ticket-page .staff-ticket-meta { align-items: center; }
+  .ticket-page .case-sections { display: flex; flex-wrap: wrap; }
+  .ticket-page .case-progress { padding: 14px; }
+  .ticket-page .case-progress h3, .ticket-page .case-progress p { margin: 0; }
+}
+
+.case-overview-grid, .response-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.case-overview-grid .case-progress { display: grid; gap: 10px; }
+.case-overview-grid :is(h3,form), .response-grid > section { margin: 0; }
+.response-grid > section { min-width: 0; padding: 16px; border: 1px solid var(--staff-border); border-radius: 12px; background: white; box-shadow: var(--staff-card-shadow); }
+.response-grid .feedback-message { background: var(--staff-canvas); padding: 12px; border-radius: 10px; }
+@media (min-width: 1100px) {
+  .case-overview-grid, .response-grid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+}

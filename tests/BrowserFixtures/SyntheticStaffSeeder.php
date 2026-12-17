@@ -15,8 +15,19 @@ class SyntheticStaffSeeder extends Seeder
 {
     public function run(): void
     {
-        if (! app()->environment('testing') || config('database.default') !== 'sqlite') {
-            throw new LogicException('The browser fixtures require a testing SQLite database.');
+        if (! app()->environment('testing')) {
+            throw new LogicException('The browser fixtures require testing mode.');
+        }
+
+        $isolatedPostgres = config('database.default') === 'pgsql'
+            && DB::connection()->getDatabaseName() === 'cxqa'
+            && preg_match('#^/tmp/yaandu-qa\.[a-zA-Z0-9]+$#D', config('database.connections.pgsql.host'))
+            && is_dir(config('database.connections.pgsql.host').'/data')
+            && realpath(DB::selectOne("select current_setting('data_directory') as directory")->directory)
+                === realpath(config('database.connections.pgsql.host').'/data');
+
+        if (config('database.default') !== 'sqlite' && ! $isolatedPostgres) {
+            throw new LogicException('The browser fixtures require an isolated test database.');
         }
 
         config(['feedback_ai.use_service' => false]);

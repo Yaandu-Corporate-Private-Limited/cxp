@@ -1,0 +1,8 @@
+# Local-only overlay. Build the Vue bundle before starting these two services.
+services:
+  app:
+    volumes:
+      - ./public/build:/app/public/build:ro
+  edge:
+    volumes:
+      - ./public/build:/app/public/build:ro

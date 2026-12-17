@@ -71,7 +71,7 @@ onUnmounted(() => {
 <template>
   <button ref="trigger" type="button" class="secondary staff-search-trigger" aria-label="Search feedback, cases and tickets"
     aria-keyshortcuts="Control+K Meta+K" @click="open">
-    <Icon name="search" /><span>Search records</span><kbd>Ctrl K</kbd>
+    <Icon name="search" /><span>Search feedback, cases, tickets</span><kbd>Ctrl K</kbd>
   </button>
   <Teleport to="body">
     <dialog ref="dialog" class="staff-search-dialog" aria-labelledby="staff-search-title" @close="close">
@@ -84,6 +84,11 @@ onUnmounted(() => {
         <label>Keywords or reference <input v-model="query" type="search" required minlength="3" maxlength="120" autofocus></label>
         <button type="submit" class="primary" :disabled="query.trim().length < 3">Search</button>
       </form>
+      <nav v-if="!searched && !busy" class="search-shortcuts" aria-label="Quick links">
+        <RouterLink to="/feedback-inbox" @click="dialog?.close()">Feedback inbox</RouterLink>
+        <RouterLink to="/casework?view=cases" @click="dialog?.close()">Cases</RouterLink>
+        <RouterLink to="/casework?view=tickets&mine=1&active=1" @click="dialog?.close()">My active tickets</RouterLink>
+      </nav>
       <p v-if="busy" role="status">Searching…</p>
       <p v-else-if="searched && !groups.length && !hasError" role="status">No matching records in this branch scope.</p>
       <p v-if="hasError" role="status">Some records could not be searched. Try again.</p>
@@ -116,4 +121,7 @@ onUnmounted(() => {
   .staff-search-trigger :is(span, kbd) { display: none; }
   .staff-search-trigger { min-width: 2.25rem; justify-content: center; padding-inline: .4rem; }
 }
+.search-shortcuts { display: grid; margin-top: 16px; gap: 4px; }
+.search-shortcuts a { padding: 10px; border-radius: 8px; text-decoration: none; color: #0f1629; }
+.search-shortcuts a:is(:hover,:focus-visible) { background: #eeeffd; color: #3930bc; }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionDialog from '../components/ActionDialog.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { api } from '../session'
@@ -123,11 +124,15 @@ async function copyReference() {
 const assignable = computed(() => detail.value && ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(detail.value.status))
 const canEdit = computed(() => detail.value?.can_work && assignable.value)
 
-async function load() {
+async function load(initial = false) {
   const [ticket, evidence] = await Promise.all([api.get<{ data: Detail }>(path.value), api.get<{ data: Attachment[] }>(path.value + '/attachments')])
   detail.value = ticket.data.data
   attachments.value = evidence.data.data
   investigation.value = detail.value.investigation ?? ''
+  if (initial) {
+    await nextTick()
+    ticketHeading.value?.focus()
+  }
   if (detail.value.can_manage_dependencies) {
     const result = await api.get('/api/v1/cases/' + detail.value.case_reference)
     candidates.value = result.data.data.tickets.filter((item: { reference: string }) => item.reference !== props.reference)
@@ -136,9 +141,7 @@ async function load() {
 
 onMounted(async () => {
   try {
-    await load()
-    await nextTick()
-    ticketHeading.value?.focus()
+    await load(true)
     if (props.startAssignment && detail.value?.can_assign && !detail.value.assignee && assignable.value) openAssignment()
   } catch (failure) {
     error.value = caseError(failure, 'This ticket could not be loaded.')
@@ -265,7 +268,7 @@ async function download(reference: string) {
 </script>
 
 <template>
-  <section class="panel feedback-detail structure-editor" aria-labelledby="ticket-heading">
+  <section class="panel feedback-detail structure-editor ticket-page" :class="{ 'ticket-working': section === 'Work' }" aria-labelledby="ticket-heading">
     <nav class="staff-ticket-breadcrumb ui-actions" aria-label="Ticket breadcrumb">
       <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" @click="emit('tickets')">Tickets</RouterLink>
       <span aria-hidden="true">/</span>
@@ -290,6 +293,7 @@ async function download(reference: string) {
         <StatusBadge :label="label(detail.priority) + ' priority'" :tone="priorityTone(detail.priority)" />
         <span>{{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</span>
       </div>
+      <p class="mobile-ticket-owner">Owner · {{ detail.assignee ?? 'Unassigned' }}</p>
       <section class="ui-card staff-casework-stack" aria-label="Ticket workflow">
         <h3>{{ detail.workflow.name }}</h3>
         <Stepper label="Workflow progress" :steps="workflowSteps" />
@@ -318,17 +322,24 @@ async function download(reference: string) {
           <button v-if="assignmentAllowed" :class="actionStyle('assign')" :aria-expanded="showAssignment" @click="openAssignment">
             {{ showAssignment ? 'Cancel assignment' : detail.assignee ? 'Change assignment' : 'Assign ticket' }}
           </button>
-          <button v-if="showAssignment" type="submit" form="ticket-assignment" :class="actionStyle('save-assignment')" :disabled="busy">Save assignment</button>
+
         </div>
         <div v-if="canEdit || detail.transitions.length" class="button-row staff-ticket-work-actions" aria-label="Investigation and status actions" role="group">
           <button v-if="canEdit" type="submit" form="ticket-draft" :class="actionStyle('save-draft')" :disabled="busy">Save draft</button>
           <button v-for="edge in detail.transitions" :key="edge.status" type="submit" :form="'ticket-transition-' + edge.status"
             :class="actionStyle(edge.status)" :disabled="busy || (edge.status === 'resolved' && detail.has_blockers)">{{ transitionLabel(edge.status) }}</button>
         </div>
-        <form v-if="showAssignment" id="ticket-assignment" class="structure-editor" @submit.prevent="assign">
+        <ActionDialog v-if="showAssignment" :title="detail.assignee ? 'Reassign ticket' : 'Assign ticket'" drawer :busy="busy" :error="error" @dismiss="showAssignment = false">
+        <p class="assignment-context"><strong>{{ detail.title }}</strong><br>{{ detail.department }} · {{ detail.assignee ?? 'Unassigned' }}</p>
+        <form id="ticket-assignment" class="structure-editor" @submit.prevent="assign">
           <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer />
           <label>Assignment reason <textarea v-model="assignmentReason" maxlength="1000" rows="2" required></textarea></label>
+          <div class="button-row">
+            <button type="button" class="secondary" :disabled="busy" @click="showAssignment = false">Cancel assignment</button>
+            <button class="primary" :disabled="busy">Save assignment</button>
+          </div>
         </form>
+        </ActionDialog>
       </section>
       <p v-if="detail.has_blockers" class="error">This ticket has unresolved prerequisites.</p>
 

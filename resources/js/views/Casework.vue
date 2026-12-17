@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionDialog from '../components/ActionDialog.vue'
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -38,7 +39,7 @@ const ticketColumns = [
 type DeadlineTimer = { state: string; due_at: string | null }
 const deadlines = ref<Record<string, string | null>>({})
 const fetchingDeadlines = ref(false)
-const ticketPreset = ref('active')
+const ticketPreset = ref(route.query.queue === 'escalations' ? 'escalations' : 'active')
 let loadVersion = 0
 
 function overdue(reference: string) {
@@ -49,6 +50,10 @@ const directory = ref<{ branches: Option[]; departments: Department[]; categorie
 const caseRows = ref<CaseRow[]>([])
 const ticketRows = ref<TicketRow[]>([])
 const visibleTickets = computed(() => ticketRows.value.filter(ticket => {
+  if (ticketPreset.value === 'escalations') {
+    const due = deadlines.value[ticket.reference]
+    return !!due && Date.parse(due) <= Date.now() + 3_600_000
+  }
   if (ticketPreset.value === 'unassigned') return ticket.assignee_id === null
   if (ticketPreset.value === 'overdue') return overdue(ticket.reference)
   return true
@@ -94,7 +99,7 @@ const queueTabs = computed(() => {
   const isCases = view.value === 'cases'
   const tabs = isCases
     ? [{ id: 'all', label: 'All' }, { id: 'mine', label: 'My cases' }, { id: 'review', label: 'Responses I can review' }]
-    : [{ id: 'active', label: 'All active' }, { id: 'mine', label: 'Mine' }, { id: 'unassigned', label: 'Unassigned on this page' }, { id: 'overdue', label: 'Overdue on this page' }]
+    : [{ id: 'active', label: 'All active' }, { id: 'mine', label: 'Mine' }, { id: 'unassigned', label: 'Unassigned on this page' }, { id: 'overdue', label: 'Overdue on this page' }, { id: 'escalations', label: 'Escalations' }]
   const current = isCases ? casePreset.value : ticketPreset.value
   const complete = !loading.value && !error.value && page.value === 1 && !hasMore.value
   return tabs.map(tab => ({
@@ -163,7 +168,7 @@ async function load(targetPage = 1) {
       if (request !== loadVersion) return
       ticketRows.value = data.data
       hasMore.value = data.has_more
-      if (view.value === 'tickets' || ticketPreset.value === 'overdue') {
+      if (view.value === 'tickets' || ['overdue', 'escalations'].includes(ticketPreset.value)) {
         fetchingDeadlines.value = true
         void loadDeadlines(data.data, request)
       }
@@ -409,18 +414,18 @@ function closeTicket() {
 
 <template>
   <div v-if="!selectedTicket" class="queue-heading">
-    <h1 ref="queueHeading" tabindex="-1">{{ detail ? 'Case detail' : view === 'cases' ? 'Cases' : view === 'kanban' ? 'Tickets board' : 'Tickets' }}</h1>
+    <h1 ref="queueHeading" tabindex="-1">{{ detail ? 'Case detail' : view === 'cases' ? 'Cases' : ticketPreset === 'escalations' ? 'Escalation queue' : view === 'kanban' ? 'Tickets board' : 'Tickets' }}</h1>
     <button v-if="view === 'cases' && visibleBranches.length && !detail && !selectedTicket && !creating" class="primary" @click="startCase">Create case</button>
   </div>
   <div v-if="view !== 'cases' && !detail && !selectedTicket" class="view-switch" role="group" aria-label="Ticket view">
     <button :aria-pressed="view === 'tickets'" @click="setView('tickets')">List</button>
     <button :aria-pressed="view === 'kanban'" @click="setView('kanban')">Kanban</button>
   </div>
-  <p v-if="error && (detail || selectedTicket || creating || openingCase || view === 'kanban')" role="alert" class="error">{{ error }}</p>
+  <p v-if="error && !creating && (detail || selectedTicket || openingCase || view === 'kanban')" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-  <form v-if="creating" class="panel feedback-detail structure-editor" @submit.prevent="saveCase">
-    <h2>New case</h2>
+  <ActionDialog v-if="creating" title="New case" :busy="busy" :error="error" @dismiss="creating = false">
+  <form class="structure-editor" @submit.prevent="saveCase">
     <div class="feedback-filters">
       <label>Feedback reference (optional) <input v-model="draft.feedback_reference" maxlength="26" @input="clearSuggestionLineage"></label>
       <button type="button" class="secondary" :disabled="!draft.feedback_reference" @click="getSuggestions">Load feedback suggestions</button>
@@ -440,6 +445,7 @@ function closeTicket() {
     <label v-if="recognitionCount" class="check-label"><input v-model="draft.include_recognition" type="checkbox"> Record {{ recognitionCount }} positive recognition recommendation(s)</label>
     <div class="button-row"><button class="primary" :disabled="busy">Save case</button><button type="button" class="secondary" @click="creating = false">Cancel</button></div>
   </form>
+  </ActionDialog>
 
   <TicketDetail v-if="selectedTicket" :key="selectedTicket" :reference="selectedTicket" :show-deadlines="route.query.ticket === selectedTicket && route.query.section === 'deadlines'" :start-assignment="route.query.ticket === selectedTicket && route.query.section === 'assignment'" :departments="directory.departments" :categories="directory.categories"
     :back-to="detail ? { path: '/casework', query: { case: detail.reference } } : { path: '/casework', query: { view: 'tickets' } }"
@@ -458,9 +464,24 @@ function closeTicket() {
     <nav class="view-switch case-sections" aria-label="Case sections">
       <button v-for="item in caseSections" :key="item" type="button" :aria-pressed="caseSection === item" @click="caseSection = item">{{ item }}</button>
     </nav>
-    <div v-show="caseSection === 'Overview'">
+    <div v-show="caseSection === 'Overview'" class="case-overview-grid">
+    <div class="staff-casework-stack">
     <RoutingDecision v-if="detail.routing_decision" :decision="detail.routing_decision" record="case"
       :can-decide="detail.can_manage && detail.status === 'open'" :busy="busy" @decide="decideRouting" />
+    <section class="ui-card" aria-label="Ticket summary">
+      <header class="section-heading"><h3>Departmental tickets</h3><strong>{{ resolvedTickets }} / {{ detail.tickets.length }} resolved</strong></header>
+      <p v-if="!detail.tickets.length">No departmental tickets.</p>
+      <ul v-else class="record-list">
+        <li v-for="ticket in detail.tickets" :key="ticket.reference">
+          <button type="button" class="text-button" @click="openTicket(ticket.reference)">{{ ticket.title }}</button>
+          <span>{{ ticket.department }}</span>
+          <StatusBadge :label="label(ticket.status)" :tone="ticket.status === 'resolved' ? 'success' : 'accent'" />
+        </li>
+      </ul>
+    </section>
+    <FeedbackContext v-if="detail.feedback_context" :feedback="detail.feedback_context" hide-link />
+    </div>
+    <aside class="staff-casework-stack">
     <section class="case-progress" aria-label="Next action and linked records">
       <div><h3>Next action</h3><p>{{ caseNext }}</p></div>
       <div v-if="detail.feedback_reference" class="case-progress-links">
@@ -473,13 +494,14 @@ function closeTicket() {
         <button type="button" class="secondary" @click="caseSection = 'Resolution'">View customer response</button>
       </div>
     </section>
-    <FeedbackContext v-if="detail.feedback_context" :feedback="detail.feedback_context" hide-link />
-    <form v-if="detail.can_manage" class="feedback-filters" @submit.prevent="updateCase">
+    <form v-if="detail.can_manage" class="ui-card structure-editor" @submit.prevent="updateCase">
+      <h3>Case details</h3>
       <label>Case status<select v-model="caseStatus"><option value="open">Open</option><option value="closed">Closed</option></select></label>
       <label>Owner<select v-model="caseOwnerId" required><option v-if="!owners.some(owner => owner.id === detail?.owner_id)" :value="detail.owner_id">{{ detail.owner }}</option><option v-for="owner in owners" :key="owner.id" :value="owner.id">{{ owner.name }}</option></select></label>
       <label>Change reason<input v-model="caseReason" maxlength="1000" required></label>
       <button class="secondary" :disabled="busy">Save case changes</button>
     </form>
+    </aside>
     </div>
     <section v-show="caseSection === 'Departmental tickets'">
       <p v-if="detail.tickets.some(ticket => ticket.routing_decision === 'rejected' && ticket.status !== 'resolved')" role="status">A department rejected the routing. Open its ticket to correct the assignment.</p>
@@ -499,7 +521,7 @@ function closeTicket() {
       <ul class="record-list"><li v-for="(item, index) in detail.recognition" :key="index">{{ label(item.topic) }}<span>{{ directory.departments.find(dept => dept.id === item.department_id)?.name }}</span></li></ul>
     </template>
     </section>
-    <div v-show="caseSection === 'Resolution'">
+    <div v-show="caseSection === 'Resolution'" class="response-grid">
       <CaseResponses :key="detail.reference" :reference="detail.reference" />
       <CustomerConversation :key="detail.reference" :reference="detail.reference" />
     </div>
@@ -507,6 +529,7 @@ function closeTicket() {
   </section>
 
   <div v-if="!detail && !selectedTicket && !creating && !openingCase" class="case-queue staff-casework-stack">
+  <p v-if="view !== 'cases' && ticketPreset === 'escalations'" class="staff-page-description">Tickets on this page that are overdue or due in the next hour. Only available running timers are included.</p>
   <SegmentedTabs :model-value="view === 'cases' ? casePreset : ticketPreset" :tabs="queueTabs" :label="view === 'cases' ? 'Case queues' : 'Ticket queues'" @update:model-value="selectQueue">
   <form class="panel feedback-filters casework-queue-filters" @submit.prevent="applyQueueFilters">
     <label>Filter by branch<select v-model="filter.branch_id" @change="filter.department_id = ''"><option value="">All branches</option><option v-for="branch in directory.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option></select></label>
@@ -530,7 +553,7 @@ function closeTicket() {
     </template>
   </DataTable>
   <DataTable v-else-if="view === 'tickets'" class="ui-card staff-casework-table" label="Tickets" :columns="ticketColumns" :rows="visibleTickets"
-    :row-key="item => item.reference" :row-label="item => item.title" :loading="loading || (ticketPreset === 'overdue' && fetchingDeadlines)" :error="error">
+    :row-key="item => item.reference" :row-label="item => item.title" :loading="loading || (['overdue', 'escalations'].includes(ticketPreset) && fetchingDeadlines)" :error="error">
     <template #loading><span class="sr-only">Loading tickets…</span><span class="staff-skeleton" aria-hidden="true"></span></template>
     <template #empty><EmptyState title="No tickets match the current filters on this page." icon="ticket" /></template>
     <template #cell="{ row, column }">
@@ -543,7 +566,7 @@ function closeTicket() {
       <template v-else-if="column.key === 'deadline'">
         <small v-if="fetchingDeadlines && row.status !== 'resolved' && deadlines[row.reference] === undefined">Checking deadlines…</small>
         <template v-else-if="deadlines[row.reference]">
-          <StatusBadge :label="overdue(row.reference) ? 'Overdue' : 'Scheduled'" :tone="overdue(row.reference) ? 'danger' : 'neutral'" />
+          <StatusBadge :label="overdue(row.reference) ? 'Overdue' : ticketPreset === 'escalations' ? 'At risk' : 'Scheduled'" :tone="overdue(row.reference) ? 'danger' : 'neutral'" />
           <time v-if="formatDate(deadlines[row.reference]!)" class="staff-record-meta" :datetime="deadlines[row.reference]!">{{ formatDate(deadlines[row.reference]!) }}</time>
         </template>
       </template>

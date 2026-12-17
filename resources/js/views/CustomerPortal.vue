@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
 import FeedbackRating from '../components/FeedbackRating.vue'
 
@@ -21,6 +21,14 @@ const progressText = {
 }
 const base = '/api/v1/customer'
 const record = ref<CustomerCase>()
+type PortalView = 'progress' | 'messages' | 'resolution'
+const view = ref<PortalView>('progress')
+const panel = ref<HTMLElement>()
+async function showView(next: PortalView) {
+  view.value = next
+  await nextTick()
+  panel.value?.querySelector<HTMLElement>('h2[data-view]')?.focus()
+}
 const receivedReference = ref('')
 const progress = computed(() => record.value ? progressText[record.value.progress] ?? progressText.under_review : undefined)
 const milestones = ['Received', 'Under review', 'Team working on it', 'Resolution shared', 'Customer confirmation']
@@ -72,6 +80,7 @@ let requestKey = ''
 async function load() {
   try {
     record.value = (await api.get<CustomerCase>(base + '/case')).data
+    if (view.value === 'resolution' && !record.value.validation) view.value = 'progress'
   } catch (failure) {
     if (!axios.isAxiosError(failure) || failure.response?.status !== 401) throw failure
     record.value = undefined
@@ -108,6 +117,7 @@ async function run(task: () => Promise<unknown>, success: string) {
 }
 
 function signIn() {
+  view.value = 'progress'
   return run(async () => {
     const { data } = await api.post<{ progress?: 'received'; reference?: string }>(base + '/session', {
       reference: reference.value.trim(), method: method.value, code: code.value.trim(),
@@ -149,6 +159,7 @@ function decide() {
       rating: rating.value, reason: reason.value || null,
     })
     await load()
+    await showView('progress')
     reason.value = ''
     rating.value = null
   }, 'Resolution decision recorded.')
@@ -176,8 +187,8 @@ function signOut() {
       <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
       <RouterLink to="/feedback">Share feedback</RouterLink>
     </header>
-    <div class="entry-panel feedback-public portal-page">
-      <h1>Track feedback</h1>
+    <div ref="panel" class="entry-panel feedback-public portal-page" :class="{ conversation: record && view === 'messages' }">
+      <h1 :class="{ 'sr-only': record }">Track feedback</h1>
       <p v-if="loading" role="status">Checking case access…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
@@ -210,8 +221,9 @@ function signOut() {
           <div><strong class="case-reference">{{ record.reference }}</strong><button type="button" class="text-button" @click="copyReference">Copy reference</button><span v-if="copyStatus" role="status">{{ copyStatus }}</span></div>
           <button class="secondary" :disabled="busy" @click="signOut">Sign out</button>
         </div>
-        <section v-if="progress" class="customer-progress" aria-labelledby="customer-progress-heading">
-          <h2 id="customer-progress-heading">{{ progress.title }}</h2>
+        <button v-if="view !== 'progress'" type="button" class="text-button" @click="showView('progress')">← Back to progress</button>
+        <section v-if="view === 'progress' && progress" class="customer-progress" aria-labelledby="customer-progress-heading">
+          <h2 id="customer-progress-heading" tabindex="-1" data-view>{{ progress.title }}</h2>
           <p>{{ progress.next }}</p>
           <ol class="portal-timeline" aria-label="Feedback progress">
             <li v-for="(milestone, index) in milestones" :key="milestone"
@@ -225,13 +237,13 @@ function signOut() {
             <p class="feedback-message">{{ latestUpdate.message }}</p>
           </div>
           <div class="button-row">
-            <a v-if="['awaiting_confirmation', 'closed_unconfirmed'].includes(record.progress)" class="secondary workspace-action" href="#validation-title">Review resolution</a>
-            <a v-else-if="record.progress === 'update_available'" class="secondary workspace-action" href="#customer-conversation">Read update</a>
-            <a class="secondary workspace-action" href="#reply-title">Send a message</a>
+            <button v-if="validation && ['pending', 'unverified_closed'].includes(validation.state)" class="primary" @click="showView('resolution')">Review resolution</button>
+            <button class="secondary" @click="showView('messages')">{{ record.progress === 'update_available' ? 'Read update' : 'Send a message' }}</button>
             <button type="button" class="secondary" :disabled="busy" @click="run(load, 'Status refreshed.')">Refresh status</button>
           </div>
         </section>
-        <h2 id="customer-conversation">Messages</h2>
+        <section v-if="view === 'messages'" class="portal-messages">
+        <h2 id="customer-conversation" tabindex="-1" data-view>Messages</h2>
         <p class="entry-intro">Only messages meant for you appear here.</p>
         <p v-if="!timeline.length">There are no messages yet.</p>
         <ol v-else class="customer-timeline">
@@ -240,8 +252,12 @@ function signOut() {
             <p class="feedback-message">{{ item.text }}</p>
           </li>
         </ol>
-        <section v-if="validation" class="customer-decision" aria-labelledby="validation-title">
-          <h2 id="validation-title">Resolution decision</h2>
+        </section>
+        <section v-if="validation && (view === 'resolution' || (view === 'progress' && !['pending', 'unverified_closed'].includes(validation.state)))" class="customer-decision" :class="{ reopening: decision === 'rejected' || validation.state === 'unverified_closed' }" aria-labelledby="validation-title">
+          <h2 id="validation-title" tabindex="-1" data-view>Resolution decision</h2>
+          <div v-if="view === 'resolution' && latestUpdate" class="portal-update">
+            <h3>What we did</h3><p class="feedback-message">{{ latestUpdate.message }}</p>
+          </div>
           <p v-if="validation.state === 'unverified_closed'">Closed without your confirmation. You can still request reopening.</p>
           <p v-else-if="validation.state === 'confirmed'">You confirmed the resolution.</p>
           <p v-else-if="validation.state === 'partly_resolved'">Your feedback was partly resolved. The team will follow up on what is still outstanding.</p>
@@ -260,14 +276,15 @@ function signOut() {
               <textarea v-model="reason" rows="3" maxlength="2000" required></textarea>
             </label>
             <FeedbackRating v-model="rating" label="How satisfied are you? (optional)" clear-label="Clear rating" />
+            <button v-if="decision !== 'confirmed' && validation.state === 'pending'" type="button" class="secondary" @click="decision = 'confirmed'; reason = ''">Back to resolution</button>
             <button class="primary" :disabled="busy">{{ validation.state === 'unverified_closed' ? 'Request reopening' : 'Submit decision' }}</button>
           </form>
         </section>
-        <section class="customer-replies" aria-labelledby="reply-title">
+        <section v-if="view === 'messages'" class="customer-replies" aria-labelledby="reply-title">
           <h2 id="reply-title">Send a private reply</h2>
           <form class="structure-editor" @submit.prevent="reply">
             <label>Private reply <textarea v-model="message" rows="3" maxlength="4000" required></textarea></label>
-            <button class="secondary" :disabled="busy">Send reply</button>
+            <button class="primary" :disabled="busy">Send reply</button>
           </form>
         </section>
       </template>

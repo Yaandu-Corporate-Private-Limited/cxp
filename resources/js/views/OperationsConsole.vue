@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { useStaffDate } from '../staff-display'
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 
+const section = useRoute().query.section
+const focus = section === 'ai' || section === 'audit' || section === 'retention' ? section : undefined
+const titles = { ai: 'AI configuration', audit: 'Audit log', retention: 'Retention and consent' }
 const formatStaffDate = useStaffDate()
 
 type Status = {
@@ -63,6 +68,9 @@ function filterAudit() {
 }
 
 function refresh() {
+  if (focus === 'ai') return load('status', status)
+  if (focus === 'retention') return load('retention', retention)
+  if (focus === 'audit') return loadAudit()
   return Promise.all([load('status', status), load('retention', retention), loadAudit()])
 }
 
@@ -71,15 +79,40 @@ onMounted(refresh)
 
 <template>
   <header class="queue-heading">
-    <div><h1>Operations</h1><p class="staff-page-description">System health, retention and audit history.</p></div>
+    <div><h1>{{ focus ? titles[focus] : 'Operations' }}</h1><p v-if="!focus" class="staff-page-description">System health, retention and audit history.</p></div>
     <div class="button-row">
       <RouterLink class="secondary workspace-action" to="/notification-templates">Notification templates</RouterLink>
       <button type="button" class="secondary" :disabled="Object.values(busy).some(Boolean)" @click="refresh">Refresh operations</button>
     </div>
   </header>
-  <div class="workspace-columns operations-layout">
+  <OrganisationTabs />
+  <div class="workspace-columns operations-layout" :class="{ 'single-operation': focus === 'audit' }">
+  <template v-if="focus === 'ai'">
+    <p v-if="errors.status" role="alert">{{ errors.status }}</p>
+    <p v-else-if="!status" role="status">Loading classification settings…</p>
+    <template v-else>
+      <section class="ui-card">
+        <h2>Classification engine</h2>
+        <ul class="record-list">
+          <li><strong>Feedback classification</strong><span>{{ status.classification.enabled ? 'Enabled' : 'Disabled' }}</span></li>
+          <li><strong>Classifier service</strong><span>{{ status.classification.service_enabled ? 'Configured' : 'Disabled' }}</span></li>
+        </ul>
+        <p class="staff-record-meta">The deployment operator manages these settings.</p>
+      </section>
+      <aside class="ui-card">
+        <h2>Safeguards</h2>
+        <p>Review threshold <strong>{{ Math.round(status.classification.confidence_threshold * 100) }}%</strong></p>
+        <RouterLink to="/feedback-analysis">Open classification review →</RouterLink>
+      </aside>
+    </template>
+  </template>
+  <aside v-if="focus === 'retention'" class="ui-card">
+    <h2>Consent and deletion</h2>
+    <p>The public form collects consent before submission. The retention preview shows eligible records and deferrals.</p>
+    <p class="staff-record-meta">Deletion runs are managed by the deployment operator.</p>
+  </aside>
 
-  <section class="panel workspace-surface" aria-labelledby="operations-health">
+  <section v-if="!focus" class="panel workspace-surface" aria-labelledby="operations-health">
     <h2 id="operations-health">System health</h2>
     <p v-if="errors.status" class="error" role="alert">{{ errors.status }}</p>
     <p v-if="busy.status" role="status">Checking system health…</p>
@@ -95,7 +128,7 @@ onMounted(refresh)
     </dl>
   </section>
 
-  <section class="panel workspace-surface" aria-labelledby="operations-retention">
+  <section v-if="!focus || focus === 'retention'" class="panel workspace-surface" aria-labelledby="operations-retention">
     <h2 id="operations-retention">Feedback retention</h2>
     <p v-if="errors.retention" class="error" role="alert">{{ errors.retention }}</p>
     <p v-if="busy.retention" role="status">Checking retention…</p>
@@ -117,7 +150,7 @@ onMounted(refresh)
     </template>
   </section>
 
-  <section class="panel workspace-surface" aria-labelledby="operations-audit">
+  <section v-if="!focus || focus === 'audit'" class="panel workspace-surface" aria-labelledby="operations-audit">
     <h2 id="operations-audit">Audit history</h2>
     <form class="operations-filter" @submit.prevent="filterAudit">
       <label>Audit action

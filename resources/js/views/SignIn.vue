@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VerificationCode from '../components/VerificationCode.vue'
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../session'
@@ -69,22 +70,23 @@ async function submit() {
         <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
         <div class="staff-entry-copy">
           <p>Turn customer feedback<br>into action</p>
-          <span>One workspace for feedback, casework and service performance.</span>
+          <span>One workspace for feedback, casework and service performance. Every concern is owned, tracked and confirmed with the customer.</span>
           <ul>
-            <li>Give each case an owner</li>
-            <li>Track deadlines and escalations</li>
-            <li>Ask customers to confirm the resolution</li>
+            <li>Every complaint has an owner</li>
+            <li>Deadlines and escalations are automatic</li>
+            <li>Customers confirm the resolution</li>
           </ul>
         </div>
-        <footer>Yaandu Corporate Private Limited</footer>
+        <footer>© Yaandu Corporate Private Limited</footer>
       </aside>
       <div class="entry-panel">
       <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
-      <h1>{{ challenge ? 'Verify your sign-in' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Staff sign-in' }}</h1>
+      <span v-if="challenge" class="auth-shield" aria-hidden="true">✓</span>
+      <h1>{{ challenge ? 'Verify it’s you' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Sign in' }}</h1>
       <p class="entry-intro">{{ challenge ? (recovery ? 'Enter one of your saved recovery codes.' : 'Enter the six-digit code from your authenticator app.') : mode === 'forgot' ? 'Enter your work email to request a reset link.' : mode === 'reset' ? 'Choose a new password for your staff account.' : 'Use your work account to continue.' }}</p>
       <form @submit.prevent="submit">
-        <label v-if="!challenge">Work email <input v-model="email" type="email" autocomplete="username" required></label>
-        <div v-if="!challenge && mode !== 'forgot'"><label for="staff-password">Password</label>
+        <label v-if="!challenge && (mode !== 'reset' || !route.query.email)">Work email <input v-model="email" type="email" placeholder="name@company.com" autocomplete="username" required></label>
+        <div v-if="!challenge && mode !== 'forgot'"><label for="staff-password">{{ mode === 'reset' ? 'New password' : 'Password' }}</label>
           <span class="password-control">
             <input id="staff-password" v-model="password" :type="showPassword ? 'text' : 'password'" :autocomplete="mode === 'reset' ? 'new-password' : 'current-password'" required>
             <button type="button" class="text-button" :aria-label="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
@@ -92,11 +94,16 @@ async function submit() {
         </div>
         <label v-if="mode === 'reset'">Confirm password <input v-model="confirmation" type="password" autocomplete="new-password" required></label>
         <label v-if="challenge">{{ recovery ? 'Recovery code' : 'Authenticator code' }}
-          <input v-model="code" :class="{ 'entry-code': !recovery }" :inputmode="recovery ? 'text' : 'numeric'" autocomplete="one-time-code" required>
+          <input v-if="recovery" v-model="code" autocomplete="off" required>
+          <VerificationCode v-else v-model="code" />
         </label>
+        <ul v-if="mode === 'reset'" class="password-checks" aria-live="polite">
+          <li :class="{ met: password.length >= 12 }">{{ password.length >= 12 ? '✓' : '○' }} At least 12 characters</li>
+          <li :class="{ met: confirmation && password === confirmation }">{{ confirmation && password === confirmation ? '✓ Passwords match' : '○ Confirm your new password' }}</li>
+        </ul>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="message" role="status">{{ message }}</p>
-        <button class="primary" :disabled="busy">{{ busy ? 'Please wait…' : challenge ? 'Verify' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Save password' : 'Sign in' }}</button>
+        <button class="primary" :disabled="busy">{{ busy ? 'Please wait…' : challenge ? 'Verify and continue' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Save new password' : 'Sign in' }}</button>
       </form>
       <div class="entry-links">
       <button v-if="challenge" class="text-button" type="button" @click="recovery = !recovery; code = ''">{{ recovery ? 'Use authenticator code' : 'Use a recovery code' }}</button>
@@ -105,6 +112,7 @@ async function submit() {
       <a v-if="mode === 'login' && !challenge && enterpriseSso" href="/sso/start">Sign in with enterprise SSO</a>
       <a v-if="challenge && (mode === 'sso' || mode === 'login')" href="/login">Back to sign-in</a>
       </div>
+      <p v-if="mode === 'login' && !challenge" class="auth-policy">Privileged accounts use multi-factor authentication. Sessions expire after a period of inactivity.</p>
       </div>
     </div>
   </main>

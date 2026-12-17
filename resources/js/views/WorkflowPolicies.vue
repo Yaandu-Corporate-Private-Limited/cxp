@@ -13,6 +13,7 @@ type Catalogue = { policies: Policy[]; edges: Record<string, Permission>; milest
 const catalogue = ref<Catalogue>()
 const directory = ref<{ branches: { id: number; name: string }[]; departments: { id: number; branch_id: number; name: string; active: boolean }[] }>()
 const draft = ref<Draft>()
+const deadlines = ref(false)
 const preview = ref<Policy>()
 const error = ref('')
 const notice = ref('')
@@ -87,11 +88,32 @@ async function validateDraft() {
   <header class="queue-heading">
     <div><h1>Workflow policies</h1><p class="staff-page-description">See how deadlines escalate and which policy each ticket follows.</p></div>
   </header>
+  <nav class="configuration-tabs" aria-label="Policy views">
+    <button :aria-pressed="!deadlines" @click="deadlines = false">Workflow policies</button>
+    <button :aria-pressed="deadlines" @click="deadlines = true">Deadlines (SLA)</button>
+  </nav>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="!catalogue && !error" role="status">Loading workflow policies…</p>
   <template v-if="catalogue">
-    <section class="panel structure-editor workflow-panel" aria-labelledby="escalation-matrix">
+    <section v-if="deadlines && !draft" class="ui-card deadline-catalogue">
+      <h2>Service-level deadlines</h2>
+      <article v-for="policy in catalogue.policies" :key="policy.id">
+        <header class="section-heading">
+          <strong>{{ policy.name }} · Version {{ policy.version }}</strong>
+          <button class="secondary" @click="copy(policy)">Copy as draft</button>
+        </header>
+        <p>{{ departmentName(policy.department_id) }} · {{ policy.priority ? label(policy.priority) : 'All priorities' }}</p>
+        <table class="workspace-table">
+          <thead><tr><th>Milestone</th><th>Working minutes</th></tr></thead>
+          <tbody><tr v-for="(minutes, milestone) in policy.definition.sla_minutes" :key="milestone">
+            <td>{{ label(milestone) }}</td><td>{{ minutes }}</td>
+          </tr></tbody>
+        </table>
+        <p>Reminder {{ policy.definition.reminder_minutes }} minutes before the deadline · Escalation every {{ policy.definition.escalation_minutes }} working minutes</p>
+      </article>
+    </section>
+    <section v-if="!deadlines" class="panel structure-editor workflow-panel" aria-labelledby="escalation-matrix">
       <h2 id="escalation-matrix">Escalation matrix</h2>
       <dl class="escalation-matrix">
         <div><dt>Reminder</dt><dd>The ticket assignee and case owner are notified before the deadline.</dd></div>
@@ -102,7 +124,7 @@ async function validateDraft() {
       </dl>
       <p>For each level, the case owner is the fallback when no eligible recipient is configured. Assign escalation permissions in Roles and permissions. The version pinned to the ticket controls the timing.</p>
     </section>
-    <section class="panel structure-editor workflow-panel" aria-labelledby="published-policies">
+    <section v-if="!deadlines" class="panel structure-editor workflow-panel" aria-labelledby="published-policies">
       <h2 id="published-policies">Published versions</h2>
       <p>New tickets use the most specific published policy. Existing tickets keep their assigned version.</p>
       <ul class="record-list">
@@ -116,7 +138,7 @@ async function validateDraft() {
         </li>
       </ul>
     </section>
-    <section v-if="preview" class="panel structure-editor workflow-panel" aria-label="Published workflow preview">
+    <section v-if="preview && !deadlines" class="panel structure-editor workflow-panel" aria-label="Published workflow preview">
       <div class="section-heading"><h2>{{ preview.name }} · Version {{ preview.version }}</h2><button class="secondary" @click="preview = undefined">Close preview</button></div>
       <p>Reminder {{ preview.definition.reminder_minutes }} minutes before the deadline. Subsequent escalation levels are spaced {{ preview.definition.escalation_minutes }} business minutes apart.</p>
       <WorkflowDesigner :key="preview.id" :model-value="preview.definition.transitions" :edges="catalogue.edges" readonly />

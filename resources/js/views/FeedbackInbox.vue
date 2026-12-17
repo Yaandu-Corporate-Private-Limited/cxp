@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionDialog from '../components/ActionDialog.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
@@ -352,11 +353,11 @@ async function translate(reference: string) {
       <RouterLink v-if="canManageChannels" class="secondary workspace-action" to="/feedback-channels">Feedback channels</RouterLink>
     </div>
   </header>
-  <p v-if="error" role="alert" class="error">{{ error }}</p>
+  <p v-if="error && !intakeForm" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-  <form v-if="intakeForm" class="panel task-form workspace-reveal" @submit.prevent="submitEntry">
-    <h2>Record feedback</h2>
+  <ActionDialog v-if="intakeForm" title="Record feedback" :busy="busy" :error="error" @dismiss="intakeForm = false">
+  <form class="task-form" @submit.prevent="submitEntry">
     <p>Capture feedback received in person or by telephone. Open a case when follow-up is needed.</p>
     <div class="task-fields">
       <label>Source<select v-model="entry.source"><option value="manual">Staff entry</option><option value="telephone">Telephone</option></select></label>
@@ -380,6 +381,7 @@ async function translate(reference: string) {
     </fieldset>
     <div class="button-row"><button class="primary" :disabled="busy">{{ followUp ? 'Save feedback and open case' : 'Save feedback' }}</button><button type="button" class="secondary" @click="intakeForm = false">Cancel</button></div>
   </form>
+  </ActionDialog>
 
 
   <div v-if="!intakeForm" class="staff-feedback-split staff-inbox-split">

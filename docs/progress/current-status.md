@@ -34,3 +34,9 @@ The route inventory verifies classification and middleware coverage. Exhaustive 
 Apply the supplied HTML and PNG references to existing Vue workflows. Use bundled Inter for the default interface, preserve saved font choices and retain role-aware controls. Use existing scoped API responses only. Prototype-only controls and sample records are not product data. Local database verification and database-backed tests require MySQL per the current request. No schema or contract changes.
 
 Local preview clarification, 17 December 2026. Use the existing PostgreSQL Compose service locally and MySQL on the server. Local preview of 24d7d36 verified at http://localhost:8080/login. See staff-redesign-parity.md for deployment limits.
+
+## Full console reference review · 17 December 2026
+
+Extend the refresh to all 62 supplied reference states, including authentication, portal, system settings and operational actions. Preserve existing permissions and supported workflows. Use live read-only summaries for configuration owned by deployment. Do not invent approval actions, data or external integrations. Use a private disposable PostgreSQL cluster for synthetic QA and the existing Compose PostgreSQL service for the local preview.
+
+Local preview updated at http://localhost:8080/login using compose.preview.yaml. See [the reference review](../qa/console-reference-review.md) for screen mappings, QA results, mocked states and differences from the prototype. The existing backend limits some actions and configuration to read-only views. No external release.

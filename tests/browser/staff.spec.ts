@@ -28,7 +28,7 @@ async function openStaffScreen(page: Page, name: string) {
 
 test('staff sign-in and recovery are available by keyboard', async ({ page }, testInfo) => {
   await page.goto('/login')
-  await expect(page.getByRole('heading', { name: 'Staff sign-in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('textbox', { name: 'Work email' })).toBeFocused()
   const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
@@ -36,11 +36,11 @@ test('staff sign-in and recovery are available by keyboard', async ({ page }, te
   if (page.viewportSize()!.width <= 820) {
     const card = page.locator('.staff-entry-layout')
     const brand = page.getByRole('complementary', { name: 'Yaandu CX' })
-    await expect(brand.getByText('Give each case an owner')).toBeHidden()
+    await expect(brand.getByText('Every complaint has an owner')).toBeHidden()
     const [cardBox, brandBox, headingBox] = await Promise.all([
       card.boundingBox(),
       brand.boundingBox(),
-      page.getByRole('heading', { name: 'Staff sign-in' }).boundingBox(),
+      page.getByRole('heading', { name: 'Sign in' }).boundingBox(),
     ])
     const spaceBelowCard = page.viewportSize()!.height - cardBox!.y - cardBox!.height
     expect(Math.abs(cardBox!.y - spaceBelowCard)).toBeLessThan(24)
@@ -134,7 +134,7 @@ test.describe.serial('verified administrator workflow', () => {
     await page.getByLabel('Work email').fill('browser-' + testInfo.project.name + '@example.test')
     await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('heading', { name: 'Verify your sign-in' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Verify it’s you' })).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('mfa-challenge.png') })
     await page.getByRole('button', { name: 'Use a recovery code' }).click()
     await page.getByLabel('Recovery code').fill('synthetic-browser-recovery')
@@ -612,9 +612,12 @@ test.describe.serial('verified administrator workflow', () => {
         await expect(portal.getByRole('heading', { name: 'Your confirmation is needed' })).toBeVisible()
         await expect(portal.getByRole('region', { name: 'Your confirmation is needed' }).getByText('We reviewed your feedback and updated our handover process.')).toBeVisible()
         await expect(portal.getByText('Synthetic handover note.')).toHaveCount(0)
+        await portal.getByRole('button', { name: 'Send a message' }).click()
         await portal.getByRole('textbox', { name: 'Private reply', exact: true }).fill('Please review the remaining issue.')
         await portal.getByRole('button', { name: 'Send reply' }).click()
         await expect(portal.getByRole('status')).toHaveText('Reply recorded.')
+        await portal.getByRole('button', { name: 'Back to progress' }).click()
+        await portal.getByRole('button', { name: 'Review resolution' }).click()
         const partial = testInfo.project.name === 'tablet'
         await portal.getByRole('combobox', { name: 'Did this resolve your feedback?' }).selectOption(partial ? 'partly_resolved' : 'rejected')
         await portal.getByLabel('Reason for reopening').fill('The issue happened again.')

@@ -15,6 +15,8 @@ type Setup = {
   default_workflow: { name: string; version: number } | null
 }
 
+defineProps<{ industries: string[] }>()
+const industry = ref('')
 const route = useRoute()
 const setup = ref<Setup>()
 const error = ref('')
@@ -56,6 +58,7 @@ async function load() {
   error.value = ''
   try {
     setup.value = (await api.get<Setup>('/api/v1/operations/setup')).data
+    industry.value = setup.value.organisation.industry
   } catch (failure) {
     error.value = errorMessage(failure, 'Could not check setup. Try again.')
   } finally {
@@ -90,12 +93,16 @@ watch(index, async () => {
       <div>
         <section class="ui-card" aria-labelledby="setup-step">
           <p class="staff-record-meta">Step {{ index + 1 }} of {{ steps.length }}</p>
-          <h2 id="setup-step" ref="heading" tabindex="-1">{{ step.title }}</h2>
+          <h2 id="setup-step" ref="heading" tabindex="-1">{{ step.id === 'organisation' ? 'Choose your industry' : step.title }}</h2>
           <template v-if="step.id === 'administrator'">
             <p>Your administrator session has a verified authenticator. Review recovery codes and account security before sharing access with staff.</p>
           </template>
           <template v-else-if="step.id === 'organisation'">
-            <p>{{ setup.organisation.name }} · {{ setup.organisation.industry }} · {{ setup.organisation.timezone }}</p>
+            <p>Select an industry and review the change in organisation settings before saving.</p>
+            <div class="industry-options" role="group" aria-label="Choose your industry">
+              <button v-for="option in industries" :key="option" type="button" class="secondary" :aria-pressed="industry === option" @click="industry = option">{{ option }}</button>
+            </div>
+            <p><strong>{{ setup.organisation.name }}</strong> · {{ setup.organisation.industry }} · {{ setup.organisation.timezone }}</p>
             <p>Display name {{ setup.organisation.display_name || setup.organisation.name }}</p>
             <p>{{ setup.organisation.accent_colour ? 'Custom accent colour' : 'Default accent colour' }}</p>
           </template>
@@ -119,9 +126,9 @@ watch(index, async () => {
           </template>
           <template v-else>
             <p v-if="missing.length === 0">The core setup checks passed. Review pilot acceptance separately before going live.</p>
-          <ul v-else><li v-for="instruction in missing" :key="instruction">{{ instruction }}</li></ul>
+            <ul v-else><li v-for="instruction in missing" :key="instruction">{{ instruction }}</li></ul>
           </template>
-          <p><RouterLink class="ui-button ui-button--primary" :to="{ path: step.destination, query: { setup: step.id } }">{{ step.action }}</RouterLink></p>
+          <p><RouterLink class="ui-button ui-button--primary" :to="{ path: step.destination, query: { setup: step.id, industry: step.id === 'organisation' ? industry : undefined } }">{{ step.action }}</RouterLink></p>
         </section>
         <div class="setup-links">
           <RouterLink v-if="index > 0" :to="{ path: '/setup', query: { step: steps[index - 1].id } }">Previous step</RouterLink>
@@ -146,4 +153,7 @@ watch(index, async () => {
   .setup-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 24px; align-items: start; }
   .setup-steps { margin: 0; grid-template-columns: 1fr; }
 }
+.industry-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; margin-block: 18px; }
+.industry-options .secondary { text-align: left; min-height: 46px; }
+.industry-options .secondary[aria-pressed=true] { border: 2px solid var(--accent); color: var(--accent); background: var(--accent-soft); }
 </style>

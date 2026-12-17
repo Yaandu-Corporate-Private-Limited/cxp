@@ -18,6 +18,7 @@ const error = computed(() => updateError.value || fetchError.value)
 const reading = ref(false)
 const expanded = ref(new Set<string>())
 const activeTab = ref('unread')
+const groupedView = ref(true)
 const unread = computed(() => notices.value.filter(notice => notice.read_at === null))
 const tabs = computed(() => [
   { id: 'unread', label: 'Unread', count: unread.value.length },
@@ -34,7 +35,7 @@ const groups = computed(() => {
   })
   const grouped = new Map<string, { id: string; reference: string | null; context: WorkflowNotice; notices: WorkflowNotice[] }>()
   for (const notice of matching) {
-    const id = notice.ticket_reference ?? 'notice-' + notice.id
+    const id = groupedView.value && notice.ticket_reference ? notice.ticket_reference : 'notice-' + notice.id
     let group = grouped.get(id)
     if (!group) {
       group = { id, reference: notice.ticket_reference, context: notice, notices: [] }
@@ -107,6 +108,10 @@ onUnmounted(() => {
 <template>
   <PageHeader title="Workflow notices" description="Escalations and reminders, grouped by ticket.">
     <template #actions>
+      <div class="view-switch" role="group" aria-label="Notice layout">
+        <button type="button" :aria-pressed="!groupedView" @click="groupedView = false">List</button>
+        <button type="button" :aria-pressed="groupedView" @click="groupedView = true">By ticket</button>
+      </div>
       <button type="button" class="secondary" :disabled="!unread.length || reading" @click="markRead(unread.map(notice => notice.id))">Mark all as read</button>
     </template>
   </PageHeader>
@@ -117,7 +122,7 @@ onUnmounted(() => {
       <EmptyState v-else-if="loaded && !groups.length" title="No workflow notices." icon="bell" />
       <div v-else class="staff-casework-stack">
         <section v-for="group in groups" :key="group.id" class="ui-card staff-notice-group">
-          <header v-if="group.reference" class="staff-notice-context">
+          <header v-if="group.reference && groupedView" class="staff-notice-context">
             <div class="notice-group-heading">
               <h2>{{ group.context.ticket?.title ?? 'Ticket' }}</h2>
               <RouterLink :to="{ path: '/casework', query: { ticket: group.reference } }">Open ticket →</RouterLink>
@@ -138,6 +143,7 @@ onUnmounted(() => {
           </header>
           <ul class="record-list">
             <li v-for="notice in (expanded.has(group.id) ? group.notices : group.notices.slice(0, 3))" :key="notice.id" class="staff-notice-line">
+              <span v-if="!groupedView && notice.ticket">{{ notice.ticket.title }}</span>
               <strong>{{ notice.sla ? label(notice.sla.milestone) : label(notice.template) }}<template v-if="notice.sla?.level"> · Level {{ notice.sla.level }}</template></strong>
               <span>{{ notice.template === 'sla_breached' ? 'Deadline breached' : notice.message }}</span>
               <time :datetime="notice.created_at">{{ formatDate(notice.created_at) }}</time>

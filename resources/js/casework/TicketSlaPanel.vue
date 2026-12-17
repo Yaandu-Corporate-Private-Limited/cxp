@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionDialog from '../components/ActionDialog.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '../session'
 import { useStaffDate } from '../staff-display'
@@ -19,6 +20,7 @@ const timeline = computed(() => sla.value?.timers.map(timer => ({
   datetime: timer.due_at ?? undefined, time: timer.due_at ? formatDate(timer.due_at) : undefined,
   tone: timing(timer) === 'Overdue' ? 'danger' as const : timer.state === 'completed' ? 'success' as const : 'neutral' as const,
 })) ?? [])
+const exceptionOpen = ref(false)
 const sla = ref<Sla>()
 const error = ref('')
 const notice = ref('')
@@ -80,6 +82,7 @@ async function requestException() {
     action: selectedTimer.value.state === 'paused' ? 'resume' : 'pause',
     reason: exceptionReason.value,
   })) {
+    exceptionOpen.value = false
     exceptionTimer.value = undefined
     exceptionReason.value = ''
   }
@@ -121,7 +124,9 @@ function timing(timer: Timer) {
         <label>Milestone note <textarea v-model="milestoneReason" maxlength="1000" rows="2" required></textarea></label>
         <button class="secondary" :disabled="busy">Record milestone</button>
       </form>
-      <form v-if="sla.can_work && exceptionTimers.length" class="structure-editor" @submit.prevent="requestException">
+      <button v-if="sla.can_work && exceptionTimers.length" type="button" class="secondary" @click="exceptionOpen = true">Pause or resume a deadline</button>
+      <ActionDialog v-if="exceptionOpen && sla.can_work" title="Request a timer exception" :busy="busy" :error="error" @dismiss="exceptionOpen = false">
+      <form class="structure-editor" @submit.prevent="requestException">
         <label>Timer exception
           <select v-model="exceptionTimer" required>
             <option :value="undefined" disabled>Select a timer</option>
@@ -131,6 +136,7 @@ function timing(timer: Timer) {
         <label>Exception reason <textarea v-model="exceptionReason" rows="2" maxlength="1000" required></textarea></label>
         <button class="secondary" :disabled="busy || !selectedTimer">Request exception</button>
       </form>
+      </ActionDialog>
       <template v-if="sla.exceptions.length">
         <h4>Timer exceptions</h4>
         <ul class="record-list">

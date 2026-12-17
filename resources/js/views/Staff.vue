@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionDialog from '../components/ActionDialog.vue'
 import { useStaffDate } from '../staff-display'
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -303,7 +304,7 @@ const actionGroups: Record<string, string> = {
 }
 const permissionMatrix = computed(() => permissionModules.value.map(module => ({
   module,
-  cells: actions.map(group => permissionPool.value.filter(permission => {
+  cells: actions.map(group => (roleDraft.value ? filteredPermissions.value : permissionPool.value).filter(permission => {
     const [owner, action = ''] = permission.split('.')
     return owner === module && (actionGroups[action.split('_')[0]!] ?? 'Other') === group
   })),
@@ -656,12 +657,24 @@ function selectMember(member: Member) {
           <label><span class="sr-only">Filter permission module</span><select v-model="permissionModule"><option value="">All modules</option><option v-for="module in permissionModules" :key="module" :value="module">{{ modules[module] ?? module }}</option></select></label>
         </div>
         <p v-if="!filteredPermissions.length" class="staff-meta">No permissions match these filters.</p>
-        <div v-else class="role-permission-options">
-          <label v-for="permission in filteredPermissions" :key="permission" class="check-label">
-            <input v-model="roleDraft.permissions" type="checkbox" :value="permission">
-            {{ permissionLabel(permission) }}
-          </label>
+        <div v-else class="role-matrix-scroll editable-matrix" tabindex="0" role="region" aria-label="Editable permissions">
+          <table>
+            <thead><tr><th scope="col">Module</th><th v-for="action in actions" :key="action" scope="col">{{ action }}</th></tr></thead>
+            <tbody>
+              <tr v-for="row in permissionMatrix.filter(item => item.cells.some(cell => cell.length))" :key="row.module">
+                <th scope="row">{{ modules[row.module] ?? row.module }}</th>
+                <td v-for="(cell, index) in row.cells" :key="index">
+                  <span v-if="!cell.length" aria-hidden="true">—</span>
+                  <label v-for="permission in cell" :key="permission" class="check-label" :title="permissionLabel(permission)">
+                    <input v-model="roleDraft.permissions" type="checkbox" :value="permission" :aria-label="permissionLabel(permission)">
+                    <span v-if="cell.length > 1 || actions[index] === 'Other'">{{ permission.split('.').slice(1).join(' ').replaceAll('_', ' ') }}</span>
+                  </label>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+        <p class="role-guidance">Review the scope and permissions before saving. Changes affect everyone assigned this role.</p>
       </fieldset>
       <div class="button-row role-actions">
         <button class="primary" :disabled="busy || !roleDraft.permissions.length">Save role</button>
@@ -699,7 +712,8 @@ function selectMember(member: Member) {
         <p v-else-if="activeRoleGrants" id="role-deletion-blocker" class="role-guidance">
           Revoke this role’s {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }} in the staff directory before removing it. To move an assignment, grant the replacement role first.
         </p>
-        <div v-if="deletingRole === activeRole" class="role-confirm" role="group" aria-label="Confirm role deletion">
+        <ActionDialog v-if="deletingRole === activeRole" title="Confirm role change" :error="error" :busy="busy" @dismiss="deletingRole = ''">
+        <div class="role-confirm" role="group" aria-label="Confirm role deletion">
           <strong>{{ customRoles[activeRole] ? 'Delete' : 'Retire' }} {{ roleLabel(activeRole) }}?</strong>
           <p>This permanently removes the role from the list of available roles.</p>
           <div class="button-row">
@@ -707,6 +721,7 @@ function selectMember(member: Member) {
             <button type="button" class="ui-button ui-button--danger" :disabled="busy || activeRoleGrants > 0" @click="deleteRole">{{ customRoles[activeRole] ? 'Confirm deletion' : 'Confirm retirement' }}</button>
           </div>
         </div>
+        </ActionDialog>
       <div class="role-matrix-scroll" tabindex="0" aria-label="Permission matrix scroll area">
         <table aria-label="Permissions for selected role">
           <thead><tr><th scope="col">Module</th><th v-for="action in actions" :key="action" scope="col">{{ action }}</th></tr></thead>
@@ -766,8 +781,6 @@ function selectMember(member: Member) {
 .role-fields, .role-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
 .role-fieldset { min-width: 0; }
 .role-filters { margin-block: .5rem; }
-.role-permission-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .35rem .75rem; padding: 0; max-block-size: 16rem; overflow-y: auto; }
-.role-permission-options > * { margin: 0; padding: .375rem; overflow-wrap: anywhere; }
 .role-browser { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); }
 .role-picker { display: grid; align-content: start; border-inline-end: 1px solid var(--border); }
 .role-picker-group h3 { display: flex; justify-content: space-between; gap: .5rem; padding: .65rem .7rem; background: var(--surface-raised); margin: 0; font-size: .875rem; }

@@ -119,13 +119,18 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
 </script>
 
 <template>
-  <div class="structure-editor">
-    <h1>Improvement plans</h1>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+  <div class="structure-editor improvement-page">
+    <header class="ui-page-header"><div>
+      <h1>Improvement plans</h1>
+      <p>Link related tickets, record corrective actions and check their effectiveness.</p>
+    </div>
+
     <div class="button-row">
       <button v-if="categories.length" class="primary" :aria-expanded="creating" @click="creating = !creating">New improvement plan</button>
     </div>
+    </header>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
     <form v-if="creating" class="panel structure-editor" @submit.prevent="create">
       <h2>New corrective and preventive action plan</h2>
       <label>Plan title <input v-model="draft.title" maxlength="140" required></label>
@@ -149,7 +154,12 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
         <h2 id="improvement-heading" ref="heading" tabindex="-1">{{ selected.title }}</h2>
         <button class="secondary" @click="selected = undefined">Close plan</button>
       </div>
-      <p>{{ label(selected.state) }} · {{ selected.window_days }} days per comparison window</p>
+      <div class="plan-summary">
+        <div><small>Progress</small><strong>{{ label(selected.state) }}</strong></div>
+        <div><small>Linked tickets</small><strong>{{ selected.tickets.length }}</strong></div>
+        <div><small>Actions complete</small><strong>{{ selected.actions.filter(item => item.completed_at).length }} / {{ selected.actions.length }}</strong></div>
+        <div><small>Comparison window</small><strong>{{ selected.window_days }} days</strong></div>
+      </div>
       <p>{{ selected.cohort.branch }} · {{ selected.cohort.department }} · {{ selected.cohort.category }}</p>
       <p><code>{{ selected.reference }}</code></p>
       <RouterLink v-if="session.staff?.features.management_assistant" :to="{ path: '/management-assistant', query: { plan: selected.reference } }">Ask about this plan</RouterLink>

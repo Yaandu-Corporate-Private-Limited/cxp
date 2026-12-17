@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 
 type Hours = Record<string, { opens: string; closes: string }>
@@ -62,7 +64,7 @@ function hierarchy<T extends { id: number; parent_id: number | null }>(records: 
 const branchRows = computed(() => view.value === 'hierarchy' ? hierarchy(branches.value) : branches.value.map(record => ({ record, depth: 0 })))
 const departmentRows = computed(() => view.value === 'hierarchy' ? hierarchy(visibleDepartments.value) : visibleDepartments.value.map(record => ({ record, depth: 0 })))
 
-const tab = ref<'departments' | 'categories'>('departments')
+const tab = ref<'departments' | 'categories'>(useRoute().query.section === 'categories' ? 'categories' : 'departments')
 const search = ref('')
 const page = ref(1)
 const pageSize = 8
@@ -197,13 +199,14 @@ async function save() {
 
 <template>
   <header class="queue-heading">
-    <h1>Organisation structure</h1>
+    <h1>{{ tab === 'categories' ? 'Categories and taxonomy' : 'Organisation structure' }}</h1>
     <div class="button-row">
       <button v-if="canExport" class="secondary" type="button" aria-label="Download branch and department list" @click="download">Export CSV</button>
       <button v-if="manager" class="primary" type="button" @click="open('branch')">Add branch</button>
     </div>
   </header>
   <p v-if="loading" role="status">Loading organisation structure…</p>
+  <OrganisationTabs v-if="manager" />
   <p v-if="error && !editor" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 

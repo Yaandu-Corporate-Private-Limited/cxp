@@ -48,6 +48,13 @@ const reportSections = [
 type Section = (typeof reportSections)[number]['key'] | 'records'
 const section = computed<Section>(() => route.query.metric ? 'records'
   : reportSections.find(item => item.key === route.query.view)?.key ?? 'overview')
+const validationTabs = [
+  { key: 'pending', title: 'Awaiting confirmation' },
+  { key: 'confirmed', title: 'Confirmed' },
+  { key: 'rejected', title: 'Rejected or partial' },
+  { key: 'unverified', title: 'Unverified' },
+]
+const validationQueue = computed(() => validationTabs.some(tab => route.query.metric === 'validation_' + tab.key))
 const filtersOpen = ref(false)
 const sectionHeading = ref<HTMLElement>()
 const metricSearch = ref('')
@@ -298,7 +305,7 @@ async function exportRows() {
 <template>
   <div class="reports-page" :aria-busy="loading">
     <div class="report-heading">
-      <h1>Reports and actions</h1>
+      <h1>{{ validationQueue ? 'Customer validation' : 'Reports and actions' }}</h1>
       <details class="report-tools">
         <summary class="secondary">Report tools</summary>
         <div class="report-tool-list">
@@ -313,6 +320,13 @@ async function exportRows() {
         <a :href="href" :aria-current="section === item.key ? 'page' : undefined" @click="navigate">{{ item.title }}</a>
       </RouterLink>
       <span v-if="section === 'records'" aria-current="page">Records</span>
+    </nav>
+    <nav v-if="validationQueue" class="configuration-tabs" aria-label="Customer validation">
+      <RouterLink v-for="{ key, title } in validationTabs" :key="key"
+        :to="{ path: '/reports', query: { ...route.query, metric: 'validation_' + key } }"
+        :class="{ current: route.query.metric === 'validation_' + key }">
+        {{ title }}
+      </RouterLink>
     </nav>
     <div v-if="summary" class="report-scope">
       <ul aria-label="Applied report filters"><li v-for="scope in activeScope" :key="scope">{{ scope }}</li></ul>
