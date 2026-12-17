@@ -79,50 +79,55 @@ watch(index, async () => {
     <p v-if="nextRequiredStep && nextRequiredStep.id !== step.id">
       <RouterLink class="secondary" :to="{ path: '/setup', query: { step: nextRequiredStep.id } }">Continue setup</RouterLink>
     </p>
-    <nav aria-label="Setup steps">
-      <ol class="setup-steps">
-        <li v-for="item in steps" :key="item.id">
-          <RouterLink :to="{ path: '/setup', query: { step: item.id } }" :aria-current="item.id === step.id ? 'step' : undefined">{{ item.title }}<span v-if="stepStatus[item.id]" class="setup-step-status">{{ stepStatus[item.id] }}</span></RouterLink>
-        </li>
-      </ol>
-    </nav>
-    <section class="panel" aria-labelledby="setup-step">
-      <h2 id="setup-step" ref="heading" tabindex="-1">{{ step.title }}</h2>
-      <template v-if="step.id === 'administrator'">
-        <p>Your administrator session has a verified authenticator. Review recovery codes and account security before sharing access with staff.</p>
-      </template>
-      <template v-else-if="step.id === 'organisation'">
-        <p>{{ setup.organisation.name }} · {{ setup.organisation.industry }} · {{ setup.organisation.timezone }}</p>
-        <p>Display name {{ setup.organisation.display_name || setup.organisation.name }}</p>
-        <p>{{ setup.organisation.accent_colour ? 'Custom accent colour' : 'Default accent colour' }}</p>
-      </template>
-      <template v-else-if="step.id === 'structure'">
-        <p>{{ setup.active_branches }} active branches · {{ setup.active_departments }} active departments</p>
-        <p>Create a branch, add departments, or select a branch and apply an industry template.</p>
-      </template>
-      <template v-else-if="step.id === 'channels'">
-        <p>{{ setup.active_channels }} active QR or website channels</p>
-        <p>Direct feedback is available when a branch is active. Configure separate channels for QR codes or embedded website forms.</p>
-      </template>
-      <template v-else-if="step.id === 'services'">
-        <p>Email transport {{ setup.mail_transport || 'Unspecified' }}</p>
-        <p>Feedback classification {{ setup.classification_enabled ? (setup.classifier_service ? 'uses the configured service' : 'uses local rules') : 'is disabled' }}.</p>
-        <p>The deployment operator configures email and classifier settings in the application environment.</p>
-      </template>
-      <template v-else-if="step.id === 'workflow'">
-        <p v-if="setup.default_workflow">{{ setup.default_workflow.name }} · Version {{ setup.default_workflow.version }}</p>
-        <p v-else>No default workflow is published.</p>
-        <p>Review transitions, approvers, deadlines and escalation levels before publishing.</p>
-      </template>
-      <template v-else>
-        <p v-if="missing.length === 0">The core setup checks passed. Review pilot acceptance separately before going live.</p>
-        <ul v-else><li v-for="instruction in missing" :key="instruction">{{ instruction }}</li></ul>
-      </template>
-      <p><RouterLink :to="{ path: step.destination, query: { setup: step.id } }">{{ step.action }}</RouterLink></p>
-    </section>
-    <div class="setup-links">
-      <RouterLink v-if="index > 0" :to="{ path: '/setup', query: { step: steps[index - 1].id } }">Previous step</RouterLink>
-      <RouterLink v-if="index < steps.length - 1" :to="{ path: '/setup', query: { step: steps[index + 1].id } }">Next step</RouterLink>
+    <div class="setup-layout">
+      <nav aria-label="Setup steps">
+        <ol class="setup-steps">
+          <li v-for="item in steps" :key="item.id">
+            <RouterLink :to="{ path: '/setup', query: { step: item.id } }" :aria-current="item.id === step.id ? 'step' : undefined">{{ item.title }}<span v-if="stepStatus[item.id]" class="setup-step-status">{{ stepStatus[item.id] }}</span></RouterLink>
+          </li>
+        </ol>
+      </nav>
+      <div>
+        <section class="ui-card" aria-labelledby="setup-step">
+          <p class="staff-record-meta">Step {{ index + 1 }} of {{ steps.length }}</p>
+          <h2 id="setup-step" ref="heading" tabindex="-1">{{ step.title }}</h2>
+          <template v-if="step.id === 'administrator'">
+            <p>Your administrator session has a verified authenticator. Review recovery codes and account security before sharing access with staff.</p>
+          </template>
+          <template v-else-if="step.id === 'organisation'">
+            <p>{{ setup.organisation.name }} · {{ setup.organisation.industry }} · {{ setup.organisation.timezone }}</p>
+            <p>Display name {{ setup.organisation.display_name || setup.organisation.name }}</p>
+            <p>{{ setup.organisation.accent_colour ? 'Custom accent colour' : 'Default accent colour' }}</p>
+          </template>
+          <template v-else-if="step.id === 'structure'">
+            <p>{{ setup.active_branches }} active branches · {{ setup.active_departments }} active departments</p>
+            <p>Create a branch, add departments, or select a branch and apply an industry template.</p>
+          </template>
+          <template v-else-if="step.id === 'channels'">
+            <p>{{ setup.active_channels }} active QR or website channels</p>
+            <p>Direct feedback is available when a branch is active. Configure separate channels for QR codes or embedded website forms.</p>
+          </template>
+          <template v-else-if="step.id === 'services'">
+            <p>Email transport {{ setup.mail_transport || 'Unspecified' }}</p>
+            <p>Feedback classification {{ setup.classification_enabled ? (setup.classifier_service ? 'uses the configured service' : 'uses local rules') : 'is disabled' }}.</p>
+            <p>The deployment operator configures email and classifier settings in the application environment.</p>
+          </template>
+          <template v-else-if="step.id === 'workflow'">
+            <p v-if="setup.default_workflow">{{ setup.default_workflow.name }} · Version {{ setup.default_workflow.version }}</p>
+            <p v-else>No default workflow is published.</p>
+            <p>Review transitions, approvers, deadlines and escalation levels before publishing.</p>
+          </template>
+          <template v-else>
+            <p v-if="missing.length === 0">The core setup checks passed. Review pilot acceptance separately before going live.</p>
+          <ul v-else><li v-for="instruction in missing" :key="instruction">{{ instruction }}</li></ul>
+          </template>
+          <p><RouterLink class="ui-button ui-button--primary" :to="{ path: step.destination, query: { setup: step.id } }">{{ step.action }}</RouterLink></p>
+        </section>
+        <div class="setup-links">
+          <RouterLink v-if="index > 0" :to="{ path: '/setup', query: { step: steps[index - 1].id } }">Previous step</RouterLink>
+          <RouterLink v-if="index < steps.length - 1" :to="{ path: '/setup', query: { step: steps[index + 1].id } }">Next step</RouterLink>
+        </div>
+      </div>
     </div>
   </template>
 </template>
@@ -134,4 +139,11 @@ watch(index, async () => {
 .setup-step-status { font-size: .8125rem; color: var(--muted); }
 .setup-steps [aria-current=step] { font-weight: 700; }
 .setup-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
+.setup-steps { list-style: none; }
+.setup-steps [aria-current=step] { border-color: var(--accent); }
+.setup-links { justify-content: space-between; }
+@media (min-width: 950px) {
+  .setup-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 24px; align-items: start; }
+  .setup-steps { margin: 0; grid-template-columns: 1fr; }
+}
 </style>

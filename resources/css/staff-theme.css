@@ -10,10 +10,14 @@
 }
 
 :root {
-  --staff-font: "Montserrat Variable", "Noto Sans Tamil", Inter, system-ui, sans-serif;
+  --staff-font: Inter, "Noto Sans Tamil", system-ui, sans-serif;
   --staff-nav-font-size: .875rem;
   --staff-nav-font-weight: 600;
   --staff-nav-line-height: 1.35;
+}
+
+[data-staff-font="montserrat"] {
+  --staff-font: "Montserrat Variable", "Noto Sans Tamil", sans-serif;
 }
 
 [data-staff-font="system"] {

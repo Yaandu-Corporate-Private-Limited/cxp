@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../session'
 import { label } from '../casework/types'
 import { feedbackSourceIcon, priorityTone, shortReference, useStaffDate } from '../staff-display'
@@ -17,7 +17,7 @@ import PageHeader from './staff-ui/PageHeader.vue'
 import Ring from './staff-ui/Ring.vue'
 import StatusBadge from './staff-ui/StatusBadge.vue'
 
-const props = defineProps<{ name: string; branch?: string; canViewReports: boolean }>()
+const props = defineProps<{ name: string; mobile: boolean; branch?: string; canViewReports: boolean }>()
 type Metric = { key: string; label: string; count: number }
 type WorkCase = { reference: string; title: string; priority: string }
 type Feedback = { reference: string; preview: string; priority: string; source: string; created_at: string }
@@ -28,6 +28,7 @@ type Deadline = { reference: string; title: string; department: string; assignee
 const noticeFeed = useWorkflowNotices()
 const formatDate = useStaffDate()
 const feedback = ref<Feedback[]>()
+const assignedCount = ref<string>()
 const cases = ref<WorkCase[]>()
 const deadlines = ref<Deadline[]>()
 const metrics = ref<Metric[]>()
@@ -49,10 +50,14 @@ const greeting = computed(() => {
   return 'Good evening'
 })
 const currentDate = computed(() => formatDate(new Date().toISOString()).split(',')[0])
-const dashboardCards = computed(() => cards.flatMap(card => {
+const availableCards = computed(() => cards.flatMap(card => {
   const metric = metrics.value?.find(item => item.key === card.key)
   return metric ? [{ ...card, ...metric }] : []
 }))
+const ticketReports = computed(() => availableCards.value.filter(card => card.key.startsWith('tickets_')))
+const dashboardCards = computed(() => props.mobile
+  ? availableCards.value.filter(card => !ticketReports.value.includes(card))
+  : availableCards.value)
 const onTime = computed(() => {
   const open = metrics.value?.find(item => item.key === 'tickets_open')?.count
   const overdue = metrics.value?.find(item => item.key === 'tickets_overdue')?.count
@@ -103,6 +108,14 @@ async function loadDeadlines() {
     .sort((a, b) => b.level - a.level || b.milestones - a.milestones)
 }
 
+watch(() => props.mobile, mobile => {
+  if (mobile && assignedCount.value === undefined) {
+    void api.get<{ data: unknown[]; has_more: boolean }>('/api/v1/tickets', { params: { mine: 1, active: 1 } })
+      .then(({ data }) => { assignedCount.value = String(data.data.length) + (data.has_more ? '+' : '') })
+      .catch(() => { /* Keep the ticket link available without a count. */ })
+  }
+}, { immediate: true })
+
 onMounted(() => {
   void api.get<{ data: Feedback[]; intake_branches: number[] }>('/api/v1/feedback')
     .then(({ data }) => { feedback.value = data.data.slice(0, 4); canIntake.value = data.intake_branches.length > 0 })
@@ -119,7 +132,7 @@ onMounted(() => {
 
 <template>
   <div class="staff-workday">
-    <PageHeader title="Staff workspace" :description="[greeting + ', ' + name, currentDate, branch].filter(Boolean).join(' · ')">
+    <PageHeader context="Staff workspace" :title="greeting + ', ' + name.split(' ')[0]" :description="[currentDate, branch].filter(Boolean).join(' · ')">
       <template #actions>
         <RouterLink v-if="canCreate" class="ui-button ui-button--secondary" :to="{ path: '/casework', query: { view: 'cases', create: '1' } }"><Icon name="plus" />Create case</RouterLink>
         <RouterLink v-if="canIntake" class="ui-button ui-button--primary" :to="{ path: '/feedback-inbox', query: { record_new: '1' } }"><Icon name="plus" />Record feedback</RouterLink>
@@ -147,6 +160,15 @@ onMounted(() => {
       </li>
     </ul>
 
+    <section v-if="mobile" class="ui-card mobile-assigned">
+      <h2>Tickets assigned to me</h2>
+      <strong v-if="assignedCount">{{ assignedCount }}</strong>
+      <RouterLink class="ui-button ui-button--primary" :to="{ path: '/casework', query: { view: 'tickets', mine: '1', active: '1' } }">Open my tickets</RouterLink>
+      <RouterLink v-for="report in ticketReports" :key="report.key"
+        :to="{ path: '/reports', query: { ...period, metric: report.key } }">
+        {{ report.label }} ({{ report.count }}) →
+      </RouterLink>
+    </section>
     <div class="staff-workday-grid">
       <div class="staff-b3-stack">
         <Card aria-label="Escalations and updates">

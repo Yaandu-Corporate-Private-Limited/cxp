@@ -40,20 +40,23 @@ const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
+const previewAccent = computed(() => {
+  const colour = settings.value?.accent_colour
+  return colour && /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#4f46e5'
+})
 const settingsOptions = ref<SettingsOptions | null>(null)
 const timezone = computed(() => settings.value?.timezone)
 const displayZone = computed(() => timezone.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
 provide(staffTimezone, timezone)
-const theme = computed(() => {
-  const brand = session.staff?.branding
-  const hex = brand?.accent_colour
+const theme = computed(() => accentTheme(session.staff?.branding.accent_colour))
+function accentTheme(hex?: string | null) {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return {}
   const channels = hex.slice(1).match(/../g)!.map(value => parseInt(value, 16) / 255)
   const luminance = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
   const dark = luminance[0]! * 0.2126 + luminance[1]! * 0.7152 + luminance[2]! * 0.0722 > 0.183
   const accent = dark ? `color-mix(in srgb, ${hex} 43%, black)` : hex
   return { '--accent': accent, '--accent-hover': `color-mix(in srgb, ${accent} 85%, black)`, '--accent-soft': `color-mix(in srgb, ${hex} 12%, white)` }
-})
+}
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
 const page = computed(() => route.path)
@@ -419,7 +422,6 @@ function revoke() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
-          <p v-if="loaded && session.staff.verified" class="staff-record-meta">Time zone: {{ displayZone }}</p>
           <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
             <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
           </p>
@@ -444,51 +446,73 @@ function revoke() {
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
           <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
           <template v-else-if="page === '/settings'">
-            <h1>Organisation settings</h1>
-            <form v-if="settings && settingsOptions" class="panel workspace-surface settings-fields" @submit.prevent="saveSettings">
-              <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
-              <label>Industry
-                <select v-model="settings.industry" required>
-                  <option v-for="industry in settingsOptions.industries" :key="industry" :value="industry">{{ industry }}</option>
-                </select>
-              </label>
-              <label>Time zone
-                <select v-model="settings.timezone" required>
-                  <option v-for="timezone in settingsOptions.timezones" :key="timezone" :value="timezone">
-                    {{ timezone === 'Asia/Kolkata' ? 'India Standard Time (Asia/Kolkata)' : timezone.replaceAll('_', ' ') }}
-                  </option>
-                </select>
-              </label>
-              <label>Default locale
-                <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
-              </label>
-              <label>Address <textarea v-model="settings.address" rows="3" maxlength="500"></textarea></label>
-              <label>Website <input v-model="settings.website" type="url" maxlength="255" placeholder="https://example.org"></label>
-              <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
-              <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
-              <label>Staff interface font
-                <select v-model="settings.font"><option :value="null">Montserrat (default)</option><option v-if="settings.font === 'montserrat'" value="montserrat">Montserrat (saved preference)</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
-              </label>
-              <div class="settings-logo">
-                <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">
-                <label>Organisation logo <input type="file" accept="image/png,image/jpeg,image/webp" @change="selectLogo"></label>
-                <p class="form-help">PNG, JPEG or WebP, up to 256 KB.</p>
-                <button v-if="settings.logo" type="button" class="secondary" @click="settings.logo = null">Remove logo</button>
-              </div>
-              <label>Brand display name <input v-model="settings.display_name" maxlength="120"></label>
-              <label>Brand accent colour
-                <input v-model="settings.accent_colour" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">
-              </label>
-              <button class="primary" :disabled="busy">Save settings</button>
-            </form>
+            <header class="ui-page-header">
+              <div><h1>Organisation settings</h1><p>Identity, local time and customer-facing branding.</p></div>
+              <button v-if="settings && settingsOptions" form="organisation-profile" class="primary" :disabled="busy">Save settings</button>
+            </header>
+            <div v-if="settings && settingsOptions" class="profile-layout">
+              <form id="organisation-profile" class="ui-card settings-fields" @submit.prevent="saveSettings">
+                <h2>Organisation profile</h2>
+                <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
+                <label>Industry
+                  <select v-model="settings.industry" required>
+                    <option v-for="industry in settingsOptions.industries" :key="industry" :value="industry">{{ industry }}</option>
+                  </select>
+                </label>
+                <label>Time zone
+                  <select v-model="settings.timezone" required>
+                    <option v-for="timezone in settingsOptions.timezones" :key="timezone" :value="timezone">
+                      {{ timezone === 'Asia/Kolkata' ? 'India Standard Time (Asia/Kolkata)' : timezone.replaceAll('_', ' ') }}
+                    </option>
+                  </select>
+                </label>
+                <label>Default locale
+                  <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
+                </label>
+                <h2>Contact details</h2>
+                <label>Address <textarea v-model="settings.address" rows="3" maxlength="500"></textarea></label>
+                <label>Website <input v-model="settings.website" type="url" maxlength="255" placeholder="https://example.org"></label>
+                <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
+                <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
+                <h2>Branding</h2>
+                <label>Staff interface font
+                  <select v-model="settings.font"><option :value="null">Inter (default)</option><option value="montserrat">Montserrat</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
+                </label>
+                <div class="settings-logo">
+                  <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">
+                  <label>Organisation logo <input type="file" accept="image/png,image/jpeg,image/webp" @change="selectLogo"></label>
+                  <p class="form-help">PNG, JPEG or WebP, up to 256 KB.</p>
+                  <button v-if="settings.logo" type="button" class="secondary" @click="settings.logo = null">Remove logo</button>
+                </div>
+                <label>Brand display name <input v-model="settings.display_name" maxlength="120"></label>
+                <label>Brand accent colour
+                  <input v-model="settings.accent_colour" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">
+                </label>
+              </form>
+              <aside class="ui-card brand-preview" :style="accentTheme(previewAccent)" aria-label="Brand preview">
+                <h2>Brand preview</h2>
+                <div>
+                  <strong><img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="">{{ settings.display_name || settings.name }}</strong>
+                  <p>Tell us about your visit</p>
+                  <span class="preview-field">Your feedback</span>
+                  <span class="preview-submit">Send feedback</span>
+                </div>
+                <p>Accent colour <code>{{ previewAccent }}</code></p>
+              </aside>
+            </div>
             <p v-else-if="!error">Sign in with administrator multi-factor authentication to manage this installation.</p>
           </template>
           <template v-else-if="page === '/account'">
-            <h1>My account</h1>
+            <header class="ui-page-header">
+              <div><h1>My account</h1><p>Profile, notifications and sign-in security.</p></div>
+            </header>
             <div class="account-workspace">
               <section class="panel workspace-surface">
                 <h2>Security</h2>
-                <p>{{ session.staff.email }}</p>
+                <div class="account-identity">
+                  <span class="staff-avatar" aria-hidden="true">{{ initials }}</span>
+                  <div><strong>{{ session.staff.name }}</strong><small>{{ session.staff.email }}</small></div>
+                </div>
                 <form v-if="!session.staff.mfaEnabled && !secret" @submit.prevent="enrol">
                   <label>Confirm your password <input v-model="password" type="password" autocomplete="current-password" required></label>
                   <button class="primary" :disabled="busy">Set up an authenticator</button>
@@ -500,7 +524,7 @@ function revoke() {
                   <button class="primary" :disabled="busy">Confirm authenticator</button>
                 </form>
                 <template v-else>
-                  <p>Authenticator enabled.</p>
+                  <p class="account-verified">Authenticator enabled.</p>
                   <button v-if="session.staff.verified" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
                 </template>
                 <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
@@ -540,10 +564,11 @@ function revoke() {
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
             <template v-else>
-              <DailyWork :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
+              <DailyWork :mobile="isMobile" :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
             </template>
           </template>
         </template>
+          <p v-if="loaded && session.staff?.verified" class="staff-record-meta">Time zone: {{ displayZone }}</p>
       </main>
     </div>
   </div>

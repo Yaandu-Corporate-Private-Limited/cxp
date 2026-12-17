@@ -409,7 +409,7 @@ function closeTicket() {
 
 <template>
   <div v-if="!selectedTicket" class="queue-heading">
-    <h1 ref="queueHeading" tabindex="-1">{{ detail ? 'Case detail' : view === 'cases' ? 'Cases' : 'Tickets' }}</h1>
+    <h1 ref="queueHeading" tabindex="-1">{{ detail ? 'Case detail' : view === 'cases' ? 'Cases' : view === 'kanban' ? 'Tickets board' : 'Tickets' }}</h1>
     <button v-if="view === 'cases' && visibleBranches.length && !detail && !selectedTicket && !creating" class="primary" @click="startCase">Create case</button>
   </div>
   <div v-if="view !== 'cases' && !detail && !selectedTicket" class="view-switch" role="group" aria-label="Ticket view">
@@ -561,7 +561,9 @@ function closeTicket() {
         <ul v-else class="record-list">
           <li v-for="ticket in lane.rows" :key="ticket.reference">
             <button class="text-button feedback-message" @click="openTicket(ticket.reference)">{{ ticket.title }}</button>
-            <span>{{ ticket.department }}</span>
+            <small class="staff-record-meta">{{ shortReference('TKT', ticket.reference) }} · {{ ticket.department }}</small>
+            <StatusBadge :label="label(ticket.priority)" :tone="priorityTone(ticket.priority)" />
+            <span class="staff-assignment"><Avatar :name="ticket.assignee" />{{ ticket.assignee ?? 'Unassigned' }}</span>
           </li>
         </ul>
       </section>

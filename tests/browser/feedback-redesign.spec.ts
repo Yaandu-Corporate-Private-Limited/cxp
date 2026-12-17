@@ -23,7 +23,12 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   await page.getByRole('button', { name: 'Verify' }).click()
 
   await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Performance snapshot' }).getByRole('listitem')).toHaveCount(4)
+  const compactWorkspace = (page.viewportSize()?.width ?? 1024) < 768
+  await expect(page.getByRole('list', { name: 'Performance snapshot' }).getByRole('listitem')).toHaveCount(compactWorkspace ? 2 : 4)
+  if (compactWorkspace) {
+    await expect(page.getByRole('link', { name: 'Open my tickets' })).toBeVisible()
+    await expect(page.locator('.mobile-assigned a[href*="metric=tickets_"]')).toHaveCount(2)
+  }
   await expect(page.getByRole('region', { name: 'Latest feedback', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'My cases', exact: true })).toBeVisible()
   expect(await overflow()).toBe(true)

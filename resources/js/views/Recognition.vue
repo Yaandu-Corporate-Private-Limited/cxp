@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useStaffDate } from '../staff-display'
-import { nextTick, onMounted, ref } from 'vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../session'
 import { caseError, label } from '../casework/types'
@@ -19,6 +20,11 @@ type Detail = {
 }
 const base = '/api/v1/recognition'
 const rows = ref<Row[]>([])
+const stages = ['All', 'Suggested', 'Nominated', 'Verified', 'Approved', 'Rejected']
+const stage = ref('All')
+const filteredRows = computed(() => rows.value.filter(row =>
+  stage.value === 'All' || (row.state ?? 'suggested') === stage.value.toLowerCase()
+))
 const mine = ref<{ topic: string; created_at: string }[]>([])
 const detail = ref<Detail>()
 const heading = ref<HTMLElement>()
@@ -102,7 +108,9 @@ function decide(action: 'verify' | 'approve' | 'reject') {
 </script>
 
 <template>
-  <h1>Recognition</h1>
+  <header class="ui-page-header">
+    <div><h1>Recognition centre</h1><p>Review nominations and verify the source before approval.</p></div>
+  </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="loading" role="status">Loading recognition…</p>
@@ -153,14 +161,19 @@ function decide(action: 'verify' | 'approve' | 'reject') {
 
   <section v-if="!loading" class="panel workspace-surface" aria-labelledby="recognition-queue">
     <h2 id="recognition-queue">Recognition recommendations</h2>
+    <div v-if="rows.length" class="view-switch recognition-stages" role="group" aria-label="Filter this page by stage">
+      <button v-for="item in stages" :key="item" :aria-pressed="stage === item" @click="stage = item">{{ item }}</button>
+    </div>
     <p v-if="!rows.length">No recommendations in your scope.</p>
+    <p v-else-if="!filteredRows.length" role="status">No matching recommendations on this page.</p>
     <ul v-else class="record-list">
-      <li v-for="row in rows" :key="row.id">
+      <li v-for="row in filteredRows" :key="row.id">
         <div>
           <button class="text-button" :disabled="busy" @click="open(row.id)">{{ label(row.topic) }} recognition</button>
           <p>{{ row.branch }}<template v-if="row.department"> · {{ row.department }}</template></p>
         </div>
-        <span>{{ row.state ? label(row.state) : 'Suggested' }}</span>
+        <StatusBadge :label="row.state ? label(row.state) : 'Suggested'"
+          :tone="row.state === 'approved' ? 'success' : row.state === 'verified' ? 'warning' : row.state === 'rejected' ? 'danger' : 'accent'" />
       </li>
     </ul>
     <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Recognition pages">

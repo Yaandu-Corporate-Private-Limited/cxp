@@ -28,3 +28,7 @@
 The route inventory verifies classification and middleware coverage. Exhaustive behavior tests across route, input and grant combinations remain open. Credential timeboxing provides a response floor. Infrastructure-specific timing equivalence remains unverified. Existing WebSocket subscriptions persist after a grant change. Ticket delivery and future subscriptions recheck live grants, and refresh events carry only a refresh flag.
 
 [Archived pre-remediation status](archive/pre-remediation-r1-status.md)
+
+## Console refresh · 17 December 2026 (in progress)
+
+Apply the supplied HTML and PNG references to existing Vue workflows. Use bundled Inter for the default interface, preserve saved font choices and retain role-aware controls. Use existing scoped API responses only. Prototype-only controls and sample records are not product data. Local database verification and database-backed tests require MySQL per the current request. No schema or contract changes.

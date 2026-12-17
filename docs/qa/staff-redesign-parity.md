@@ -55,3 +55,12 @@ YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chro
 ```
 
 The browser checks covered balanced spacing on narrow screens, horizontal overflow, sign-in button visibility, keyboard focus and navigation through password recovery and reset.
+
+## 17 December 2026 · Console refresh
+
+Base cfc549e. The supplied bundle has 62 pages. This pass covers shared typography and header, workspace, branding settings, ticket board, mobile internal notes, recognition, account and guided setup. It does not establish full reference parity. No API changes.
+
+- npm run typecheck, npm test (16 passing), npm run build and git diff --check passed.
+- Temporary local Playwright checks used intercepted requests, synthetic responses and the production Vue bundle with Chromium 1243. No application server or database was used. Commands were node /tmp/yc-check.cjs, node /tmp/yc-more.cjs and node /tmp/yc-ticket.cjs. The temporary scripts are outside the repository.
+- At 320, 390, 820 and 1440 CSS pixels, checked workspace with and without reporting permission, admin brand preview, six ticket lanes, guided setup, recognition filters, account, English to Tamil feedback and ticket detail. All 36 combinations passed the document width check. Inspected representative screenshots, checked keyboard focus in staff navigation and verified that Add note focuses the internal comment field on phones. This is partial accessibility coverage.
+- Local MySQL socket authentication failed. Laravel, saved settings, real authorisation, database isolation and the database-backed Playwright specs remain unverified. No data changes, server start, push or deployment.

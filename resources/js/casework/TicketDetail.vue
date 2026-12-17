@@ -28,6 +28,12 @@ const emit = defineEmits<{ close: []; tickets: []; openCase: [reference: string]
 const detail = ref<Detail>()
 const ticketHeading = ref<HTMLHeadingElement>()
 const sections = ['Work', 'Deadlines', 'Evidence', 'Activity'] as const
+const commentField = ref<HTMLTextAreaElement>()
+async function startNote() {
+  section.value = 'Activity'
+  await nextTick()
+  commentField.value?.focus()
+}
 const section = ref<(typeof sections)[number]>(props.showDeadlines ? 'Deadlines' : 'Work')
 const attachments = ref<Attachment[]>([])
 const candidates = ref<{ reference: string; title: string }[]>([])
@@ -303,6 +309,7 @@ async function download(reference: string) {
           {{ detail.routing_decision === 'routed' ? 'Automatically routed' : detail.routing_decision === 'accepted' ? 'Routing accepted' : 'Routing rejected' }}
         </p>
         <p>{{ nextAction }}</p>
+        <button v-if="detail.can_work" class="primary mobile-note" type="button" @click="startNote">Add note</button>
         <div v-if="assignmentAllowed || (detail.routing_decision && detail.can_decide_routing)" class="button-row" aria-label="Routing and assignment" role="group">
           <button v-if="detail.routing_decision && detail.can_decide_routing && detail.routing_decision !== 'accepted'"
             :class="actionStyle('accept')" :disabled="busy" @click="decideRouting('accepted')">Accept ticket</button>
@@ -406,7 +413,7 @@ async function download(reference: string) {
       <section v-show="section === 'Activity'" class="ui-card structure-editor staff-ticket-tab">
       <ActivityList :items="detail.activity" />
       <form v-if="detail.can_work" class="structure-editor" @submit.prevent="addComment">
-        <label>Internal comment <textarea v-model="comment" rows="3" maxlength="3000" required></textarea></label>
+        <label>Internal comment <textarea ref="commentField" v-model="comment" rows="3" maxlength="3000" required></textarea></label>
         <button class="secondary" :disabled="busy">Add comment</button>
       </form>
       </section>

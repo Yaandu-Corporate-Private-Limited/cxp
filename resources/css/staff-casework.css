@@ -74,3 +74,21 @@
 }
 
 .casework-queue-filters { margin-block: .75rem; }
+
+.staff-ticket-work .mobile-note { display: none; }
+@media (max-width: 600px) {
+  .staff-ticket-work .mobile-note { display: block; width: 100%; }
+  .staff-ticket-work .case-progress .button-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+
+.staff-shell #content .casework-board { align-items: stretch; gap: 10px; }
+.staff-shell #content .board-lane { background: #e9ebf2; padding: 10px; min-width: 0; }
+.staff-shell #content .board-lane-heading h2 { margin: 0; font-size: .875rem; }
+.staff-shell #content .board-lane .record-list li { display: grid; justify-items: start; gap: 7px; overflow-wrap: anywhere; }
+.board-lane .staff-assignment { font-size: .8125rem; }
+@media (min-width: 1101px) {
+  .staff-shell #content .casework-board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1360px) {
+  .staff-shell #content .casework-board { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
