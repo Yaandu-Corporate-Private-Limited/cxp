@@ -42,3 +42,5 @@ Extend the refresh to all 62 supplied reference states, including authentication
 Local preview updated at http://localhost:8080/login using compose.preview.yaml. See [the reference review](../qa/console-reference-review.md) for screen mappings, QA results, mocked states and differences from the prototype. The existing backend limits some actions and configuration to read-only views. No external release.
 
 18 December 2026. Compared 62 reference pairs and revised the staff, account entry and portal layouts. Restored the local web preview with existing PostgreSQL and verified the served frontend. See [review notes](../qa/console-reference-review.md#side-by-side-review-18-december-2026) for visual differences and test coverage.
+
+18 December 2026 · C0 audit complete against 55a87fd. [62 references](../design/redesign-audit-2.md) mapped to 41 alignment tasks, 12 evidence gaps and 9 dependencies. [Implementation plan](../design/redesign-plan-2.md) starts with shared tokens. [Baseline and limitations](ui-redesign-2.md). No application change or release in C0.
