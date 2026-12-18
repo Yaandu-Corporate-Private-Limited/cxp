@@ -62,3 +62,9 @@ Local font versions, licenses, and hashes are in [Font provenance](font-provenan
 Change the default staff font in `resources/css/staff-theme.css`. Its `--staff-font` token feeds the staff console, sign-in screens and Tailwind staff font utility. Inter is the default, with Noto Sans Tamil for Tamil glyphs. Organisation settings can select Montserrat, system sans-serif or Georgia for the signed-in console without an application rebuild. Montserrat remains available as an explicit preference.
 
 Staff navigation links and expandable rows share the menu typography tokens in `resources/css/staff-theme.css` at 14 pixels with the default browser text size. Smaller uppercase section captions and count badges are separate from menu row labels.
+
+## C2 shared controls
+
+Use staff-ui FormField for required markers, hints and validation. Give icon buttons an accessible name and supply disabledReason when users need to know how to enable an action. Distinguish denied access from empty results. Keep wide tables scrollable inside their container. Use SegmentedTabs for both underline and segmented navigation.
+
+Use ActionDialog for forms and drawers and ConfirmDialog for destructive confirmations. Focus Cancel first for destructive actions. Return focus to the opener on dismissal. Keep page button rules scoped to their own toolbar so they cannot override dialog actions. Exercise new control states in StaffUiGallery with the production theme.

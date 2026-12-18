@@ -276,8 +276,6 @@
 .staff-shell #content .ui-kpi progress { border: 0; border-radius: 8px; }
 .staff-shell #content :is(.ui-card, .panel):where(:not(.ticket-page, .role-intro)) { box-shadow: var(--staff-card-shadow); }
 .staff-shell #content .role-guidance { background: var(--staff-warning-soft); color: var(--staff-warning-text); }
-.staff-shell .action-dialog.drawer { width: min(480px, 100%); }
-.staff-shell .action-dialog .button-row:last-child { border-top: 1px solid var(--staff-border); padding-top: 16px; margin-top: 8px; }
 .staff-shell .action-dialog .assignment-context { border: 1px solid var(--staff-border); }
 .staff-shell .action-dialog .assignment-context p { margin: 4px 0; }
 .staff-shell .action-dialog .task-form textarea { min-height: 92px; }

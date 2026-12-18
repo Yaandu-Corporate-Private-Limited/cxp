@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Button from '../components/staff-ui/Button.vue'
+import FormField from '../components/staff-ui/FormField.vue'
 import ActionDialog from '../components/ActionDialog.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
@@ -333,10 +335,12 @@ async function download(reference: string) {
         <p class="assignment-context"><strong>{{ detail.title }}</strong><br>{{ detail.department }} · {{ detail.assignee ?? 'Unassigned' }}</p>
         <form id="ticket-assignment" class="structure-editor" @submit.prevent="assign">
           <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer />
-          <label>Assignment reason <textarea v-model="assignmentReason" maxlength="1000" rows="2" required></textarea></label>
+          <FormField label="Assignment reason" required>
+            <template #default="{ control }"><textarea v-bind="control" v-model="assignmentReason" maxlength="1000" rows="2"></textarea></template>
+          </FormField>
           <div class="button-row">
-            <button type="button" class="secondary" :disabled="busy" @click="showAssignment = false">Cancel assignment</button>
-            <button class="primary" :disabled="busy">Save assignment</button>
+            <Button variant="secondary" :disabled="busy" @click="showAssignment = false">Cancel assignment</Button>
+            <Button type="submit" :loading="busy" :disabled-reason="!assignmentReason.trim() ? 'Enter an assignment reason to save.' : undefined">Save assignment</Button>
           </div>
         </form>
         </ActionDialog>

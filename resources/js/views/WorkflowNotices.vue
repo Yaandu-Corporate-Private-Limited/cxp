@@ -116,10 +116,10 @@ onUnmounted(() => {
     </template>
   </PageHeader>
   <section class="staff-casework-stack" aria-label="Recent workflow notices">
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <SegmentedTabs v-model="activeTab" :tabs="tabs" label="Notice filters">
+    <p v-if="error" class="ui-feedback-error" role="alert">{{ error }}</p>
+    <SegmentedTabs variant="underline" v-model="activeTab" :tabs="tabs" label="Notice filters">
       <div v-if="!loaded && !error" role="status"><span class="sr-only">Loading notices…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
-      <EmptyState v-else-if="loaded && !groups.length" title="No workflow notices." icon="bell" />
+      <EmptyState v-else-if="!error && loaded && !groups.length" title="No workflow notices." description="Updates about your tickets will appear here." icon="bell" />
       <div v-else class="staff-casework-stack">
         <section v-for="group in groups" :key="group.id" class="ui-card staff-notice-group">
           <header v-if="group.reference && groupedView" class="staff-notice-context">

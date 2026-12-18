@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '../components/staff-ui/EmptyState.vue'
 import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -464,7 +465,10 @@ function revoke() {
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
           <Organisation :key="String(route.query.section)" v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
+          <EmptyState class="ui-card" denied icon="lock" v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)"
+            title="You do not have access" description="This workspace requires the appropriate role and installation features.">
+            <template #actions><RouterLink class="ui-button ui-button--secondary" to="/">Back to workspace</RouterLink></template>
+          </EmptyState>
           <template v-else-if="page === '/settings'">
             <header class="ui-page-header">
               <div><h1>Organisation settings</h1><p>Identity, local time and customer-facing branding.</p></div>

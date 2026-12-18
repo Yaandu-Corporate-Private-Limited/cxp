@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '../components/staff-ui/Button.vue'
 import ActionDialog from '../components/ActionDialog.vue'
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
@@ -443,7 +444,10 @@ function closeTicket() {
     </fieldset>
     <button v-if="draft.branch_id && draft.tickets.length < 10" type="button" class="secondary" @click="draft.tickets.push(newTicket())">Add departmental ticket</button>
     <label v-if="recognitionCount" class="check-label"><input v-model="draft.include_recognition" type="checkbox"> Record {{ recognitionCount }} positive recognition recommendation(s)</label>
-    <div class="button-row"><button class="primary" :disabled="busy">Save case</button><button type="button" class="secondary" @click="creating = false">Cancel</button></div>
+    <div class="button-row">
+      <Button variant="secondary" :disabled="busy" @click="creating = false">Cancel</Button>
+      <Button type="submit" :loading="busy">Save case</Button>
+    </div>
   </form>
   </ActionDialog>
 

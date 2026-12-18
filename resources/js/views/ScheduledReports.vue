@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { staffReportPeriod, useStaffDate } from '../staff-display'
 import SegmentedTabs from '../components/staff-ui/SegmentedTabs.vue'
+import Button from '../components/staff-ui/Button.vue'
 import EmptyState from '../components/staff-ui/EmptyState.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '../session'
 import { caseError, label } from '../casework/types'
 
@@ -21,6 +22,12 @@ const error = ref('')
 const notice = ref('')
 const busy = ref(false)
 const requestOpen = ref(false)
+const branchField = ref<HTMLSelectElement>()
+async function toggleRequest() {
+  requestOpen.value = !requestOpen.value
+  await nextTick()
+  if (requestOpen.value) branchField.value?.focus()
+}
 const formatDate = useStaffDate()
 const scheduleViews = [{ key: 'pending', title: 'Pending approval' }, { key: 'approved', title: 'Active' }, { key: 'disabled', title: 'Disabled' }, { key: 'runs', title: 'Run history' }] as const
 const scheduleTabs = scheduleViews.map(view => ({ id: view.key, label: view.title }))
@@ -79,7 +86,8 @@ function decide(id: number, action: 'approve' | 'disable') {
     <h1>Scheduled reports</h1>
     <div class="button-row">
       <RouterLink to="/reports">Reports and actions</RouterLink>
-    <button v-if="data?.branches.length" type="button" class="primary" :aria-expanded="requestOpen" @click="requestOpen = !requestOpen">New schedule</button>
+      <Button v-if="data?.branches.length" :variant="!requestOpen && !visibleSchedules.length && scheduleView === 'pending' ? 'secondary' : 'primary'"
+        :aria-expanded="requestOpen" @click="toggleRequest">{{ requestOpen ? 'Cancel schedule' : 'New schedule' }}</Button>
     </div>
   </div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -89,7 +97,7 @@ function decide(id: number, action: 'approve' | 'disable') {
     <form v-if="requestOpen" class="panel structure-editor" @submit.prevent="create">
       <h2>Request a schedule</h2>
       <label>Branch
-        <select v-model="draft.branch_id" required :disabled="busy">
+        <select ref="branchField" v-model="draft.branch_id" required :disabled="busy">
           <option :value="undefined" disabled>Choose a branch</option>
           <option v-for="branch in data.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
         </select>
@@ -112,10 +120,15 @@ function decide(id: number, action: 'approve' | 'disable') {
       <p class="form-help">An independent approver must approve the schedule. Runs are scheduled for 08:00 UTC.</p>
       <button class="primary" :disabled="busy">Request report schedule</button>
     </form>
-    <SegmentedTabs label="Scheduled report views" :model-value="scheduleView" :tabs="scheduleTabs" @update:model-value="selectSchedule">
+    <SegmentedTabs variant="underline" label="Scheduled report views" :model-value="scheduleView" :tabs="scheduleTabs" @update:model-value="selectSchedule">
     <section v-if="scheduleView !== 'runs'" class="panel structure-editor schedule-results" aria-labelledby="report-schedule-heading">
       <h2 id="report-schedule-heading">Report schedules</h2>
-      <EmptyState v-if="!visibleSchedules.length" title="No schedules in this view." icon="chart" />
+      <EmptyState v-if="!visibleSchedules.length" title="No schedules in this view." icon="chart"
+        :description="scheduleView === 'pending' ? 'New schedules appear here until an independent reviewer approves them.' : 'Select another tab to see schedules in other stages.'">
+        <template v-if="data.branches.length && !requestOpen && scheduleView === 'pending'" #actions>
+          <Button icon="plus" @click="toggleRequest">Request a schedule</Button>
+        </template>
+      </EmptyState>
       <ul v-else class="record-list">
         <li v-for="schedule in visibleSchedules" :key="schedule.id">
           <div>

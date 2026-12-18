@@ -44,8 +44,8 @@ function toggle(keys: readonly string[], event: Event) {
       <tbody>
         <tr v-if="loading || error || !rows.length">
           <td :colspan="columns.length + (selectable ? 1 : 0)">
-            <div v-if="loading" role="status"><slot name="loading">Loading…</slot></div>
-            <div v-else-if="error" role="alert"><slot name="error" :error="error">{{ error }}</slot></div>
+            <div v-if="loading" class="ui-table-loading" role="status"><slot name="loading">Loading…</slot></div>
+            <div v-else-if="error" class="ui-feedback-error" role="alert"><slot name="error" :error="error">{{ error }}</slot></div>
             <slot v-else name="empty">No records.</slot>
           </td>
         </tr>

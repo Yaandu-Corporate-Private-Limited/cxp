@@ -49,3 +49,14 @@ Used the seven matching original ZIP images and masked synthetic captures. The f
 - Local temporary Chromium script compared computed styles with reduced motion enabled. All 21 final combinations had zero horizontal page overflow and no active animations at sampling time. This is a targeted check, not a full accessibility audit.
 - `npm run test:e2e -- tests/browser/department-scope.spec.ts tests/browser/staff.spec.ts --grep 'department workspace|staff sign-in and recovery' --reporter=line` passed six tests at three widths on a separate disposable PostgreSQL cluster. Stopped the test server and cluster after verification.
 - Local preview at http://localhost:8080/login passed the three-width login, first Tab, reduced motion and external request checks. Laravel PostgreSQL and sessions checks passed before deployment and again after QA shutdown. All 62 served JS and CSS assets matched the local manifest files byte for byte. No authenticated tests used the existing preview database.
+
+## C2 · 18 December 2026
+
+Reused the existing staff-ui controls, cards, chips, alerts and native dialog. Added a shared destructive confirmation for role and connection actions. Updated field errors, disabled explanations, tab variants, table selection, loading and access states. No API or schema changes.
+
+- `npm run typecheck`, `npm test` (19 passed) and `npm run build -- --outDir /tmp/yaandu-c2/verified` passed.
+- `YAANDU_BROWSER_OUTPUT=/tmp/yaandu-c2/gallery ./node_modules/.bin/playwright test --config tests/dev/playwright.config.ts --reporter=line` passed six checks.
+- `npm run test:e2e -- tests/browser/department-scope.spec.ts tests/browser/staff.spec.ts --grep 'department workspace|staff sign-in and recovery' --reporter=line` passed six checks against the isolated synthetic PostgreSQL preview.
+- Local capture script `node /tmp/yaandu-c2/check.cjs` covered ten views at 1440×900, 768×1024 and 390×844. Reviewed references 1, 8, 3, 18, 9, 39, 40 and 41 plus gallery states against 48. No page or dialog horizontal overflow observed. Escape restored assignment and revoke focus. Cancel received initial revoke focus. Revoke used simulated connection metadata with writes blocked.
+- Corrected wrapping required markers, drawer footer styles and tablet card layout. Empty notice and schedule fixtures limit populated comparisons. Assignment retains eligible selects and required reason. Product forms include additional fields. Bulk assignment remains unavailable.
+- Published verified assets then replaced the local manifest. After stopping synthetic services, `bash /tmp/cxvalidate` and `bash -e /tmp/cxassets` confirmed existing PostgreSQL connectivity and 63 matching scripts and styles. `node /tmp/yaandu-c1/live.cjs` verified localhost login layout and keyboard focus at all three widths.

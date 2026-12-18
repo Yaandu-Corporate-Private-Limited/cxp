@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ActionDialog from '../components/ActionDialog.vue'
+import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
 import { useStaffDate } from '../staff-display'
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -712,16 +712,15 @@ function selectMember(member: Member) {
         <p v-else-if="activeRoleGrants" id="role-deletion-blocker" class="role-guidance">
           Revoke this role’s {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }} in the staff directory before removing it. To move an assignment, grant the replacement role first.
         </p>
-        <ActionDialog v-if="deletingRole === activeRole" title="Confirm role change" :error="error" :busy="busy" @dismiss="deletingRole = ''">
-        <div class="role-confirm" role="group" aria-label="Confirm role deletion">
-          <strong>{{ customRoles[activeRole] ? 'Delete' : 'Retire' }} {{ roleLabel(activeRole) }}?</strong>
-          <p>This permanently removes the role from the list of available roles.</p>
-          <div class="button-row">
-            <button type="button" class="secondary" :disabled="busy" @click="deletingRole = ''">Cancel</button>
-            <button type="button" class="ui-button ui-button--danger" :disabled="busy || activeRoleGrants > 0" @click="deleteRole">{{ customRoles[activeRole] ? 'Confirm deletion' : 'Confirm retirement' }}</button>
+        <ConfirmDialog v-if="deletingRole === activeRole" title="Confirm role change" :error="error" :busy="busy"
+          :confirm-label="customRoles[activeRole] ? 'Confirm deletion' : 'Confirm retirement'"
+          :blocked-reason="activeRoleGrants > 0 ? 'Revoke active grants before removing the role.' : undefined"
+          @dismiss="deletingRole = ''" @confirm="deleteRole">
+          <div role="group" aria-label="Confirm role deletion">
+            <strong>{{ customRoles[activeRole] ? 'Delete' : 'Retire' }} {{ roleLabel(activeRole) }}?</strong>
+            <p>This permanently removes the role from the list of available roles.</p>
           </div>
-        </div>
-        </ActionDialog>
+        </ConfirmDialog>
       <div class="role-matrix-scroll" tabindex="0" aria-label="Permission matrix scroll area">
         <table aria-label="Permissions for selected role">
           <thead><tr><th scope="col">Module</th><th v-for="action in actions" :key="action" scope="col">{{ action }}</th></tr></thead>
@@ -789,10 +788,8 @@ function selectMember(member: Member) {
 .role-summary { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
 .role-summary h3 { margin: .25rem 0; overflow-wrap: anywhere; }
 .role-body .role-kind { display: inline-block; padding: .15rem .5rem; border-radius: .375rem; background: var(--accent-soft); color: var(--accent-hover); font-size: .75rem; font-weight: 650; }
-.role-body .role-guidance, .role-confirm { padding: .75rem; border-radius: .5rem; background: var(--surface-raised); }
+.role-body .role-guidance { padding: .75rem; border-radius: .5rem; background: var(--surface-raised); }
 .role-delete { color: var(--staff-danger); }
-.role-confirm { border: 1px solid var(--border); }
-.role-confirm .button-row { margin-top: .75rem; }
 .role-picker button { text-align: start; padding: .7rem; border: 0; border-radius: 0; border-block-end: 1px solid var(--border); }
 .role-picker button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
 .role-matrix-scroll { overflow: auto; }

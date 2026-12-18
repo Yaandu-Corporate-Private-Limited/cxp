@@ -3,6 +3,7 @@ if (import.meta.env.DEV) {
     import('vue'),
     import('./StaffUiGallery.vue'),
     import('../../css/app.css'),
+    import('../../css/staff-theme.css'),
     import('../../css/staff-shell.css'),
     import('../../css/staff-components.css'),
   ])

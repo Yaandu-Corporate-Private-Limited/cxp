@@ -28,6 +28,17 @@ describe('staff component rendering', () => {
     expect(html).toContain('Save')
   })
 
+  it('connects a visible disabled reason and names icon-only actions', async () => {
+    const disabled = await render(h(Button, { disabledReason: 'Choose a row first.' }, () => 'Assign'))
+    const id = disabled.match(/aria-describedby="([^"]+)"/)?.[1]
+    expect(id).toBeTruthy()
+    expect(disabled).toContain('disabled')
+    expect(disabled).toContain('id="' + id + '"')
+    expect(disabled).toContain('Choose a row first.')
+    const icon = await render(h(Button, { icon: 'search', iconLabel: 'Find tickets' }))
+    expect(icon).toContain('class="sr-only">Find tickets')
+  })
+
   it('renders real labels for status and avatar variants', async () => {
     const html = await render(h('div', [
       h(StatusBadge, { label: 'Breached', tone: 'danger' }),

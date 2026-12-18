@@ -46,3 +46,5 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 18 December 2026 · C0 audit complete against 55a87fd. [62 references](../design/redesign-audit-2.md) mapped to 41 alignment tasks, 12 evidence gaps and 9 dependencies. [Implementation plan](../design/redesign-plan-2.md) starts with shared tokens. [Baseline and limitations](ui-redesign-2.md). No application change or release in C0.
 
 18 December 2026 · C1 shared tokens deployed locally. [C1 measurements and follow-ups](ui-redesign-2.md#c1--18-december-2026) cover the six requested examples and mobile workspace. C2 is the next planned batch.
+
+18 December 2026 · C2 shared controls deployed locally. See [verification and remaining differences](ui-redesign-2.md#c2--18-december-2026).

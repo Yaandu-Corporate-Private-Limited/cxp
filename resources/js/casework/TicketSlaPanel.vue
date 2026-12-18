@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Button from '../components/staff-ui/Button.vue'
+import FormField from '../components/staff-ui/FormField.vue'
 import ActionDialog from '../components/ActionDialog.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '../session'
@@ -133,8 +135,13 @@ function timing(timer: Timer) {
             <option v-for="timer in exceptionTimers" :key="timer.id" :value="timer.id">{{ timer.state === 'paused' ? 'Resume' : 'Pause' }} {{ label(timer.milestone).toLowerCase() }}</option>
           </select>
         </label>
-        <label>Exception reason <textarea v-model="exceptionReason" rows="2" maxlength="1000" required></textarea></label>
-        <button class="secondary" :disabled="busy || !selectedTimer">Request exception</button>
+        <FormField label="Exception reason" required>
+          <template #default="{ control }"><textarea v-bind="control" v-model="exceptionReason" rows="2" maxlength="1000"></textarea></template>
+        </FormField>
+        <div class="button-row">
+          <Button variant="secondary" :disabled="busy" @click="exceptionOpen = false">Cancel</Button>
+          <Button type="submit" :loading="busy" :disabled-reason="!selectedTimer ? 'Select a timer to continue.' : !exceptionReason.trim() ? 'Enter an exception reason to continue.' : undefined">Request exception</Button>
+        </div>
       </form>
       </ActionDialog>
       <template v-if="sla.exceptions.length">

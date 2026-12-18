@@ -78,7 +78,7 @@
 .staff-ticket-work .mobile-note { display: none; }
 @media (max-width: 600px) {
   .staff-ticket-work .mobile-note { display: block; width: 100%; }
-  .staff-ticket-work .case-progress .button-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .staff-ticket-work .case-progress > .button-row { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
 
 .staff-shell #content .casework-board { align-items: stretch; gap: 10px; }

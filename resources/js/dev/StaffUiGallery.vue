@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import ActionDialog from '../components/ActionDialog.vue'
+import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
 import Avatar from '../components/staff-ui/Avatar.vue'
 import BulkBar from '../components/staff-ui/BulkBar.vue'
 import Button from '../components/staff-ui/Button.vue'
@@ -22,6 +24,10 @@ import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 import Stepper from '../components/staff-ui/Stepper.vue'
 import Timeline from '../components/staff-ui/Timeline.vue'
 
+const overlay = ref<'drawer' | 'confirm' | 'form'>()
+const reason = ref('')
+const example = ref('empty')
+const examples = [{ id: 'empty', label: 'Empty' }, { id: 'denied', label: 'No access' }]
 const rows = [
   { id: '1', title: 'Review intake', status: 'Open' },
   { id: '2', title: 'Confirm assignment', status: 'Resolved' },
@@ -50,7 +56,9 @@ const roles = [
         <div class="ui-actions">
           <Button icon="plus">Primary</Button><Button variant="secondary">Secondary</Button>
           <Button variant="danger">Danger</Button><Button variant="ghost">Ghost</Button>
-          <Button loading>Saving</Button><Button disabled>Disabled action</Button>
+          <Button icon="search" icon-label="Open search" variant="ghost" />
+          <Button loading>Saving</Button>
+          <Button disabled-reason="Choose a ticket before assigning it.">Disabled action</Button>
         </div>
         <div class="ui-actions">
           <StatusBadge label="Breached" tone="danger" /><StatusBadge label="Due soon" tone="warning" />
@@ -109,6 +117,42 @@ const roles = [
         <Timeline label="Example activity" :items="[{ id: 'a', title: 'Feedback received', datetime: '2026-12-07T22:40:00Z', time: '7 Dec, 10:40 pm', tone: 'success' }, { id: 'b', title: 'Awaiting assignment', detail: 'Visible to the branch team.', tone: 'warning' }]" />
       </Card>
       <Card class="gallery-stack">
+        <CardHeader title="Dialogs and feedback" />
+        <div class="ui-actions">
+          <Button @click="overlay = 'drawer'">Assign ticket</Button>
+          <Button variant="secondary" @click="overlay = 'form'">Pause deadline</Button>
+          <Button variant="danger" @click="overlay = 'confirm'">Revoke connection</Button>
+        </div>
+        <ActionDialog v-if="overlay === 'drawer' || overlay === 'form'" :drawer="overlay === 'drawer'"
+          :title="overlay === 'drawer' ? 'Assign ticket' : 'Pause deadline'" @dismiss="overlay = undefined">
+          <form @submit.prevent="overlay = undefined">
+            <FormField :label="overlay === 'drawer' ? 'Eligible staff' : 'Deadline'" required>
+              <template #default="{ control }">
+                <select v-bind="control"><option>{{ overlay === 'drawer' ? 'Branch reviewer' : 'Investigation' }}</option></select>
+              </template>
+            </FormField>
+            <FormField label="Reason" required>
+              <template #default="{ control }"><textarea v-bind="control" v-model="reason" rows="3"></textarea></template>
+            </FormField>
+            <div class="button-row">
+              <Button variant="secondary" @click="overlay = undefined">Cancel</Button>
+              <Button type="submit" :disabled-reason="reason.trim() ? undefined : 'Enter a reason to continue.'">Save</Button>
+            </div>
+          </form>
+        </ActionDialog>
+        <ConfirmDialog v-if="overlay === 'confirm'" title="Revoke connection" confirm-label="Confirm revocation"
+          @dismiss="overlay = undefined" @confirm="overlay = undefined">
+          <p>Revocation permanently stops this connection.</p>
+        </ConfirmDialog>
+        <SegmentedTabs v-model="example" label="Access examples" :tabs="examples" variant="underline">
+          <EmptyState v-if="example === 'denied'" denied icon="lock" title="You do not have access"
+            description="Ask an administrator to check your role.">
+            <template #actions><Button variant="secondary" @click="example = 'empty'">Back to workspace</Button></template>
+          </EmptyState>
+          <EmptyState v-else icon="inbox" title="Nothing to triage" description="New feedback will appear here." />
+        </SegmentedTabs>
+      </Card>
+      <Card class="gallery-stack">
         <CardHeader title="Form feedback" />
         <FormField label="Case title" hint="Use an issue summary.">
           <template #default="{ control }"><input v-bind="control" value="Review intake"></template>
@@ -122,8 +166,8 @@ const roles = [
 </template>
 
 <style scoped>
-.workspace.staff-ui-gallery { display: block; padding: clamp(14px, 3vw, 28px); }
-.gallery-content, .gallery-stack { display: grid; gap: 12px; }
+.workspace.staff-ui-gallery { display: block; padding: clamp(14px, 3vw, var(--staff-page-padding)); background: var(--staff-canvas); }
+.gallery-content, .gallery-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .gallery-content { max-width: var(--staff-content-width); margin-inline: auto; }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 12px; }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '../components/staff-ui/Button.vue'
 import ActionDialog from '../components/ActionDialog.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -379,7 +380,10 @@ async function translate(reference: string) {
           :disabled="followUpDepartments.length >= 10 && !followUpDepartments.includes(item.id)"> {{ item.name }}
       </label>
     </fieldset>
-    <div class="button-row"><button class="primary" :disabled="busy">{{ followUp ? 'Save feedback and open case' : 'Save feedback' }}</button><button type="button" class="secondary" @click="intakeForm = false">Cancel</button></div>
+    <div class="button-row">
+      <Button variant="secondary" :disabled="busy" @click="intakeForm = false">Cancel</Button>
+      <Button type="submit" :loading="busy">{{ followUp ? 'Save feedback and open case' : 'Save feedback' }}</Button>
+    </div>
   </form>
   </ActionDialog>
 

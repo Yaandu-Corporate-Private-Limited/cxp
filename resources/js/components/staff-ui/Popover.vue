@@ -15,11 +15,22 @@ function close(restoreFocus = false) {
   if (restoreFocus) trigger.value?.focus()
 }
 
+function fitPanel() {
+  const el = panel.value
+  if (!expanded.value || !el) return
+  el.style.removeProperty('transform')
+  const rect = el.getBoundingClientRect()
+  const rightLimit = document.documentElement.clientWidth - 12
+  const shift = Math.max(12 - rect.left, Math.min(0, rightLimit - rect.right))
+  el.style.transform = 'translateX(' + shift + 'px)'
+}
+
 async function show(event: MouseEvent | KeyboardEvent) {
   expanded.value = true
   emit('open', event)
+  await nextTick()
+  fitPanel()
   if (props.popupRole === 'dialog') {
-    await nextTick()
     const first = panel.value?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled), a[href], select:not(:disabled), textarea:not(:disabled)')
     const destination = first ?? panel.value
     destination?.focus()
@@ -48,10 +59,12 @@ function escape(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  window.addEventListener('resize', fitPanel)
   document.addEventListener('pointerdown', handleOutside)
   document.addEventListener('focusin', handleOutside)
 })
 onUnmounted(() => {
+  window.removeEventListener('resize', fitPanel)
   document.removeEventListener('pointerdown', handleOutside)
   document.removeEventListener('focusin', handleOutside)
 })
