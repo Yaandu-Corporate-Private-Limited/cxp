@@ -636,12 +636,13 @@ test.describe.serial('verified administrator workflow', () => {
         await portal.getByRole('button', { name: 'Back to progress' }).click()
         await portal.getByRole('button', { name: 'Review resolution' }).click()
         const partial = testInfo.project.name === 'tablet'
-        await portal.getByRole('combobox', { name: 'Did this resolve your feedback?' }).selectOption(partial ? 'partly_resolved' : 'rejected')
+        await portal.getByRole('radio', { name: partial ? 'Partly resolved' : 'No, request reopening' }).check()
+        await portal.getByRole('button', { name: 'Continue', exact: true }).click()
         await portal.getByLabel('Reason for reopening').fill('The issue happened again.')
-        await portal.getByRole('button', { name: 'Submit decision' }).click()
+        await portal.getByRole('button', { name: 'Request reopening' }).click()
         await expect(portal.getByText(partial ? 'Your feedback was partly resolved. The team will follow up on what is still outstanding.' : 'Your request to reopen the case was recorded.')).toBeVisible()
         await expect(portal.getByRole('heading', { name: 'Case reopened' })).toBeVisible()
-        await portal.screenshot({ path: testInfo.outputPath('customer-portal.png') })
+        await portal.screenshot({ path: testInfo.outputPath('customer-portal.png'), mask: [portal.locator('.case-reference, .feedback-message')] })
         await portal.getByRole('button', { name: 'Sign out' }).click()
         await expect(portal.getByRole('button', { name: 'View my case' })).toBeVisible()
       } finally {

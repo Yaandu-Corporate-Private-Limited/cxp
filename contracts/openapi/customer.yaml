@@ -16,7 +16,7 @@ paths:
               properties:
                 reference: {$ref: '#/components/schemas/Reference'}
       responses:
-        '202': {description: Generic response regardless of eligibility}
+        '202': {description: Generic response regardless of eligibility, including missing or invalid references}
         '429': {description: Request limit reached}
   /api/v1/customer/session:
     post:
@@ -34,7 +34,7 @@ paths:
                 code: {type: string, maxLength: 64}
       responses:
         '200': {description: Sets an HttpOnly case-bound customer cookie or returns receipt status when a verified tracking code has no linked case}
-        '422': {description: Generic credential rejection for an unknown reference or invalid code}
+        '422': {description: Generic credential rejection for a missing, invalid or unknown reference or invalid code}
         '429': {description: Request limit reached}
     delete:
       summary: Revoke the browser's customer session

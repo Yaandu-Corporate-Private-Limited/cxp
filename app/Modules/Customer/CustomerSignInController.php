@@ -18,7 +18,7 @@ class CustomerSignInController
     {
         return (new Timebox)->call(function () use ($request): JsonResponse {
             $reference = $this->reference($request);
-            $case = $this->access->byReference($reference);
+            $case = $reference === null ? null : $this->access->byReference($reference);
             if (config('customer.otp_enabled') && $case?->contact_email !== null) {
                 DB::transaction(function () use ($case): void {
                     DB::table('cases')->where('id', $case->id)->lockForUpdate()->firstOrFail();
@@ -48,6 +48,9 @@ class CustomerSignInController
                 'method' => ['required', Rule::in(['otp', 'tracking'])],
                 'code' => ['required', 'string', 'max:64'],
             ]);
+            if ($reference === null) {
+                return $this->unverified();
+            }
             $case = $this->access->byReference($reference);
             if ($case === null && $values['method'] === 'tracking') {
                 $digest = $this->access->feedback()->where('feedback.reference', strtoupper($reference))->value('feedback.tracking_digest');
@@ -93,8 +96,7 @@ class CustomerSignInController
                 return $token;
             });
             if ($token === null) {
-                return response()->json(['message' => 'The reference or access code could not be verified.'], 422)
-                    ->header('Cache-Control', 'no-store');
+                return $this->unverified();
             }
 
             return response()->json(['message' => 'Case access verified.'])->header('Cache-Control', 'no-store')
@@ -113,9 +115,17 @@ class CustomerSignInController
             ->withCookie($this->cookie($request, '', 1));
     }
 
-    private function reference(Request $request): string
+    private function unverified(): JsonResponse
     {
-        return $request->validate(['reference' => ['required', 'string', 'regex:/^[0-9A-HJKMNP-TV-Z]{26}$/i']])['reference'];
+        return response()->json(['message' => 'The reference or access code could not be verified.'], 422)
+            ->header('Cache-Control', 'no-store');
+    }
+
+    private function reference(Request $request): ?string
+    {
+        $reference = $request->input('reference');
+
+        return is_string($reference) && preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/iD', $reference) ? $reference : null;
     }
 
     private function cookie(Request $request, string $token, int $expires): Cookie

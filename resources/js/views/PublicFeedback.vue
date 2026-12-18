@@ -50,7 +50,8 @@ async function showStep(next: typeof step.value) {
   step.value = next
   error.value = ''
   await nextTick()
-  stepHeading.value?.focus()
+  if (next === 'verify') verificationField.value?.querySelector('input')?.focus()
+  else stepHeading.value?.focus()
 }
 
 async function submitWithoutContact() {
@@ -67,13 +68,18 @@ function submitStep() {
 const reference = ref('')
 const tracking = ref('')
 const referenceCopied = ref(false)
+const copyFailed = ref(false)
+const verificationField = ref<HTMLElement>()
+const receiptTitle = ref<HTMLElement>()
 
 async function copyReceipt() {
+  copyFailed.value = false
   try {
     await navigator.clipboard.writeText(reference.value)
     referenceCopied.value = true
   } catch {
     referenceCopied.value = false
+    copyFailed.value = true
   }
 }
 const busy = ref(false)
@@ -181,6 +187,8 @@ async function submit() {
     const { data } = await api.post<{ reference: string; tracking_code?: string }>(endpoint, attachment.value ? withAttachment(payload, attachment.value) : payload, { headers: { 'Idempotency-Key': submissionKey } })
     reference.value = data.reference
     tracking.value = data.tracking_code ?? ''
+    await nextTick()
+    receiptTitle.value?.focus()
     message.value = ''
     attachment.value = undefined
     answers.value = {}
@@ -188,6 +196,11 @@ async function submit() {
     previousPayload = ''
     submissionKey = ''
   } catch (failure) {
+    if (step.value === 'verify') {
+      const input = verificationField.value?.querySelector('input')
+      input?.focus()
+      input?.select()
+    }
     error.value = errorMessage(failure, 'We could not send your feedback. Try again.')
   } finally {
     busy.value = false
@@ -214,18 +227,19 @@ async function submit() {
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <section v-if="reference" class="feedback-receipt" role="status">
         <span class="portal-receipt-mark" aria-hidden="true">✓</span>
-        <h1>{{ language === 'ta' ? text.submitted : 'Thank you' }}</h1>
+        <h1 ref="receiptTitle" tabindex="-1">{{ language === 'ta' ? text.submitted : 'Thank you' }}</h1>
         <p v-if="language === 'en'">{{ text.submitted }} Our team will review it.</p>
         <div class="portal-reference">
           <p>{{ text.reference }} <code>{{ reference }}</code></p>
           <button v-if="language === 'en'" type="button" class="secondary" @click="copyReceipt">{{ referenceCopied ? 'Reference copied' : 'Copy reference' }}</button>
+          <p v-if="copyFailed">Select the reference above to copy it.</p>
         </div>
         <template v-if="tracking">
           <p>{{ language === 'ta' ? 'இந்த கண்காணிப்பு குறியீட்டைப் பாதுகாப்பாகச் சேமிக்கவும்.' : 'Save this private tracking code.' }} <code>{{ tracking }}</code></p>
         </template>
         <div v-if="language === 'en'" class="portal-next">
           <h2>What happens next</h2>
-          <ol><li>We review your feedback.</li><li>The team checks what happened.</li><li>Use your reference and access code to check for updates.</li></ol>
+          <ol><li>We review your feedback.</li><li>The team checks what happened.</li><li>{{ tracking ? 'Use your reference and private tracking code to check for updates.' : 'Keep your reference. If email sign-in is available, request a code to check for updates.' }}</li></ol>
         </div>
         <a class="primary workspace-action portal-track-link" href="/track" :target="embedded ? '_blank' : undefined" rel="noopener noreferrer">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track feedback' }}</a>
       </section>
@@ -272,7 +286,7 @@ async function submit() {
           </template>
           </fieldset>
           <fieldset v-show="embedded || step === 'contact'" :disabled="!embedded && step !== 'contact'" class="portal-contact">
-          <legend>{{ language === 'ta' ? text.contact : 'Contact and consent' }}</legend>
+          <legend class="sr-only">{{ language === 'ta' ? text.contact : 'Contact and consent' }}</legend>
           <p v-if="!embedded && language === 'en'" class="entry-intro">You can submit without contact details and receive a private tracking code.</p>
           <label>{{ text.contact }} <input ref="contactField" v-model.trim="contact" type="email" autocomplete="email" maxlength="254"></label>
           <template v-if="embedded && needsEmailCode">
@@ -284,16 +298,16 @@ async function submit() {
           </template>
           <label class="check-label"><input ref="consentField" v-model="consent" type="checkbox" required> {{ text.consent }}</label>
           </fieldset>
-          <fieldset v-if="step === 'verify'" class="portal-fields">
+          <fieldset ref="verificationField" v-if="step === 'verify'" class="portal-fields">
             <p v-if="codeNotice" role="status">{{ codeNotice }}</p>
-            <label>{{ text.emailCode }}
+            <label><span class="sr-only">{{ text.emailCode }}</span>
               <VerificationCode v-model="emailCode" />
             </label>
           </fieldset>
           <button class="primary" :disabled="busy || sendingCode || (embedded && needsEmailCode && !emailChallenge)">{{ embedded ? text.submit : step === 'feedback' ? text.continue : step === 'verify' ? text.verifySubmit : needsEmailCode ? text.requestCode : text.submit }}</button>
           <button v-if="!embedded && step === 'contact' && contact" type="button" class="text-button" :disabled="busy || sendingCode" @click="submitWithoutContact">{{ text.anonymous }}</button>
-          <button v-if="!embedded && step === 'contact'" type="button" class="secondary" :disabled="busy || sendingCode" @click="showStep('feedback')">{{ text.back }}</button>
-          <button v-if="step === 'verify'" type="button" class="secondary" :disabled="busy || sendingCode" @click="showStep('contact')">{{ text.changeEmail }}</button>
+          <button v-if="!embedded && step === 'contact'" type="button" class="text-button" :disabled="busy || sendingCode" @click="showStep('feedback')">{{ text.back }}</button>
+          <button v-if="step === 'verify'" type="button" class="text-button" :disabled="busy || sendingCode" @click="showStep('contact')">{{ text.changeEmail }}</button>
         </form>
       </template>
       <a v-if="!reference && !route.path.startsWith('/feedback/widget/')" class="entry-footer" href="/track">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track existing feedback' }}</a>

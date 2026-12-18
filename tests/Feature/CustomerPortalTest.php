@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\Customer\CustomerAccess;
 use App\Modules\Customer\CustomerValidation;
+use App\Modules\Feedback\SendIntakeCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -116,6 +118,7 @@ class CustomerPortalTest extends TestCase
         $this->assertArrayNotHasKey('tracking_code', $receipt);
         $mailer = app('mailer')->getSymfonyTransport();
         $unknown = $this->postJson(self::API.'/code', ['reference' => (string) Str::ulid()])->assertAccepted()->json();
+        $this->postJson(self::API.'/code', [])->assertAccepted()->assertExactJson($unknown);
         $this->postJson(self::API.'/code', ['reference' => $receipt['reference']])->assertAccepted()->assertExactJson($unknown);
         $this->assertCount(1, $mailer->messages());
         $email = $mailer->messages()->last()->getOriginalMessage();
@@ -161,6 +164,8 @@ class CustomerPortalTest extends TestCase
             $failures[] = $result->json();
         }
         $this->assertSame($failures[0], $failures[1]);
+        $this->postJson(self::API.'/session', ['method' => 'tracking', 'code' => str_repeat('x', 32)])
+            ->assertUnprocessable()->assertExactJson($failures[0])->assertHeaderMissing('Set-Cookie');
         $caseRef = DB::table('cases')->where('id', $case)->value('reference');
         $otherRef = DB::table('cases')->where('id', $other)->value('reference');
         $cookie = $this->login($receipt['reference'], $receipt['tracking_code'])->assertOk()->getCookie(CustomerAccess::COOKIE, false);
@@ -170,13 +175,39 @@ class CustomerPortalTest extends TestCase
             ->assertDontSee($otherRef)->assertDontSee('Synthetic private comment')->assertDontSee('Synthetic other customer response');
     }
 
-    private function fixture(?string $email = null): array
+    public function test_verified_intake_and_customer_sign_in_lead_to_a_decision_without_a_rating(): void
+    {
+        config(['feedback.intake_otp_enabled' => true, 'customer.otp_enabled' => true, 'mail.default' => 'array']);
+        Bus::fake([SendIntakeCode::class]);
+        $email = 'verified@example.test';
+        $challenge = $this->postJson('/api/v1/public/feedback/email-code', ['contact_email' => $email],
+            ['X-Requested-With' => 'XMLHttpRequest'])->assertAccepted()->json('challenge');
+        Bus::dispatched(SendIntakeCode::class)->sole()->handle();
+        $mailer = app('mailer')->getSymfonyTransport();
+        $this->assertSame(1, preg_match('/\b[0-9]{6}\b/', $mailer->messages()->sole()->getOriginalMessage()->getTextBody(), $match));
+        [$case, $receipt] = $this->fixture($email, ['email_challenge' => $challenge, 'email_code' => $match[0]]);
+        $this->assertArrayNotHasKey('tracking_code', $receipt);
+        $validation = $this->release($case, 'Synthetic resolution');
+        $this->postJson(self::API.'/code', ['reference' => $receipt['reference']])->assertAccepted();
+        $this->assertCount(2, $mailer->messages());
+        $this->assertSame(1, preg_match('/\b[0-9]{6}\b/', $mailer->messages()->last()->getOriginalMessage()->getTextBody(), $match));
+        $cookie = $this->login($receipt['reference'], $match[0], 'otp')->assertOk()->getCookie(CustomerAccess::COOKIE, false);
+        $this->withUnencryptedCookie(CustomerAccess::COOKIE, $cookie->getValue());
+        $this->getJson(self::API.'/case')->assertOk()->assertJsonPath('progress', 'awaiting_confirmation');
+        $this->postJson(self::API.'/decision', ['validation' => $validation, 'decision' => 'confirmed'])->assertOk();
+        $this->assertDatabaseHas('customer_validations', ['id' => $validation, 'state' => 'confirmed', 'rating' => null]);
+        $this->deleteJson(self::API.'/session')->assertOk();
+        $this->getJson(self::API.'/case')->assertUnauthorized();
+    }
+
+    private function fixture(?string $email = null, array $verification = []): array
     {
         $branch = DB::table('branches')->insertGetId(['name' => 'Synthetic branch', 'code' => Str::random(12), 'timezone' => 'UTC']);
         $owner = User::factory()->create();
         $alternative = User::factory()->create();
         DB::table('staff_grants')->insert(['user_id' => $alternative->id, 'role' => 'branch_manager', 'branch_id' => $branch]);
         $input = [
+            ...$verification,
             'branch_id' => $branch, 'message' => 'Synthetic customer feedback', 'language' => 'en', 'contact_email' => $email,
             'consent' => true, 'consent_version' => config('feedback.consent_version'),
         ];
