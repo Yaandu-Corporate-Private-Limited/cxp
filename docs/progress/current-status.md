@@ -50,3 +50,5 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 18 December 2026 · C2 shared controls deployed locally. See [verification and remaining differences](ui-redesign-2.md#c2--18-december-2026).
 
 18 December 2026 · C3 staff shell and screen 48 deployed locally. See [verification and scope](ui-redesign-2.md#c3--18-december-2026).
+
+18 December 2026 · C4 authentication screens 27–30 deployed locally. See [checks and reference differences](ui-redesign-2.md#c4--18-december-2026).
