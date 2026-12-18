@@ -766,14 +766,14 @@ function selectMember(member: Member) {
 .role-picker button { min-height: 2.75rem; overflow-wrap: anywhere; }
 .staff-table { width: 100%; text-align: start; border-collapse: collapse; }
 .staff-table th, .staff-table td { text-align: start; padding: .55rem 1rem; border-bottom: 1px solid var(--border); }
-.staff-table th { background: #f3f7f5; color: var(--muted); font-size: .8125rem; }
+.staff-table th { background: var(--staff-canvas); color: var(--muted); font-size: .8125rem; }
 .staff-table tr:last-child td { border-bottom: 0; }
 .staff-member { display: flex; gap: .65rem; align-items: center; text-align: start; overflow-wrap: anywhere; }
 .staff-member:hover strong { color: var(--accent); text-decoration: underline; }
 .staff-member small { display: block; color: var(--muted); }
 .directory-avatar { display: grid; place-items: center; flex: 0 0 2rem; height: 2rem; border-radius: .5rem; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .staff-status-active { background: var(--accent-soft); color: var(--accent-hover); }
-.staff-status-invited { background: #fff5e5; color: #704719; }
+.staff-status-invited { background: var(--staff-warning-soft); color: var(--staff-warning-text); }
 .staff-pagination { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; border-top: 1px solid var(--border); padding: .625rem 1rem; }
 .staff-empty, .staff-detail, .role-body { padding: 1rem; }
 .role-body { display: grid; align-content: start; gap: .75rem; }

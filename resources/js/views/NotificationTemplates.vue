@@ -106,7 +106,7 @@ onMounted(load)
 .template-list, .template-editor { width: 100%; max-width: none; min-width: 0; }
 .template-list { display: grid; gap: .25rem; }
 .template-list button { min-height: 2.75rem; padding: .4rem .625rem; border-radius: .375rem; text-align: start; background: transparent; color: inherit; box-shadow: none; }
-.template-list button[aria-pressed="true"], .template-preview { background: var(--accent-soft, #eeebff); }
+.template-list button[aria-pressed="true"], .template-preview { background: var(--accent-soft, var(--staff-accent-soft)); }
 .template-preview { padding: .75rem 1rem; border-radius: .5rem; overflow-wrap: anywhere; }
 .template-preview p { margin-bottom: 0; }
 @media (min-width: 760px) {

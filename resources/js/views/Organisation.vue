@@ -352,9 +352,9 @@ async function save() {
   border-radius: .875rem;
   background: var(--surface);
   color: inherit;
-  box-shadow: 0 16px 48px rgb(18 37 49 / 20%);
+  box-shadow: var(--staff-dialog-shadow);
 }
-.structure-dialog::backdrop { background: rgb(18 37 49 / 40%); }
+.structure-dialog::backdrop { background: var(--staff-scrim); }
 .structure-editor-form { padding: 1rem; }
 .structure-editor-form .button-row {
   position: sticky;

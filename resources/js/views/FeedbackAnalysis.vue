@@ -377,7 +377,7 @@ async function retry() {
 .review-recommendation { display: grid; gap: .75rem; padding: .875rem; background: var(--surface-raised); border: 1px solid var(--border); border-radius: .625rem; }
 .review-routing h4 { font-size: .8125rem; font-weight: 700; margin-bottom: .375rem; }
 .review-aspect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; }
-.review-aspect { padding: .625rem .75rem; min-width: 0; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; box-shadow: 0 2px 4px rgb(20 30 56 / 5%); }
+.review-aspect { padding: .625rem .75rem; min-width: 0; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; box-shadow: var(--staff-card-shadow); }
 .review-aspect p { margin: .25rem 0 0; color: var(--muted); font-size: .8125rem; }
 .review-disclosure { padding: .65rem .875rem; border: 1px solid var(--border); border-radius: .5rem; min-width: 0; overflow-wrap: anywhere; }
 .review-disclosure summary { cursor: pointer; font-weight: 650; }

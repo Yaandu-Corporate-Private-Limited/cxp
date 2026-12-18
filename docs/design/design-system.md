@@ -1,14 +1,14 @@
 # UI design system specification
 
-Use a dense, calm enterprise workspace with a white content plane, neutral supporting surfaces and a restrained violet accent and a midnight navigation rail. The staff shell has a collapsible sidebar, branch selector, global search, notifications and profile controls. The mobile-first branded portal uses its own simple navigation from submission through tracking and validation. Use locally bundled fonts for restricted networks.
+Use the semantic tokens in [staff-theme.css](../../resources/css/staff-theme.css) for the staff shell, authentication, customer portal and scoped component styles. Tailwind aliases in app.css consume the same values. Keep organisation overrides scoped to the branded surface.
 
 | Token | Values |
 |---|---|
-| Typography | Montserrat with Tamil, Inter and system fallbacks. 13 px metadata, 14 px staff table and form text, 16 px portal body, 20 px section, 26 px page title. Body line height 1.5. Use tabular figures for times and KPI values. |
-| Surface and text | White #FFFFFF, workspace #F5F6FB, primary text #182037, secondary #506078, divider #E0E4EF. |
-| Interaction | Primary #5242BF with white text, hover #4032A4, focus #175CD3 with 2 px offset. Inactive controls carry a discoverable reason where appropriate. |
-| Status | Critical #9E2424, warning #815000, verified #146341, informational #174F96. Use an icon and readable label with colour. |
-| Space and geometry | 4, 8, 12, 16, 24, 32 and 48 px rhythm. 4/8 px radius and restrained overlay shadow. 40 px standard staff controls, 44 px portal targets. |
+| Typography | Local Inter with Noto Sans Tamil fallback. Staff body 13.5 px at default zoom, portal body 16 px, desktop staff title 24 px at weight 650 and tabular KPI value 32 px. |
+| Surface and text | Surface #FFFFFF, canvas #F3F4F8, text #0F1629, muted #586075, border #E5E7EF. Field borders use #788196 for contrast. |
+| Interaction | Accent #4F46E5, hover #3930BC. Use the 2 px focus ring with 2 px offset and a light indicator on ink. |
+| Status | Danger #C2271A, warning #B45309, success #0A7A4B. Pair colour with an icon or readable status. |
+| Space and geometry | 4 px steps, 28 px page inset, 18 px cards and 14 × 18 px table cells with compact responsive overrides. Card radius 14 px, control 10 px, dialog 16 px, chip 20 px. |
 
 Evaluate Reka UI as the headless accessible primitive library and theme it with Tailwind tokens. Validate primitives at Sprint 1 before standardising. Use ECharts for visualisations with accompanying data summary or table, labels, units and actionable drill-down. Use Lucide-style consistent stroke icons with text for unfamiliar actions. Validate contrast for final light, hover, focus and error combinations.
 
@@ -18,9 +18,9 @@ Components include buttons, text and search fields, selects, date pickers, tabs,
 
 The shared stylesheet is the source of truth for current Vue screens. It uses a locally bundled font, a white surface, cool grey workspace and borders, soft card elevation, and violet for primary actions and selected controls. The computed palette lives in `resources/css/app.css`. Use colour with a descriptive label on urgency, errors and case states. Preserve focus rings on interactive controls and keep the programmatically focused main landmark free of a page-wide outline.
 
-Staff inputs and buttons are 40 px minimum at desktop widths. Narrow staff layouts and public entry screens use 44 px primary controls. Use a 15 px staff body, 14 px metadata and labels, and tabular figures for metrics. Filter groups and dense operational lists scale to the available width and wrap without page-level horizontal scroll.
+Staff inputs and buttons are 40 px minimum at desktop widths. Narrow staff layouts and public entry screens use 44 px primary controls. Use a 13.5 px staff body, 14 px metadata and labels, and tabular figures for metrics. Filter groups and dense operational lists scale to the available width and wrap without page-level horizontal scroll.
 
-Group staff navigation into service operations, performance and administration. At 800 px and below, begin with the menu collapsed. Home shortcuts use the session's existing feature and role visibility. Keep the dominant action separate from view selectors. Operational list rows prioritize the record title, then ownership and state.
+Group staff navigation into service operations, performance and administration. Use a drawer below 768 px and a compact rail at tablet widths. Home shortcuts use the session's existing feature and role visibility. Keep the dominant action separate from view selectors. Operational list rows prioritize the record title, then ownership and state.
 
 Put report action queues above secondary diagnostics. Pair each count with its drill-down and preserve the applied report scope. Include readable values, units and cohort counts with charts. Keep chart lists keyboard-scrollable. Use legible labels and a concise period on role dashboard cards.
 
@@ -51,7 +51,7 @@ Compare period counts against one shared scale. Keep both values visible as text
 
 ## Staff console implementation
 
-The staff shell tokens live in `resources/css/staff-shell.css`. Use its semantic accent, danger, muted, border and surface variables for staff styles. Shared staff primitives live under `resources/js/components/staff-ui`. Use their loading, empty, error and focus behavior when building a queue or detail view. Collapse the desktop sidebar to an icon rail at tablet widths and use the keyboard-dismissable drawer on mobile.
+The layout rules live in `resources/css/staff-shell.css`. Use the shared theme’s semantic accent, danger, muted, border and surface variables for staff styles. Shared staff primitives live under `resources/js/components/staff-ui`. Use their loading, empty, error and focus behavior when building a queue or detail view. Collapse the desktop sidebar to an icon rail at tablet widths and use the keyboard-dismissable drawer on mobile.
 
 The staff date utilities in `resources/js/staff-display.ts` format report periods as UTC calendar dates and convert event timestamps to the available staff time zone. Date filter values stay in the format expected by the API. Trends uses a lazy-loaded SVG and a labelled data table that preserves keyboard drill-down. Measured zero days use muted baseline bars. The table starts with non-zero days and can show the complete series.
 
@@ -59,6 +59,6 @@ Local font versions, licenses, and hashes are in [Font provenance](font-provenan
 
 ## Staff theme typography
 
-Change the default staff font in `resources/css/staff-theme.css`. Its `--staff-font` token feeds the staff console, sign-in screens and Tailwind staff font utility. Montserrat is self-hosted, with Noto Sans Tamil for Tamil glyphs and Inter as an additional fallback. Organisation settings can select Montserrat, system sans-serif or Georgia for the signed-in console without an application rebuild. Existing Montserrat preferences select the default face.
+Change the default staff font in `resources/css/staff-theme.css`. Its `--staff-font` token feeds the staff console, sign-in screens and Tailwind staff font utility. Inter is the default, with Noto Sans Tamil for Tamil glyphs. Organisation settings can select Montserrat, system sans-serif or Georgia for the signed-in console without an application rebuild. Montserrat remains available as an explicit preference.
 
 Staff navigation links and expandable rows share the menu typography tokens in `resources/css/staff-theme.css` at 14 pixels with the default browser text size. Smaller uppercase section captions and count badges are separate from menu row labels.

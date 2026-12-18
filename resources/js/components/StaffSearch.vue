@@ -109,8 +109,8 @@ onUnmounted(() => {
 
 <style scoped>
 .staff-search-trigger { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
-.staff-search-dialog { width: min(34rem, calc(100% - 1.5rem)); max-height: 85dvh; margin: auto; padding: 1rem; border: 1px solid #d6daea; border-radius: .75rem; background: #fff; color: #182a2e; font-family: var(--staff-font); }
-.staff-search-dialog::backdrop { background: rgb(18 24 47 / 55%); }
+.staff-search-dialog { width: min(34rem, calc(100% - 1.5rem)); max-height: 85dvh; margin: auto; padding: 1rem; border: 1px solid var(--staff-border); border-radius: var(--staff-dialog-radius); box-shadow: var(--staff-dialog-shadow); background: var(--staff-surface); color: var(--staff-text); font-family: var(--staff-font); }
+.staff-search-dialog::backdrop { background: var(--staff-scrim); }
 .staff-search-dialog form { display: flex; align-items: end; gap: .5rem; }
 .staff-search-dialog label { flex: 1; min-width: 0; }
 .staff-search-dialog input { width: 100%; }
@@ -122,6 +122,6 @@ onUnmounted(() => {
   .staff-search-trigger { min-width: 2.25rem; justify-content: center; padding-inline: .4rem; }
 }
 .search-shortcuts { display: grid; margin-top: 16px; gap: 4px; }
-.search-shortcuts a { padding: 10px; border-radius: 8px; text-decoration: none; color: #0f1629; }
-.search-shortcuts a:is(:hover,:focus-visible) { background: #eeeffd; color: #3930bc; }
+.search-shortcuts a { padding: 10px; border-radius: 8px; text-decoration: none; color: var(--staff-text); }
+.search-shortcuts a:is(:hover,:focus-visible) { background: var(--staff-accent-soft); color: var(--staff-accent-hover); }
 </style>

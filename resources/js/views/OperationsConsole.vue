@@ -208,7 +208,7 @@ onMounted(refresh)
 }
 .operations-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
 .operations-history { list-style: none; padding: 0; }
-.operations-history li { border-bottom: 1px solid var(--line, #d7dfe3); padding: .75rem 0; overflow-wrap: anywhere; }
+.operations-history li { border-bottom: 1px solid var(--line, var(--staff-border)); padding: .75rem 0; overflow-wrap: anywhere; }
 .operations-history span { display: block; margin-top: .25rem; }
 .audit-table { overflow-x: auto; max-width: 100%; }
 .audit-table table { width: 100%; text-align: start; }

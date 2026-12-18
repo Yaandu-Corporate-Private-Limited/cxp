@@ -8,7 +8,7 @@
 .staff-on-time .ui-ring { flex: 0 0 66px; }
 .staff-on-time p { color: var(--staff-muted); margin: 0; }
 .staff-record-meta { display: block; color: var(--staff-muted); margin-block: 3px; overflow-wrap: anywhere; }
-.staff-assignment, .staff-feedback-leading { display: flex; align-items: center; gap: 8px; }
+.staff-assignment, .staff-feedback-leading { display: flex; align-items: center; gap: var(--space-2); }
 .staff-two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: start; }
 .staff-workday .ui-card-header, .staff-channel-list { margin-bottom: 8px; }
 .staff-workday .ui-table-scroll { margin: 8px -4px 0; }
@@ -17,7 +17,7 @@
 .staff-feedback-list { padding: 0; margin-block: 10px; }
 .staff-feedback-list .ui-list-row { padding: 12px; }
 .staff-feedback-list .ui-list-row:last-child { border-block-end: 0; }
-.staff-feedback-badges { display: grid; justify-items: end; gap: 4px; }
+.staff-feedback-badges { display: grid; justify-items: end; gap: var(--space-1); }
 .staff-feedback-queue .inbox-toolbar { margin-block: 0; }
 .staff-feedback-queue .feedback-filters { margin: 0; }
 .staff-feedback-split .staff-preview { max-width: none; width: 100%; overflow-wrap: anywhere; }
@@ -51,11 +51,11 @@
 .staff-kpi-progress::-webkit-progress-bar { background: var(--staff-neutral-chip); border-radius: 8px; }
 .staff-kpi-progress::-webkit-progress-value { background: var(--staff-danger); border-radius: 8px; }
 @media (max-width: 767px) {
-  .staff-workday .staff-kpi-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .staff-workday .mobile-assigned { display: grid; gap: 8px; }
+  .staff-workday .staff-kpi-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .staff-workday .mobile-assigned { display: grid; gap: var(--space-2); }
   .staff-workday .mobile-assigned h2 { margin: 0; font-size: inherit; color: var(--staff-muted); }
-  .mobile-assigned strong { font-size: 2rem; }
-  .staff-workday .ui-kpi { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+  .mobile-assigned strong { font-size: var(--staff-kpi-size); }
+  .staff-workday .ui-kpi { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--space-2); }
   .staff-workday .ui-kpi > h2 { grid-column: 1 / -1; margin: 0; color: var(--staff-muted); }
   .staff-workday .ui-kpi footer { margin: 0; justify-content: end; }
   .staff-workday .ui-kpi .ui-icon-tile { display: none; }

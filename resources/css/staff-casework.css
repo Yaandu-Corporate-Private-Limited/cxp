@@ -82,7 +82,7 @@
 }
 
 .staff-shell #content .casework-board { align-items: stretch; gap: 10px; }
-.staff-shell #content .board-lane { background: #e9ebf2; padding: 10px; min-width: 0; }
+.staff-shell #content .board-lane { background: var(--staff-border); padding: 10px; min-width: 0; }
 .staff-shell #content .board-lane-heading h2 { margin: 0; font-size: .875rem; }
 .staff-shell #content .board-lane .record-list li { display: grid; justify-items: start; gap: 7px; overflow-wrap: anywhere; }
 .board-lane .staff-assignment { font-size: .8125rem; }
@@ -94,8 +94,8 @@
 }
 
 .staff-shell #content .ticket-page { background: transparent; border: none; padding: 0; box-shadow: none; }
-.ticket-page .case-progress, [aria-labelledby=case-heading] .case-progress { background: white; box-shadow: var(--staff-card-shadow); border: 1px solid var(--staff-border); border-radius: 14px; padding: 18px; }
-.staff-shell .ticket-page .feedback-translation { background: white; border: 1px solid var(--staff-border); border-radius: 14px; }
+.ticket-page .case-progress, [aria-labelledby=case-heading] .case-progress { background: var(--staff-surface); box-shadow: var(--staff-card-shadow); border: 1px solid var(--staff-border); border-radius: var(--staff-card-radius); padding: var(--staff-card-padding); }
+.staff-shell .ticket-page .feedback-translation { background: var(--staff-surface); border: 1px solid var(--staff-border); border-radius: var(--staff-card-radius); }
 .ticket-page .staff-ticket-tab { min-width: 0; }
 .mobile-ticket-owner { display: none; }
 @media (max-width: 600px) {
@@ -113,23 +113,23 @@
   .ticket-page .case-progress h3, .ticket-page .case-progress p { margin: 0; }
 }
 
-.case-overview-grid, .response-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.case-overview-grid, .response-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .case-overview-grid .case-progress { display: grid; gap: 10px; }
 .case-overview-grid :is(h3,form), .response-grid > section { margin: 0; }
-.response-grid > section { min-width: 0; padding: 16px; border: 1px solid var(--staff-border); border-radius: 12px; background: white; box-shadow: var(--staff-card-shadow); }
-.response-grid .feedback-message { background: var(--staff-canvas); padding: 12px; border-radius: 10px; }
+.response-grid > section { min-width: 0; padding: 16px; border: 1px solid var(--staff-border); border-radius: 12px; background: var(--staff-surface); box-shadow: var(--staff-card-shadow); }
+.response-grid .feedback-message { background: var(--staff-canvas); padding: 12px; border-radius: var(--staff-control-radius); }
 @media (min-width: 1100px) {
   .case-overview-grid, .response-grid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 }
 
 /* Keep ticket context and section navigation together above the two columns. */
-.staff-shell #content .ticket-page { margin-top: 0; gap: 12px; }
+.staff-shell #content .ticket-page { margin-top: 0; gap: var(--space-3); }
 .ticket-page > :is(.section-heading, .staff-ticket-meta, .staff-ticket-breadcrumb, .case-sections) { margin-block: 0; }
-.ticket-page > [aria-label="Ticket workflow"] { padding: 12px 16px; gap: 8px; }
+.ticket-page > [aria-label="Ticket workflow"] { padding: 12px 16px; gap: var(--space-2); }
 .ticket-page > [aria-label="Ticket workflow"] h3 { font-size: .8125rem; margin: 0; }
 .staff-shell #content .ticket-page > .feedback-translation {
   padding: 12px 16px; margin: 0; background: var(--staff-warning-soft);
-  border-color: #f3dbaf; border-left: 4px solid var(--staff-warning);
+  border-color: var(--staff-warning-border); border-left: 4px solid var(--staff-warning);
 }
 .ticket-page .feedback-translation summary { font-weight: 600; cursor: pointer; }
 [aria-labelledby=ticket-heading] .feedback-translation .case-progress {
@@ -140,9 +140,9 @@
 .ticket-page .feedback-translation .section-heading { margin: 0; }
 .ticket-page .feedback-translation .section-heading h3 { margin: 0; font-size: inherit; }
 .staff-shell #content .ticket-page .case-sections { width: fit-content; padding: 4px; }
-.staff-shell #content .case-sections button[aria-pressed=true] { color: white; background: var(--staff-accent); }
+.staff-shell #content .case-sections button[aria-pressed=true] { color: var(--staff-surface); background: var(--staff-accent); }
 @media (min-width: 1200px) {
-  .staff-ticket-layout--work { grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
+  .staff-ticket-layout--work { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-4); }
   .staff-shell #content .casework-queue-filters {
     display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
     margin: 0 0 14px; padding: 0; background: transparent; border: none; box-shadow: none;
@@ -151,10 +151,9 @@
   .casework-queue-filters :is(select, .secondary) { min-height: 36px; padding-block: 6px; }
   .casework-queue-filters select { text-overflow: ellipsis; }
   .staff-shell #content .staff-casework-table { margin-top: 0; padding: 0; }
-  .staff-casework-table :is(th,td) { padding: 12px 14px; }
 }
 @media (max-width: 576px) {
-  .staff-shell #content .ticket-page { gap: 8px; }
+  .staff-shell #content .ticket-page { gap: var(--space-2); }
   .ticket-page > .section-heading { align-items: start; }
   .staff-shell #content .ticket-page .section-heading h1 { font-size: 1.125rem; margin: 0; }
   .ticket-page > .section-heading a { font-size: .75rem; }

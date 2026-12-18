@@ -20,9 +20,9 @@ onBeforeUnmount(() => modal.value?.close())
 </template>
 
 <style scoped>
-.action-dialog { width: min(600px, 96vw); max-width: 100%; max-height: 94dvh; margin: auto; padding: 20px; border: 1px solid var(--staff-border); border-radius: 16px; background: white; color: var(--staff-text); font: inherit; box-shadow: var(--staff-popover-shadow); overscroll-behavior: contain; }
-.action-dialog::backdrop { background: rgb(14 18 34 / 44%); }
-.action-dialog.drawer { margin: 0 0 0 auto; width: min(460px, 100%); height: 100dvh; max-height: 100dvh; border-radius: 16px 0 0 16px; }
+.action-dialog { width: min(600px, 96vw); max-width: 100%; max-height: 94dvh; margin: auto; padding: 20px; border: 1px solid var(--staff-border); border-radius: var(--staff-dialog-radius); background: var(--staff-surface); color: var(--staff-text); font: inherit; box-shadow: var(--staff-dialog-shadow); overscroll-behavior: contain; }
+.action-dialog::backdrop { background: var(--staff-scrim); }
+.action-dialog.drawer { margin: 0 0 0 auto; width: min(460px, 100%); height: 100dvh; max-height: 100dvh; border-radius: var(--staff-dialog-radius) 0 0 var(--staff-dialog-radius); }
 .action-dialog header { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--staff-border); }
 .action-dialog h2 { margin: 0; }
 .action-dialog :deep(.button-row) { justify-content: flex-end; }

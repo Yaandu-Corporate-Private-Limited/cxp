@@ -23,3 +23,29 @@ Ran `npm run build -- --outDir /tmp/yaandu-c0/build` outside the served build di
 The [existing ceiling](ui-redesign.md) is 158.286 kB gzip for main JavaScript. The entry chunk is below that ceiling. Routes use dynamic imports. This comparison excludes lazy chunks, fonts and other initial network costs. No dependency was added.
 
 C0 made documentation changes only. No fresh Playwright, Vitest, typecheck, API mutation, database test, deployment or hosted CI run. C1 starts with computed style measurements on screens 01, 08, 09, 27, 31 and 61.
+
+## C1 · 18 December 2026
+
+Centralised palette, typography, shared spacing, layout dimensions, focus, shadows, radii and transition durations in [staff-theme.css](../../resources/css/staff-theme.css). Removed competing root palettes and unused decorative login styles. Retained scoped brand preferences. No backend, API, dependency or database schema changes.
+
+### Representative comparisons
+
+Used the seven matching original ZIP images and masked synthetic captures. The first six are the C1 set. Captured before, candidate and final states at 1440, 768 and 390 px. The supplied design width is the visual reference. Other widths check reflow. Grey masks and fixture differences prevent pixel equality claims.
+
+| ID | Observed in final Chromium check | Remaining work |
+|---|---|---|
+| 01 | Desktop header 60 px, heading 24 px at 650, KPI 32 px, card inset 18 px. | Empty deadline queue and role-specific rows differ. Revisit with populated data in C7. |
+| 08 | Shared heading, control borders, card corners and responsive table padding. | Queue filters and selected-row toolbar differ. Keep bulk assignment subject to the C0 dependency. |
+| 09 | Workflow, action card and deadline rail use shared surfaces. | Extra context and workflow actions differ from the reference state. C9 owns hierarchy. |
+| 27 | Inter split layout at 1440, compact card at 768 and 390. Email receives the first Tab with an indigo 2 px outline and 2 px offset. | Continue MFA, error and password-state review in C4. |
+| 31 | Portal base increased from 15 to 16 px. Rating uses outlined and filled stars. Tighter spacing brings Continue inside the 390 × 900 reference frame. | Configured fields and attachment guidance differ. Form definition intercepted for visual QA. C5 covers submission. |
+| 61 | Dark header, 44 px Add note and readable next step. | Test ticket awaits acceptance. Multiple prominent actions, extra tabs and bottom navigation remain for C9 and C17. |
+| 60 | Additional mobile workspace check. Cards fit at phone width. | Extra actions and lower sections reflect existing features. C17 owns the mobile layout. |
+
+### Checks run
+
+- `npm run typecheck` passed. `npm test` passed 18 tests across four files including contrast pairs and palette checks on CSS and Vue styles. An initial raw CSS test import returned empty under Vitest. The test now reads source files directly.
+- `npm run build -- --outDir /tmp/yaandu-c1/verified` passed. Vite reported main JavaScript 43.28 kB gzip and main CSS 20.39 kB gzip. Copied hashed assets first and switched the manifest last on the existing read-only preview mounts.
+- Local temporary Chromium script compared computed styles with reduced motion enabled. All 21 final combinations had zero horizontal page overflow and no active animations at sampling time. This is a targeted check, not a full accessibility audit.
+- `npm run test:e2e -- tests/browser/department-scope.spec.ts tests/browser/staff.spec.ts --grep 'department workspace|staff sign-in and recovery' --reporter=line` passed six tests at three widths on a separate disposable PostgreSQL cluster. Stopped the test server and cluster after verification.
+- Local preview at http://localhost:8080/login passed the three-width login, first Tab, reduced motion and external request checks. Laravel PostgreSQL and sessions checks passed before deployment and again after QA shutdown. All 62 served JS and CSS assets matched the local manifest files byte for byte. No authenticated tests used the existing preview database.

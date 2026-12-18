@@ -43,7 +43,7 @@ const router = useRouter()
 const settings = ref<Settings | null>(null)
 const previewAccent = computed(() => {
   const colour = settings.value?.accent_colour
-  return colour && /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#4f46e5'
+  return colour && /^#[0-9a-f]{6}$/i.test(colour) ? colour : getComputedStyle(document.documentElement).getPropertyValue('--staff-accent').trim()
 })
 const settingsOptions = ref<SettingsOptions | null>(null)
 const timezone = computed(() => settings.value?.timezone)

@@ -10,6 +10,91 @@
 }
 
 :root {
+  --staff-ink: #0e1222;
+  --staff-canvas: #f3f4f8;
+  --staff-surface: #fff;
+  --staff-border: #e5e7ef;
+  --staff-text: #0f1629;
+  --staff-muted: #586075;
+  --staff-accent: #4f46e5;
+  --staff-accent-hover: #3930bc;
+  --staff-accent-soft: #eeeffd;
+  --staff-danger: #c2271a;
+  --staff-danger-soft: #fef0ee;
+  --staff-warning: #b45309;
+  --staff-warning-soft: #fff6e5;
+  --staff-success: #0a7a4b;
+  --staff-success-soft: #e8f7ef;
+  --staff-neutral-chip: #eef0f5;
+  --staff-sidebar-text: #a9b2cb;
+  --staff-section-label: #6b7595;
+  --staff-sidebar-active: rgb(255 255 255 / 9%);
+  --staff-sidebar-hover: rgb(255 255 255 / 6%);
+  --staff-sidebar-indicator: #818cf8;
+  --staff-card-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 1px 3px rgb(16 24 40 / 6%);
+  --staff-popover-shadow: 0 14px 30px rgb(16 24 40 / 16%);
+  --staff-card-radius: 14px;
+  --staff-control-radius: 10px;
+  --staff-chip-radius: 20px;
+  --staff-icon-radius: var(--staff-control-radius);
+  --staff-sidebar-width: 248px;
+  --staff-topbar-height: 60px;
+  --staff-page-padding: calc(7 * var(--space-1));
+  --staff-content-width: 1240px;
+
+  --staff-heading-size: 1.5rem;
+  --staff-heading-weight: 650;
+  --staff-kpi-size: 2rem;
+  --staff-body-size: .84375rem;
+  --staff-leading: 1.5;
+  --portal-body-size: 1rem;
+  --touch-min: 44px;
+
+  /* The original label alone falls below AA on the dark rail. */
+  --staff-sidebar-label: color-mix(in srgb, var(--staff-section-label) 90%, var(--staff-surface));
+  --staff-field-border: #788196;
+  --staff-table-heading: #f8f9fc;
+  --staff-warning-border: #f3dbaf;
+  --staff-warning-text: #854208;
+  --staff-danger-border: #fecaca;
+  --staff-rating: #a85d00;
+  --staff-dark-surface: #252d48;
+  --staff-dark-hover: #343d5d;
+  --staff-dark-border: #515c78;
+  --staff-dark-muted: #d2d8f4;
+  --staff-dark-accent: #c6bfff;
+  --staff-scrim: rgb(14 18 34 / 44%);
+  --staff-dialog-shadow: 0 24px 48px rgb(16 24 40 / 18%);
+  --staff-dialog-radius: 16px;
+  --staff-button-shadow: 0 1px 2px rgb(16 24 40 / 16%);
+  --staff-pressed-shadow: inset 0 1px 3px rgb(16 24 40 / 22%);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --staff-card-padding: 18px;
+  --staff-cell-padding: 14px 18px;
+  --staff-cell-compact: 9px var(--space-2);
+  --focus-ring: 2px solid var(--staff-accent);
+  --focus-offset: 2px;
+  --motion-ease: cubic-bezier(.2, .7, .25, 1);
+  --motion-fast: 150ms;
+  --motion-enter: 170ms;
+
+  /* Shared defaults. Scoped theme properties may override these aliases. */
+  --surface: var(--staff-surface);
+  --surface-raised: var(--staff-canvas);
+  --muted: var(--staff-muted);
+  --border: var(--staff-border);
+  --control-border: var(--staff-field-border);
+  --accent: var(--staff-accent);
+  --accent-hover: var(--staff-accent-hover);
+  --accent-soft: var(--staff-accent-soft);
+  --card-shadow: var(--staff-card-shadow);
+
   --staff-font: Inter, "Noto Sans Tamil", system-ui, sans-serif;
   --staff-nav-font-size: .875rem;
   --staff-nav-font-weight: 600;

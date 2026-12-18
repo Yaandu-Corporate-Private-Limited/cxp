@@ -12,8 +12,8 @@ const code = defineModel<string>({ required: true })
 <style scoped>
 .verification-code { display: grid; position: relative; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-block: 6px; }
 .verification-code input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.verification-code span { display: grid; place-items: center; height: 54px; border: 1px solid #adb6cc; border-radius: 10px; background: white; font-size: 1.25rem; }
-.verification-code:focus-within :is(.cursor, :last-child:not(:empty)) { outline: 3px solid var(--accent); outline-offset: 1px; }
+.verification-code span { display: grid; place-items: center; height: 54px; border: 1px solid var(--staff-field-border); border-radius: var(--staff-control-radius); background: var(--staff-surface); font-size: 1.25rem; }
+.verification-code:focus-within :is(.cursor, :last-child:not(:empty)) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 @media (forced-colors: active) {
   .verification-code input { position: static; opacity: 1; grid-column: 1 / -1; }
   .verification-code span { display: none; }

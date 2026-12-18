@@ -536,7 +536,7 @@ async function exportRows() {
 .reports-navigation > [aria-current="page"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); border-radius: .375rem .375rem 0 0; }
 .report-scope { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .625rem; }
 .report-scope ul { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; font-size: .8125rem; }
-.report-scope li, .record-scope { background: #e9f0ee; border-radius: .375rem; padding: .25rem .5rem; }
+.report-scope li, .record-scope { background: var(--staff-neutral-chip); border-radius: .375rem; padding: .25rem .5rem; }
 .report-tools { position: relative; }
 .report-tools > summary { cursor: pointer; }
 .report-tool-list {

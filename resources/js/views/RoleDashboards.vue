@@ -83,7 +83,7 @@ onMounted(() => load())
 </template>
 
 <style scoped>
-.role-attention-active { background: var(--danger-soft, #fff1f2); border-inline-start: .25rem solid var(--danger); }
+.role-attention-active { background: var(--danger-soft, var(--staff-danger-soft)); border-inline-start: .25rem solid var(--danger); }
 .role-options { display: grid; gap: .375rem; min-width: 12rem; }
 .role-options button { text-align: start; }
 .role-intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
