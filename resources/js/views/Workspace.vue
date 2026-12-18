@@ -5,7 +5,7 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provi
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 import { provideWorkflowNotices } from '../workflow-notices'
-import { staffTimezone } from '../staff-display'
+import { staffCount, staffTimezone, shortReference, staffDate } from '../staff-display'
 import DailyWork from '../components/DailyWork.vue'
 import Icon from '../components/Icon.vue'
 import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
@@ -86,6 +86,7 @@ const branchStorageKey = computed(() => 'yaandu.staff.branch.' + session.staff?.
 const singleBranch = computed(() => branchName.value ?? (permittedBranches.value.length === 1 ? permittedBranches.value[0]?.name : undefined))
 
 function switchBranch(event: Event) {
+  closeNotices()
   const value = Number((event.target as HTMLSelectElement).value)
   branchScope.value = permittedBranches.value.some(branch => branch.id === value) ? value : undefined
   if (branchScope.value) sessionStorage.setItem(branchStorageKey.value, String(branchScope.value))
@@ -106,7 +107,12 @@ const breadcrumbs: Record<string, string> = {
 }
 const breadcrumb = computed(() => page.value === '/casework' ? (ticketsSelected.value ? 'Tickets' : 'Cases') : breadcrumbs[page.value])
 const noticeFeed = provideWorkflowNotices()
-const hasUnread = computed(() => noticeFeed.notices.value.some(item => item.read_at === null))
+const unreadIds = computed(() => noticeFeed.notices.value.filter(item => !item.read_at).map(item => item.id))
+const hasUnread = computed(() => unreadIds.value.length > 0)
+const recentNotices = ref<HTMLElement>()
+function closeNotices() {
+  recentNotices.value?.hidePopover()
+}
 let noticePoll: number | undefined
 
 function refreshUnread() {
@@ -323,7 +329,7 @@ function revoke() {
   <a class="skip" href="#content" :inert="isMobile && navigationOpen" @click.prevent="mainContent?.focus()">Skip to content</a>
   <div class="workspace staff-shell" :data-staff-font="session.staff?.branding.font" :class="{ 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
     <div v-if="isMobile && navigationOpen" class="staff-drawer-backdrop" aria-hidden="true" @click="toggleNavigation"></div>
-    <aside class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile ? true : undefined"
+    <aside class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile && navigationOpen ? true : undefined"
       :aria-label="isMobile ? 'Navigation menu' : undefined" @keydown.esc.stop="isMobile && navigationOpen && toggleNavigation()"
       @keydown.tab="keepDrawerFocus" @click="expandRail">
       <div class="rail-heading">
@@ -351,12 +357,12 @@ function revoke() {
           <WorkspaceSubmenu label="Casework" icon="folder" :active="page === '/casework'">
             <RouterLink :to="{ path: '/casework', query: { view: 'cases' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && !ticketsSelected }"
-                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate"><span>Cases</span><span v-if="metricCount('cases_open') !== undefined" class="staff-nav-count" aria-hidden="true">{{ metricCount('cases_open') }}</span></a>
+                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate"><span>Cases</span><span v-if="metricCount('cases_open') !== undefined" class="staff-nav-count" title="Open cases across permitted branches" aria-hidden="true">{{ staffCount(metricCount('cases_open')!) }}</span></a>
             </RouterLink>
             <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && ticketsSelected }"
                 :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined"
-                :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Tickets with overdue deadlines" aria-hidden="true">{{ metricCount('tickets_overdue') }}</span></a>
+                :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Overdue tickets across permitted branches" aria-hidden="true">{{ staffCount(metricCount('tickets_overdue')!) }}</span></a>
             </RouterLink>
             <RouterLink to="/casework?view=tickets&queue=escalations">Escalation queue</RouterLink>
           </WorkspaceSubmenu>
@@ -407,7 +413,7 @@ function revoke() {
         </button>
         <nav class="staff-breadcrumb" aria-label="Breadcrumb"><span aria-current="page">{{ breadcrumb }}</span></nav>
         <div class="staff-shell-controls" v-if="session.staff.verified">
-          <StaffSearch :key="branchScope ?? 0" :branch="branchScope" :branch-label="branchName ?? 'All permitted branches'" />
+          <StaffSearch @opening="closeNotices" :key="branchScope ?? 0" :branch="branchScope" :branch-label="branchName ?? 'All permitted branches'" />
           <select v-if="permittedBranches.length" class="staff-branch-select" aria-label="Switch branch"
             :value="branchScope ?? ''" @change="switchBranch">
             <option value="">All permitted branches</option>
@@ -416,18 +422,31 @@ function revoke() {
           <button class="staff-shell-bell" type="button" popovertarget="recent-notices" :aria-label="hasUnread ? 'Workflow notices, unread notices' : 'Workflow notices'">
             <Icon name="bell" /><span v-if="hasUnread" class="staff-unread-dot"></span>
           </button>
-          <section id="recent-notices" popover="auto" aria-label="Recent notices">
-            <header class="section-heading"><h2>Notifications</h2><RouterLink to="/workflow-notices">All notices →</RouterLink></header>
-            <p v-if="noticeFeed.error.value" role="alert">Notices could not be loaded.</p>
+          <section ref="recentNotices" id="recent-notices" popover="auto" aria-label="Recent notices">
+            <header class="section-heading">
+              <h2>Notifications</h2>
+              <button v-if="hasUnread" type="button" :disabled="noticeFeed.reading.value"
+                @click="noticeFeed.markRead(unreadIds)">Mark all as read</button>
+            </header>
+            <p v-if="noticeFeed.denied.value" role="alert">You do not have access to notices.</p>
+            <p v-else-if="noticeFeed.error.value" role="alert">{{ noticeFeed.error.value }}
+              <button type="button" @click="noticeFeed.refresh(true)">Try again</button>
+            </p>
             <p v-else-if="!noticeFeed.loaded.value" role="status">Loading notices…</p>
-            <p v-else-if="!noticeFeed.notices.value.length">No workflow notices.</p>
+            <p v-else-if="!noticeFeed.notices.value.length" role="status">No workflow notices.</p>
             <ul v-else class="record-list">
               <li v-for="item in noticeFeed.notices.value.slice(0, 4)" :key="item.id">
-                <RouterLink :to="item.ticket_reference ? { path: '/casework', query: { ticket: item.ticket_reference } } : '/workflow-notices'">
-                  <strong v-if="!item.read_at">Unread · </strong>{{ item.message }}
+                <RouterLink :to="item.ticket_reference ? { path: '/casework', query: { ticket: item.ticket_reference } } : '/workflow-notices'" @click="closeNotices">
+                  <Icon :class="{ breached: item.template === 'sla_breached' }" :name="item.template === 'sla_breached' ? 'alert' : 'clock'" />
+                  <span><strong v-if="!item.read_at" class="sr-only">Unread</strong>{{ item.message }}
+                    <small><template v-if="item.ticket_reference">{{ shortReference('TKT', item.ticket_reference) }} · </template>
+                      <time :datetime="item.created_at">{{ staffDate(item.created_at, displayZone) }}</time>
+                    </small>
+                  </span>
                 </RouterLink>
               </li>
             </ul>
+            <RouterLink to="/workflow-notices" @click="closeNotices">View all workflow notices →</RouterLink>
           </section>
         </div>
         <details ref="accountMenu" class="account-menu" @keydown.esc.stop="accountMenu?.removeAttribute('open'); accountMenu?.querySelector('summary')?.focus()">

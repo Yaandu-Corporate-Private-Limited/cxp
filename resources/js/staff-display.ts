@@ -45,3 +45,9 @@ export function priorityTone(priority: string): Tone {
 export function feedbackSourceIcon(source: string) {
   return ({ qr: 'qr', manual: 'pen', webhook: 'gear', widget: 'inbox' } as Record<string, string>)[source] ?? 'inbox'
 }
+
+const countFormat = new Intl.NumberFormat('en-IN')
+
+export function staffCount(value: number) {
+  return countFormat.format(value)
+}

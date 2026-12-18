@@ -48,3 +48,5 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 18 December 2026 · C1 shared tokens deployed locally. [C1 measurements and follow-ups](ui-redesign-2.md#c1--18-december-2026) cover the six requested examples and mobile workspace. C2 is the next planned batch.
 
 18 December 2026 · C2 shared controls deployed locally. See [verification and remaining differences](ui-redesign-2.md#c2--18-december-2026).
+
+18 December 2026 · C3 staff shell and screen 48 deployed locally. See [verification and scope](ui-redesign-2.md#c3--18-december-2026).

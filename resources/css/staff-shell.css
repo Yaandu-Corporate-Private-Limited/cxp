@@ -319,3 +319,11 @@
   .staff-shell #content .mobile-assigned strong { line-height: 1.15; }
   .staff-shell #content .mobile-assigned .ui-button { min-height: 46px; }
 }
+
+#recent-notices { max-height: calc(100dvh - 82px); overflow-y: auto; }
+#recent-notices button { background: transparent; border: 0; color: var(--staff-accent); font-weight: 600; }
+#recent-notices .record-list a { display: flex; align-items: start; gap: 10px; padding-block: 8px; font-weight: 600; }
+#recent-notices .record-list svg { flex: none; padding: 5px; width: 26px; height: 26px; border-radius: 8px; color: var(--staff-warning); background: var(--staff-warning-soft); }
+#recent-notices .record-list svg.breached { color: var(--staff-danger); background: var(--staff-danger-soft); }
+#recent-notices small { display: block; color: var(--staff-muted); font-weight: 400; }
+#recent-notices > a { display: block; margin-top: 12px; font-weight: 600; text-decoration: none; }

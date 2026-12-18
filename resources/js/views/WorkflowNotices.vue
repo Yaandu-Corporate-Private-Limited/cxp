@@ -12,10 +12,7 @@ import { useWorkflowNotices } from '../workflow-notices'
 
 const formatDate = useStaffDate()
 const session = useSession()
-const { notices, loaded, error: fetchError, refresh } = useWorkflowNotices()
-const updateError = ref('')
-const error = computed(() => updateError.value || fetchError.value)
-const reading = ref(false)
+const { notices, loaded, error, refresh, reading, markRead } = useWorkflowNotices()
 const expanded = ref(new Set<string>())
 const activeTab = ref('unread')
 const groupedView = ref(true)
@@ -47,23 +44,6 @@ const groups = computed(() => {
 })
 let client: Pusher | undefined
 let active = true
-
-async function markRead(ids: number[]) {
-  if (reading.value || !ids.length) return
-  reading.value = true
-  updateError.value = ''
-  let failures = 0
-  try {
-    for (let offset = 0; offset < ids.length; offset += 5) {
-      const results = await Promise.allSettled(ids.slice(offset, offset + 5).map(id => api.put('/api/v1/workflow-notices/' + id)))
-      failures += results.filter(result => result.status === 'rejected').length
-    }
-    await refresh(true)
-    if (failures) updateError.value = failures === ids.length ? 'The notices could not be marked as read.' : 'Some notices could not be marked as read.'
-  } finally {
-    reading.value = false
-  }
-}
 
 function toggleGroup(id: string) {
   if (expanded.value.has(id)) expanded.value.delete(id)
