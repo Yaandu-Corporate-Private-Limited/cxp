@@ -296,10 +296,71 @@
 .plan-summary div { display: grid; gap: 6px; padding: 12px; background: var(--staff-canvas); border-radius: 10px; }
 .plan-summary small { color: var(--staff-muted); }
 .staff-shell #content [aria-labelledby=google-business-profile] { background: #f9faff; border-left: 4px solid var(--staff-sidebar-indicator); }
-.staff-shell #content .assistant-layout { max-width: 980px; }
+.staff-shell #content .assistant-layout { max-width: 100%; }
 .staff-shell .assistant-answer [role=status] { padding: 16px; background: var(--staff-canvas); border-radius: 10px; }
 @media (min-width: 1100px) {
   .staff-shell .account-workspace .account-preferences { grid-column: 1; }
   .staff-shell .account-workspace [aria-labelledby=password-section] { grid-column: 2; grid-row: 1 / span 2; }
-  .staff-shell #content .role-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .staff-shell #content .role-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .staff-shell #content .role-metrics .report-value { line-height: 1.15; margin: 10px 0; }
+  .staff-shell #content .role-metrics h3 { margin-bottom: 6px; font-size: .875rem; }
+  .staff-shell #content .reports-page .role-intro { background: transparent; padding: 0; border: 0; box-shadow: none; align-items: center; }
+  .staff-shell #content .role-intro h2 { margin: 0; font-size: 1rem; }
+  .staff-shell #content .role-intro + .workday-panel { margin-top: 14px; padding: 14px 18px; }
+  .staff-shell #content .role-intro + .workday-panel :is(p,h2) { margin-block: 4px; }
+}
+
+/* Shared desktop proportions from the 1440px console frames. */
+.staff-shell #content .staff-workday > .ui-page-header { margin-bottom: 4px; }
+.staff-shell #content .staff-kpi-grid .ui-kpi footer { padding-top: 6px; }
+.staff-shell #content .staff-kpi-grid .ui-kpi-value { line-height: 1.15; margin-block: 8px; }
+.staff-shell #content .staff-kpi-grid .ui-kpi h2 { line-height: 1.4; }
+.staff-shell #content .staff-kpi-grid .ui-kpi { padding: 16px; }
+.staff-shell #content .ui-kpi progress { border: 0; border-radius: 8px; }
+.staff-shell #content :is(.ui-card, .panel):where(:not(.ticket-page, .role-intro)) { box-shadow: var(--staff-card-shadow); }
+.staff-shell #content .role-guidance { background: var(--staff-warning-soft); color: #854208; }
+.staff-shell .action-dialog.drawer { width: min(480px, 100%); }
+.staff-shell .action-dialog .button-row:last-child { border-top: 1px solid var(--staff-border); padding-top: 16px; margin-top: 8px; }
+.staff-shell .action-dialog .assignment-context { border: 1px solid var(--staff-border); }
+.staff-shell .action-dialog .assignment-context p { margin: 4px 0; }
+.staff-shell .action-dialog .task-form textarea { min-height: 92px; }
+.staff-shell #content .staff-notice-group { padding: 16px 20px; }
+.staff-shell #content .staff-notice-line { padding-block: 12px; }
+@media (min-width: 1200px) {
+  .staff-shell .workspace-header { padding-inline: 24px; }
+  .staff-shell .workspace-header .staff-rail-button { border-color: transparent; }
+  .staff-shell .workspace-header .staff-search-trigger { min-width: 280px; justify-content: space-between; }
+  .staff-shell .workspace-header .staff-branch-select { max-width: 160px; }
+  .staff-shell .workspace-header .account-name { max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .staff-shell .staff-workday-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; }
+  .staff-shell #content .staff-kpi-grid { gap: 16px; }
+  .staff-shell #content .reports-page .report-heading { margin-bottom: 8px; }
+  .staff-shell #content .reports-page .report-scope { padding-block: 4px; margin-block: 4px; }
+  .staff-shell #content .reports-page .report-overview { grid-template-columns: 39fr 61fr; }
+  .staff-shell #content .staff-feedback-split { grid-template-columns: minmax(0, 1fr) minmax(340px, 36%); gap: 16px; }
+  .staff-shell #content .setup-layout { grid-template-columns: 210px minmax(0, 760px); gap: 32px; }
+  .staff-shell #content .setup-steps a { border: 0; background: transparent; padding: 8px 12px; color: var(--staff-muted); }
+  .staff-shell #content .setup-steps a[aria-current=step] { background: var(--staff-accent-soft); color: var(--staff-accent); }
+  .staff-shell #content .setup-layout .ui-card { background: transparent; border: 0; padding: 0; box-shadow: none; }
+  .staff-shell #content .industry-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .staff-shell #content .industry-options button { min-height: 64px; padding-inline: 16px; }
+}
+@media (max-width: 767px) {
+  .staff-shell #content { padding: 14px; }
+  .staff-shell .workspace-header :is(.staff-shell-bell, .staff-search-trigger, .staff-branch-select) {
+    color: white; background: var(--staff-sidebar-active); border-color: transparent;
+  }
+  .staff-shell .workspace-header .staff-branch-select option { background: white; color: var(--staff-text); }
+  .staff-shell .workspace-header .staff-shell-controls { gap: 5px; }
+  .staff-shell .workspace-header .staff-branch-select { max-width: 22vw; }
+  .staff-shell #content .staff-workday { gap: 12px; }
+  .staff-shell #content .staff-workday > .ui-page-header { display: contents; }
+  .staff-shell #content .staff-workday > .ui-page-header > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .staff-shell #content .staff-workday > .ui-page-header .ui-actions { order: 2; }
+  .staff-shell #content .staff-workday-grid { order: 3; }
+  .staff-shell #content .staff-workday .staff-kpi-grid .ui-kpi { padding: 16px; }
+  .staff-shell #content .staff-workday .ui-kpi footer { align-self: center; padding: 0; }
+  .staff-shell #content .staff-workday .mobile-assigned { padding: 16px; gap: 8px; }
+  .staff-shell #content .mobile-assigned strong { line-height: 1.15; }
+  .staff-shell #content .mobile-assigned .ui-button { min-height: 46px; }
 }

@@ -532,9 +532,9 @@ function closeTicket() {
   <p v-if="view !== 'cases' && ticketPreset === 'escalations'" class="staff-page-description">Tickets on this page that are overdue or due in the next hour. Only available running timers are included.</p>
   <SegmentedTabs :model-value="view === 'cases' ? casePreset : ticketPreset" :tabs="queueTabs" :label="view === 'cases' ? 'Case queues' : 'Ticket queues'" @update:model-value="selectQueue">
   <form class="panel feedback-filters casework-queue-filters" @submit.prevent="applyQueueFilters">
-    <label>Filter by branch<select v-model="filter.branch_id" @change="filter.department_id = ''"><option value="">All branches</option><option v-for="branch in directory.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option></select></label>
-    <label v-if="view !== 'cases'">Filter by department<select v-model="filter.department_id"><option value="">All departments</option><option v-for="dept in filterDepartments" :key="dept.id" :value="String(dept.id)">{{ dept.name }}</option></select></label>
-    <label>Status filter<select v-model="filter.status"><option value="">All statuses</option><option v-for="status in view === 'cases' ? ['open', 'closed'] : ticketStates" :key="status" :value="status">{{ label(status) }}</option></select></label>
+    <label><span class="sr-only">Filter by branch</span><select v-model="filter.branch_id" @change="filter.department_id = ''"><option value="">All branches</option><option v-for="branch in directory.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option></select></label>
+    <label v-if="view !== 'cases'"><span class="sr-only">Filter by department</span><select v-model="filter.department_id"><option value="">All departments</option><option v-for="dept in filterDepartments" :key="dept.id" :value="String(dept.id)">{{ dept.name }}</option></select></label>
+    <label><span class="sr-only">Status filter</span><select v-model="filter.status"><option value="">All statuses</option><option v-for="status in view === 'cases' ? ['open', 'closed'] : ticketStates" :key="status" :value="status">{{ label(status) }}</option></select></label>
     <label v-if="view === 'cases'" class="check-label"><input v-model="filter.mine" type="checkbox"> My cases</label>
     <label v-if="view === 'cases'" class="check-label"><input v-model="filter.responseReview" type="checkbox"> Responses I can review</label>
     <label v-if="view !== 'cases'" class="check-label"><input v-model="filter.mine" type="checkbox"> My tickets</label>

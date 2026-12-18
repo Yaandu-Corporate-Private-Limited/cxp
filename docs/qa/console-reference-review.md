@@ -78,3 +78,15 @@ The numbers below follow the supplied staff redesign archive in order. The HTML 
 - Checked the deployed login in Chromium at all three profile widths without horizontal overflow. Verified Laravel PostgreSQL connectivity with SELECT 1 and the sessions table. Compared each of the 62 served JS and CSS files with the final local build byte for byte. No authenticated testing against the existing database.
 
 The capture scripts were temporary local tools. No screenshots, test identities or authentication material are included in Git. No API contract changed.
+
+## Side-by-side review, 18 December 2026
+
+Compared all 62 supplied images in paired contact sheets with synthetic Chromium captures. Matched viewport dimensions to half the reference PNG pixel dimensions for full screens. Compared the assignment drawer separately and inspected individual dialogs for the composite examples. Recaptured after revisions. A local HTML viewer loaded all 62 pairs plus the second form and bell popover. The images are excluded from Git.
+
+Adjusted sign-in and recovery spacing, ticket context and section tabs, queue filters, dashboard cards, report spacing, the setup grid, portal steps, the Tamil header and phone layouts. Keyboard labels remain available for the compact filters. No API or database schema changes.
+
+The comparisons are qualitative. Differences remain in the dashboard role picker state, list contents and empty states, ticket actions, the extra navigation in setup, and the configured Tamil form. Screens 40, 41 and 48 are composite examples. The preview includes separate forms on 40, the timer exception on 41 and search and notifications on 48. The role retirement dialog is not captured. The portal and plan detail use synthetic API responses.
+
+- npm run build, npm run typecheck, npm test (16 passed) and git diff --check passed.
+- npm run test:e2e -- tests/browser/department-scope.spec.ts tests/browser/staff.spec.ts --grep 'department workspace|staff sign-in and recovery' --reporter=line passed six checks with temporary PostgreSQL fixtures. Initially the notice assertion found both the header and list copies. Scoped that assertion to the notices region and retained the page-wide exclusion check.
+- Chromium loaded the local login at 1440×900, 768×1024 and 390×844 without horizontal overflow. Laravel connected to the existing Compose PostgreSQL database. The login bundle and 62 served script and style files matched the final build after stopping the isolated QA services.

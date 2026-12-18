@@ -93,7 +93,7 @@ async function submit() {
           </span>
         </div>
         <label v-if="mode === 'reset'">Confirm password <input v-model="confirmation" type="password" autocomplete="new-password" required></label>
-        <label v-if="challenge">{{ recovery ? 'Recovery code' : 'Authenticator code' }}
+        <label v-if="challenge"><span :class="{ 'sr-only': !recovery }">{{ recovery ? 'Recovery code' : 'Authenticator code' }}</span>
           <input v-if="recovery" v-model="code" autocomplete="off" required>
           <VerificationCode v-else v-model="code" />
         </label>
@@ -102,8 +102,8 @@ async function submit() {
           <li :class="{ met: confirmation && password === confirmation }">{{ confirmation && password === confirmation ? '✓ Passwords match' : '○ Confirm your new password' }}</li>
         </ul>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="message" role="status">{{ message }}</p>
         <button class="primary" :disabled="busy">{{ busy ? 'Please wait…' : challenge ? 'Verify and continue' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Save new password' : 'Sign in' }}</button>
+        <p v-if="message" role="status">{{ message }}</p>
       </form>
       <div class="entry-links">
       <button v-if="challenge" class="text-button" type="button" @click="recovery = !recovery; code = ''">{{ recovery ? 'Use authenticator code' : 'Use a recovery code' }}</button>
