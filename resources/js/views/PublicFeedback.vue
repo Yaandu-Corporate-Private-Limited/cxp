@@ -4,8 +4,7 @@ import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 import VerificationCode from '../components/VerificationCode.vue'
 import FeedbackRating from '../components/FeedbackRating.vue'
-
-type Locale = 'en' | 'ta'
+import { feedbackCopy, translated, translationLocale, type Locale, type Translation } from '../feedback-copy'
 
 type Form = {
   organisation: string
@@ -15,7 +14,7 @@ type Form = {
   email_verification?: boolean
   attachments_enabled?: boolean
   questions_version: string | null
-  questions: { id: string; required: boolean; label: Record<Locale, string>; options: Record<string, Record<Locale, string>> }[]
+  questions: { id: string; required: boolean; label: Translation; options: Record<string, Translation> }[]
 }
 const route = useRoute()
 const embedded = computed(() => route.path.startsWith('/feedback/widget/'))
@@ -32,12 +31,12 @@ const contactField = ref<HTMLInputElement>()
 const emailChallenge = ref('')
 const emailCode = ref('')
 const sendingCode = ref(false)
-const codeNotice = ref('')
+const codeNotice = ref(false)
 const needsEmailCode = computed(() => Boolean(form.value?.email_verification && contact.value.trim()))
 watch(contact, () => {
   emailChallenge.value = ''
   emailCode.value = ''
-  codeNotice.value = ''
+  codeNotice.value = false
 })
 const rating = ref<number | null>(null)
 const consent = ref(false)
@@ -49,6 +48,7 @@ const stepNumber = computed(() => ({ feedback: 1, contact: 2, verify: 3 })[step.
 async function showStep(next: typeof step.value) {
   step.value = next
   error.value = ''
+  codeFailed.value = false
   await nextTick()
   if (next === 'verify') verificationField.value?.querySelector('input')?.focus()
   else stepHeading.value?.focus()
@@ -84,34 +84,16 @@ async function copyReceipt() {
 }
 const busy = ref(false)
 const error = ref('')
+const codeFailed = ref(false)
 let previousPayload = ''
 let submissionKey = ''
-const text = computed(() => language.value === 'ta' ? {
-  continue: 'தொடரவும்', back: 'பின்செல்லவும்', contactTitle: 'உங்களை எவ்வாறு தொடர்புகொள்வது?', verifyTitle: 'குறியீட்டை உள்ளிடவும்', anonymous: 'தொடர்பு விவரங்கள் இல்லாமல் அனுப்பவும்', changeEmail: 'வேறு மின்னஞ்சலைப் பயன்படுத்தவும்', verifySubmit: 'சரிபார்த்து அனுப்பவும்',
-  title: 'கருத்தைப் பகிரவும்', branch: 'கிளை', select: 'கிளையைத் தேர்ந்தெடுக்கவும்', message: 'உங்கள் கருத்து',
-  contact: 'மின்னஞ்சல் (விருப்பம்)', rating: 'மதிப்பீடு (விருப்பம்)', noRating: 'மதிப்பீடு இல்லை',
-  consent: 'எனது கருத்தை மதிப்பாய்வு செய்யவும், மின்னஞ்சல் கொடுத்திருந்தால் என்னைத் தொடர்புகொள்ளவும் சம்மதிக்கிறேன்.',
-  submit: 'கருத்தை அனுப்பவும்', submitted: 'உங்கள் கருத்து பெறப்பட்டது.', reference: 'குறிப்பு எண்',
-  requestCode: 'மின்னஞ்சல் குறியீட்டை அனுப்பவும்', emailCode: 'மின்னஞ்சல் சரிபார்ப்புக் குறியீடு',
-  codeSent: 'ஆறு இலக்கக் குறியீட்டிற்கு உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.',
-  codeFailed: 'குறியீட்டை அனுப்ப முடியவில்லை. மீண்டும் முயலவும்.',
-  attachment: 'இணைப்பு (விருப்பம்)', attachmentHelp: 'PDF, PNG அல்லது JPEG, அதிகபட்சம் 512 KB.',
-  attachmentInvalid: '512 KB அல்லது அதற்குக் குறைவான கோப்பைத் தேர்ந்தெடுக்கவும்.',
-  option: 'ஒரு பதிலைத் தேர்ந்தெடுக்கவும்',
-  instruction: 'உங்கள் அனுபவத்தைப் பகிரவும். மருத்துவ விவரங்கள் அல்லது அடையாள எண்களைச் சேர்க்க வேண்டாம்.',
-} : {
-  continue: 'Continue', back: 'Back', contactTitle: 'How can we reach you?', verifyTitle: 'Enter your code', anonymous: 'Submit without contact details', changeEmail: 'Use a different email', verifySubmit: 'Verify and submit',
-  title: 'Share feedback', branch: 'Branch', select: 'Select a branch', message: 'Your feedback',
-  contact: 'Email (optional)', rating: 'Rating (optional)', noRating: 'No rating',
-  consent: 'I agree that this organisation may review my feedback and contact me if I provide an email address.',
-  submit: 'Send feedback', submitted: 'Your feedback has been received.', reference: 'Reference',
-  requestCode: 'Send email code', emailCode: 'Email verification code',
-  codeSent: 'Check your email for a six-digit code.',
-  codeFailed: 'Could not send a verification code. Try again.',
-  attachment: 'Attachment (optional)', attachmentHelp: 'PDF, PNG or JPEG, up to 512 KB.',
-  attachmentInvalid: 'Choose a file of 512 KB or less.',
-  option: 'Select an answer',
-  instruction: 'Tell us about your experience. Leave out medical details and identity numbers.',
+const text = computed(() => feedbackCopy[language.value])
+const errorText = computed(() => codeFailed.value ? text.value.codeFailed : error.value)
+const localReview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+const fileInput = ref<HTMLInputElement>()
+const oversized = computed(() => (attachment.value?.size ?? 0) > 512 * 1024)
+watch([language, oversized], () => {
+  fileInput.value?.setCustomValidity(oversized.value ? text.value.attachmentInvalid : '')
 })
 
 onMounted(async () => {
@@ -128,18 +110,20 @@ async function requestEmailCode() {
   if (!needsEmailCode.value || sendingCode.value || !contactField.value?.reportValidity()) return
   sendingCode.value = true
   error.value = ''
-  codeNotice.value = ''
+  codeFailed.value = false
+  codeNotice.value = false
   const email = contact.value
   try {
     const { data } = await api.post<{ challenge: string }>('/api/v1/public/feedback/email-code', { contact_email: email })
     if (contact.value === email) {
       emailChallenge.value = data.challenge
       emailCode.value = ''
-      codeNotice.value = text.value.codeSent
+      codeNotice.value = true
       if (!embedded.value) await showStep('verify')
     }
   } catch (failure) {
-    error.value = errorMessage(failure, text.value.codeFailed)
+    error.value = errorMessage(failure, '')
+    codeFailed.value = !error.value
   } finally {
     sendingCode.value = false
   }
@@ -149,7 +133,7 @@ function chooseAttachment(event: Event) {
   const field = event.target as HTMLInputElement
   attachment.value = field.files?.[0]
   attachmentRevision++
-  field.setCustomValidity((attachment.value?.size ?? 0) > 512 * 1024 ? text.value.attachmentInvalid : '')
+  field.setCustomValidity(oversized.value ? text.value.attachmentInvalid : '')
   field.reportValidity()
 }
 
@@ -171,6 +155,7 @@ async function submit() {
   if (!form.value || busy.value || sendingCode.value || (needsEmailCode.value && !emailChallenge.value)) return
   busy.value = true
   error.value = ''
+  codeFailed.value = false
   const payload = {
     branch_id: branch.value, message: message.value, contact_email: contact.value || null,
     language: language.value, rating: rating.value, consent: consent.value,
@@ -213,18 +198,19 @@ async function submit() {
     <header v-if="!embedded" class="customer-header">
       <div class="brand"><span class="mark" aria-hidden="true">{{ (form?.organisation || 'Yaandu CX').charAt(0) }}</span>{{ form?.organisation || 'Yaandu CX' }}</div>
       <label class="customer-language"><span class="sr-only">Language / மொழி</span>
-        <select v-model="language"><option value="en">English</option><option value="ta">தமிழ்</option></select>
+        <select v-model="language"><option lang="en" value="en">English</option><option lang="ta" value="ta">தமிழ்</option></select>
       </label>
     </header>
     <div class="entry-panel feedback-public portal-page">
       <p v-if="embedded && form" class="brand">{{ form.organisation }}</p>
+      <p v-if="localReview && language === 'ta' && !embedded" class="translation-review" lang="en">Draft translation. Needs native review.</p>
       <div v-if="!embedded && !reference" class="portal-steps" aria-hidden="true">
         <span v-for="index in 3" :key="index" :class="{ complete: index <= stepNumber }"></span>
       </div>
       <h1 v-if="!reference" ref="stepHeading" tabindex="-1">{{ step === 'contact' ? text.contactTitle : step === 'verify' ? text.verifyTitle : text.title }}</h1>
       <p v-if="form?.channel">{{ form.channel.name }}</p>
-      <p v-if="!form && !error" role="status">Loading feedback form…</p>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p lang="en" v-if="!form && !errorText" role="status">Loading feedback form…</p>
+      <p v-if="errorText" :lang="codeFailed ? language : 'en'" role="alert" class="error">{{ errorText }}</p>
       <section v-if="reference" class="feedback-receipt" role="status">
         <span class="portal-receipt-mark" aria-hidden="true">✓</span>
         <h1 ref="receiptTitle" tabindex="-1">{{ language === 'ta' ? text.submitted : 'Thank you' }}</h1>
@@ -232,38 +218,38 @@ async function submit() {
         <div class="portal-reference">
           <p>{{ text.reference }} <code>{{ reference }}</code></p>
           <button v-if="language === 'en'" type="button" class="secondary" @click="copyReceipt">{{ referenceCopied ? 'Reference copied' : 'Copy reference' }}</button>
-          <p v-if="copyFailed">Select the reference above to copy it.</p>
+          <p v-if="copyFailed && language === 'en'">Select the reference above to copy it.</p>
         </div>
         <template v-if="tracking">
-          <p>{{ language === 'ta' ? 'இந்த கண்காணிப்பு குறியீட்டைப் பாதுகாப்பாகச் சேமிக்கவும்.' : 'Save this private tracking code.' }} <code>{{ tracking }}</code></p>
+          <p>{{ text.saveCode }} <code>{{ tracking }}</code></p>
         </template>
         <div v-if="language === 'en'" class="portal-next">
           <h2>What happens next</h2>
           <ol><li>We review your feedback.</li><li>The team checks what happened.</li><li>{{ tracking ? 'Use your reference and private tracking code to check for updates.' : 'Keep your reference. If email sign-in is available, request a code to check for updates.' }}</li></ol>
         </div>
-        <a class="primary workspace-action portal-track-link" href="/track" :target="embedded ? '_blank' : undefined" rel="noopener noreferrer">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track feedback' }}</a>
+        <a class="primary workspace-action portal-track-link" href="/track" :target="embedded ? '_blank' : undefined" rel="noopener noreferrer">{{ text.track }}</a>
       </section>
       <template v-else-if="form">
-        <p v-if="!form.branches.length" role="status">Feedback is currently unavailable.</p>
+        <p lang="en" v-if="!form.branches.length" role="status">Feedback is currently unavailable.</p>
         <form v-else @submit.prevent="submitStep">
           <fieldset v-show="embedded || step === 'feedback'" class="portal-fields" :disabled="!embedded && step !== 'feedback'">
           <label v-if="embedded">Language / மொழி
-            <select v-model="language"><option value="en">English</option><option value="ta">தமிழ்</option></select>
+            <select v-model="language"><option lang="en" value="en">English</option><option lang="ta" value="ta">தமிழ்</option></select>
           </label>
           <p class="form-help">{{ text.instruction }}</p>
           <template v-for="question in form.questions" :key="question.id">
             <fieldset v-if="Object.keys(question.options).length === 4" class="portal-choices">
-              <legend>{{ question.label[language] }}</legend>
+              <legend :lang="translationLocale(question.label, language)">{{ translated(question.label, language) }}</legend>
               <label v-for="(option, choice) in question.options" :key="choice">
                 <input v-model="answers[question.id]" class="sr-only" type="radio" :name="'question-' + question.id" :value="choice" :required="question.required">
-                {{ option[language] }}
+                <span :lang="translationLocale(option, language)">{{ translated(option, language) }}</span>
               </label>
-              <button v-if="!question.required && answers[question.id]" type="button" class="text-button" @click="answers[question.id] = ''">{{ language === 'ta' ? 'அழி' : 'Clear' }}</button>
+              <button v-if="!question.required && answers[question.id]" type="button" class="text-button" @click="answers[question.id] = ''">{{ text.clear }}</button>
             </fieldset>
-            <label v-else>{{ question.label[language] }}
+            <label v-else><span :lang="translationLocale(question.label, language)">{{ translated(question.label, language) }}</span>
               <select v-model="answers[question.id]" :required="question.required">
                 <option value="">{{ text.option }}</option>
-                <option v-for="(label, choice) in question.options" :key="choice" :value="choice">{{ label[language] }}</option>
+                <option v-for="(label, choice) in question.options" :key="choice" :value="choice" :lang="translationLocale(label, language)">{{ translated(label, language) }}</option>
               </select>
             </label>
           </template>
@@ -280,9 +266,9 @@ async function submit() {
           <label>{{ text.message }} <textarea v-model="message" rows="5" minlength="5" maxlength="4000" required></textarea></label>
           <template v-if="form.attachments_enabled">
             <label>{{ text.attachment }}
-              <input type="file" accept=".pdf,.png,.jpg,.jpeg" aria-describedby="attachment-help" @change="chooseAttachment">
+              <input ref="fileInput" type="file" :aria-invalid="oversized" accept=".pdf,.png,.jpg,.jpeg" aria-describedby="attachment-help" @change="chooseAttachment">
             </label>
-            <p id="attachment-help" class="form-help">{{ text.attachmentHelp }}</p>
+            <p id="attachment-help" :role="oversized ? 'alert' : undefined" :class="oversized ? 'error' : 'form-help'">{{ oversized ? text.attachmentInvalid : text.attachmentHelp }}</p>
           </template>
           </fieldset>
           <fieldset v-show="embedded || step === 'contact'" :disabled="!embedded && step !== 'contact'" class="portal-contact">
@@ -291,7 +277,7 @@ async function submit() {
           <label>{{ text.contact }} <input ref="contactField" v-model.trim="contact" type="email" autocomplete="email" maxlength="254"></label>
           <template v-if="embedded && needsEmailCode">
             <button class="secondary" type="button" :disabled="busy || sendingCode" @click="requestEmailCode">{{ text.requestCode }}</button>
-            <p v-if="codeNotice" role="status">{{ codeNotice }}</p>
+            <p v-if="codeNotice" role="status">{{ text.codeSent }}</p>
             <label v-if="emailChallenge">{{ text.emailCode }}
               <input v-model="emailCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
             </label>
@@ -299,7 +285,7 @@ async function submit() {
           <label class="check-label"><input ref="consentField" v-model="consent" type="checkbox" required> {{ text.consent }}</label>
           </fieldset>
           <fieldset ref="verificationField" v-if="step === 'verify'" class="portal-fields">
-            <p v-if="codeNotice" role="status">{{ codeNotice }}</p>
+            <p v-if="codeNotice" role="status">{{ text.codeSent }}</p>
             <label><span class="sr-only">{{ text.emailCode }}</span>
               <VerificationCode v-model="emailCode" />
             </label>
@@ -310,7 +296,7 @@ async function submit() {
           <button v-if="step === 'verify'" type="button" class="text-button" :disabled="busy || sendingCode" @click="showStep('contact')">{{ text.changeEmail }}</button>
         </form>
       </template>
-      <a v-if="!reference && !route.path.startsWith('/feedback/widget/')" class="entry-footer" href="/track">{{ language === 'ta' ? 'கருத்தின் நிலையைப் பார்க்கவும்' : 'Track existing feedback' }}</a>
+      <a v-if="!reference && !route.path.startsWith('/feedback/widget/')" class="entry-footer" href="/track">{{ text.existing }}</a>
     </div>
   </main>
 </template>

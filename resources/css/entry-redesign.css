@@ -189,7 +189,6 @@
 @media (max-width: 600px) {
   .customer-entry:not(.embedded-feedback) > .portal-page { margin: 0; padding: 20px; border: 0; border-radius: 0 0 18px 18px; }
   .customer-entry .portal-page h1 { font-size: 1.45rem; }
-  .customer-entry[lang=ta] { line-height: 1.7; }
 }
 
 .portal-page .customer-progress .button-row > button { width: 100%; }
@@ -254,7 +253,6 @@
   .customer-entry[lang=ta] .customer-header :is(.brand,select) { color: var(--staff-surface); }
   .customer-entry[lang=ta] .customer-header option { color: var(--staff-text); }
   .customer-entry[lang=ta] > .portal-page { background: transparent; }
-  .customer-entry[lang=ta] .portal-page h1 { line-height: 1.6; }
 }
 
 /* Keep editable text at a readable size on phones, even inside smaller labels. */
@@ -314,3 +312,37 @@
 .customer-entry .portal-page .feedback-rating-options button { font-size: .8125rem; }
 .customer-entry .portal-page .portal-contact + button { width: 100%; }
 .customer-entry .portal-page form > .text-button { justify-self: center; min-height: var(--touch-min); }
+
+.customer-entry[lang=ta] {
+  line-height: 1.7;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+.customer-entry[lang=ta] :is(h1, label, legend, input, select, textarea, button, .portal-track-link) {
+  letter-spacing: normal;
+  line-height: 1.65;
+}
+.customer-entry[lang=ta] :is(.customer-header, .portal-page) { min-width: 0; }
+.customer-entry[lang=ta] .customer-header .brand { min-width: 0; white-space: normal; }
+.customer-entry[lang=ta] .customer-language { flex-shrink: 0; }
+.customer-entry[lang=ta] .portal-page :is(fieldset, label, select, textarea, input, button, legend, .portal-choices span) {
+  min-width: 0;
+  max-width: 100%;
+}
+.customer-entry[lang=ta] .portal-page :is(button, legend:not(.sr-only), .portal-track-link) { white-space: normal; }
+.customer-entry[lang=ta] .portal-page .portal-choices { max-width: none; }
+.customer-entry[lang=ta] .portal-page .portal-choices label { padding: 10px; }
+.customer-entry[lang=ta] .portal-page textarea { min-height: 10rem; }
+.customer-entry .translation-review {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--staff-warning-border);
+  border-radius: var(--staff-card-radius);
+  color: var(--staff-warning-text);
+  background: var(--staff-warning-soft);
+  font-size: .875rem;
+}
+.customer-entry[lang=ta] .portal-contact { min-inline-size: 0; }
+.customer-entry[lang=ta] .portal-page .portal-contact { background: transparent; }
+.customer-entry[lang=ta] .portal-contact .check-label { background: var(--staff-surface); }
+.customer-entry[lang=ta] .portal-page .feedback-receipt { padding: 16px; }

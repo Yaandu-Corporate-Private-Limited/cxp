@@ -54,3 +54,5 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 18 December 2026 · C4 authentication screens 27–30 deployed locally. See [checks and reference differences](ui-redesign-2.md#c4--18-december-2026).
 
 18 December 2026 · C5 customer screens 31–38 deployed locally. See [test coverage and deployment notes](ui-redesign-2.md#c5--18-december-2026).
+
+19 December 2026 · C6 Tamil feedback deployed locally. Native review is pending. See [screen 62 evidence and launch checks](ui-redesign-2.md#c6--19-december-2026).
