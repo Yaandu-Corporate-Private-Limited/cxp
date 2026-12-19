@@ -201,7 +201,14 @@ function openAssignment() {
   showAssignment.value = !showAssignment.value
 }
 
+const assignmentBlocker = computed(() => {
+  if (!assignmentReason.value.trim()) return 'Enter an assignment reason to save.'
+  if (destination.value.assignment === 'manual' && !destination.value.assignee_id) return 'Select an eligible staff member.'
+  return undefined
+})
+
 function assign() {
+  if (assignmentBlocker.value || busy.value) return
   return perform(async () => {
     const { department_id, category_id, assignment, assignee_id } = destination.value
     await api.put(path.value + '/assignment', { department_id, category_id, assignment, assignee_id, reason: assignmentReason.value })
@@ -337,16 +344,20 @@ async function download(reference: string) {
           <button v-for="edge in detail.transitions" :key="edge.status" type="submit" :form="'ticket-transition-' + edge.status"
             :class="actionStyle(edge.status)" :disabled="busy || (edge.status === 'resolved' && detail.has_blockers)">{{ transitionLabel(edge.status) }}</button>
         </div>
-        <ActionDialog v-if="showAssignment" :title="detail.assignee ? 'Reassign ticket' : 'Assign ticket'" drawer :busy="busy" :error="error" @dismiss="showAssignment = false">
-        <p class="assignment-context"><strong>{{ detail.title }}</strong><br>{{ detail.department }} · {{ detail.assignee ?? 'Unassigned' }}</p>
+        <ActionDialog v-if="showAssignment" :title="detail.assignee ? 'Reassign ticket' : 'Assign ticket'" :drawer="!detail.assignee" :busy="busy" :error="error" @dismiss="showAssignment = false">
+        <div class="assignment-context">
+          <strong>{{ detail.title }}</strong>
+          <p>{{ shortReference('TKT', reference) }} · {{ detail.department }}</p>
+          <p>Current assignee · {{ detail.assignee ?? 'Unassigned' }}</p>
+        </div>
         <form id="ticket-assignment" class="structure-editor" @submit.prevent="assign">
-          <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer />
+          <TicketFields v-model="destination" :departments="allowedDepartments" :categories="categories" transfer :cards="!detail.assignee" />
           <FormField label="Assignment reason" required>
             <template #default="{ control }"><textarea v-bind="control" v-model="assignmentReason" maxlength="1000" rows="2"></textarea></template>
           </FormField>
           <div class="button-row">
             <Button variant="secondary" :disabled="busy" @click="showAssignment = false">Cancel assignment</Button>
-            <Button type="submit" :loading="busy" :disabled-reason="!assignmentReason.trim() ? 'Enter an assignment reason to save.' : undefined">Save assignment</Button>
+            <Button type="submit" :loading="busy" :disabled-reason="assignmentBlocker">Save assignment</Button>
           </div>
         </form>
         </ActionDialog>

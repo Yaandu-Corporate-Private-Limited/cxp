@@ -421,7 +421,7 @@ function closeTicket() {
         {{ view === 'cases' ? 'Review ownership and track departmental work through closure.' : 'Track assignments, priorities and service deadlines.' }}
       </p>
     </div>
-    <button v-if="view === 'cases' && visibleBranches.length && !detail && !selectedTicket && !creating" class="primary" @click="startCase">Create case</button>
+    <button v-if="view === 'cases' && visibleBranches.length && !detail && !selectedTicket" class="primary" @click="startCase">Create case</button>
     <div v-if="view !== 'cases' && !detail && !selectedTicket" class="view-switch" role="group" aria-label="Ticket view">
       <button :aria-pressed="view === 'tickets'" @click="setView('tickets')">List</button>
       <button :aria-pressed="view === 'kanban'" @click="setView('kanban')">Kanban</button>
@@ -432,12 +432,12 @@ function closeTicket() {
 
   <ActionDialog v-if="creating" title="New case" :busy="busy" :error="error" @dismiss="creating = false">
   <form class="structure-editor" @submit.prevent="saveCase">
-    <div class="feedback-filters">
+    <label>Case title <input v-model="draft.title" maxlength="140" required></label>
+    <div class="feedback-filters assignment-context">
       <label>Feedback reference (optional) <input v-model="draft.feedback_reference" maxlength="26" @input="clearSuggestionLineage"></label>
       <button type="button" class="secondary" :disabled="!draft.feedback_reference" @click="getSuggestions">Load feedback suggestions</button>
     </div>
     <div class="feedback-filters">
-      <label>Case title <input v-model="draft.title" maxlength="140" required></label>
       <label>Branch<select v-model="draft.branch_id" required @change="changeBranch"><option :value="null" disabled>Select a branch</option><option v-for="branch in visibleBranches" :key="branch.id" :value="branch.id">{{ branch.name }}</option></select></label>
       <label>Case owner<select v-model="draft.owner_id"><option :value="null">Assign to me</option><option v-for="owner in owners" :key="owner.id" :value="owner.id">{{ owner.name }}</option></select></label>
       <label>Case priority<select v-model="draft.priority"><option v-for="item in priorities" :key="item" :value="item">{{ label(item) }}</option></select></label>

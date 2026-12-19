@@ -209,7 +209,13 @@
 .staff-shell .action-dialog :is(input, select, textarea) { max-width: 100%; }
 .staff-shell .action-dialog :is(label, fieldset, form) { min-width: 0; }
 .staff-shell .action-dialog :is(.feedback-filters, .task-fields) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
-.staff-shell .action-dialog.drawer .feedback-filters { grid-template-columns: 1fr; }
+@media (min-width: 380px) {
+  .staff-shell .action-dialog #ticket-assignment .feedback-filters,
+  .staff-shell .action-dialog .staff-intake > div.task-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.staff-shell .action-dialog #ticket-assignment .feedback-filters > :nth-child(n+3) { grid-column: 1 / -1; }
+.staff-shell .action-dialog :is(#ticket-assignment, .staff-intake) select { text-overflow: ellipsis; }
+.staff-shell .action-dialog #ticket-assignment .feedback-filters { margin: 0; gap: var(--space-2); }
 .staff-shell #content :is(.ui-page-header, .queue-heading, .report-heading) { align-items: center; margin-bottom: 18px; }
 .staff-shell #content :is(h1, h2, h3) { letter-spacing: -.02em; line-height: 1.3; }
 .staff-shell #content :is(.panel, .ui-card) { border-radius: var(--staff-card-radius); border-color: var(--staff-border); }

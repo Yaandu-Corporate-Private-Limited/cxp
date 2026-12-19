@@ -92,7 +92,7 @@ async function closeDetail() {
   detailLoading.value = false
   detail.value = null
   await nextTick()
-  inboxSearch.value?.focus()
+  if (!intakeForm.value) inboxSearch.value?.focus()
 }
 
 function editTriage() {
@@ -362,8 +362,8 @@ async function translate(reference: string) {
   <p v-if="notice" role="status">{{ notice }}</p>
 
   <ActionDialog v-if="intakeForm" title="Record feedback" :busy="busy" :error="error" @dismiss="intakeForm = false">
-  <form class="task-form" @submit.prevent="submitEntry">
-    <p>Capture feedback received in person or by telephone. Open a case when follow-up is needed.</p>
+  <form class="task-form staff-intake" @submit.prevent="submitEntry">
+    <p class="form-help">Only include a mobile number if the customer agreed to follow-up.</p>
     <div class="task-fields">
       <label>Source<select v-model="entry.source"><option value="manual">Staff entry</option><option value="telephone">Telephone</option></select></label>
       <label>Branch<select v-model="entry.branch_id" required @change="entry.department_id = null; followUp = false; followUpDepartments = []"><option :value="null" disabled>Select a branch</option><option v-for="item in intakeBranches" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>

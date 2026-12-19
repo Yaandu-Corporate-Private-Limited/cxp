@@ -56,6 +56,10 @@ onBeforeUnmount(() => modal.value?.close())
   border-bottom: 1px solid var(--staff-border);
 }
 .action-dialog h2 { margin: 0; }
+.action-dialog :deep(form) { display: grid; gap: var(--space-3); margin: 0; }
+.action-dialog :deep(.form-help) { margin: 0; color: var(--staff-muted); }
+.action-dialog :deep(.assignment-context) { margin: 0 0 var(--space-3); }
+.action-dialog :deep(form .assignment-context) { margin: 0; }
 .action-dialog :deep(.button-row:last-child) {
   justify-content: flex-end;
   border-top: 1px solid var(--staff-border);
@@ -66,6 +70,8 @@ onBeforeUnmount(() => modal.value?.close())
 @media (max-width: 480px) {
   .action-dialog { padding: var(--space-4); }
   .action-dialog.drawer { border-radius: 0; }
+  .action-dialog :deep(.button-row:last-child) { padding-bottom: env(safe-area-inset-bottom); }
+  .action-dialog :deep(.button-row:last-child > button) { min-height: 44px; }
   .action-dialog :deep(.button-row:last-child > button) { flex: 1 1 8rem; }
 }
 </style>

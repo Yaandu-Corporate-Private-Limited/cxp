@@ -78,7 +78,7 @@ async function recordMilestone() {
 }
 
 async function requestException() {
-  if (!selectedTimer.value) return
+  if (!selectedTimer.value || !exceptionReason.value.trim() || busy.value) return
   if (await update('post', 'exceptions', {
     timer_id: selectedTimer.value.id,
     action: selectedTimer.value.state === 'paused' ? 'resume' : 'pause',
@@ -126,9 +126,10 @@ function timing(timer: Timer) {
         <label>Milestone note <textarea v-model="milestoneReason" maxlength="1000" rows="2" required></textarea></label>
         <button class="secondary" :disabled="busy">Record milestone</button>
       </form>
-      <button v-if="sla.can_work && exceptionTimers.length" type="button" class="secondary" @click="exceptionOpen = true">Pause or resume a deadline</button>
+      <button v-if="sla.can_work && exceptionTimers.length" type="button" class="secondary" @click="exceptionTimer = undefined; exceptionReason = ''; exceptionOpen = true">Pause or resume a deadline</button>
       <ActionDialog v-if="exceptionOpen && sla.can_work" title="Request a timer exception" :busy="busy" :error="error" @dismiss="exceptionOpen = false">
       <form class="structure-editor" @submit.prevent="requestException">
+        <p class="form-help">The deadline changes only after the request is approved.</p>
         <label>Timer exception
           <select v-model="exceptionTimer" required>
             <option :value="undefined" disabled>Select a timer</option>
