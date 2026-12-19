@@ -15,7 +15,11 @@ const props = defineProps<{ reference: string }>()
 const root = '/api/v1/cases/' + props.reference
 const responses = ref<Responses>()
 const audience = ref<Audience>('private')
-const text = ref('')
+const drafts = ref<Record<Audience, string>>({ private: '', public: '' })
+const text = computed({
+  get: () => drafts.value[audience.value],
+  set: value => { drafts.value[audience.value] = value },
+})
 const suggestion = ref<{ body: string; basis: 'generic' | 'reviewed_feedback' | 'local_model' }>()
 const draftLocale = ref<'en' | 'ta'>('en')
 const reason = ref('')
@@ -41,8 +45,17 @@ onMounted(async () => {
   try { await load() } catch (failure) { error.value = caseError(failure, 'Response history could not be loaded.') }
 })
 
-function changeAudience() {
-  text.value = ''
+const audiences = ['private', 'public'] as const
+
+function audienceStatus(kind: Audience) {
+  const latest = responses.value?.versions.find(version => version.audience === kind)
+  if (drafts.value[kind]) return 'Unsaved draft'
+  return latest ? stateLabel[latest.state] ?? label(latest.state) : 'No draft'
+}
+
+function changeAudience(kind: Audience) {
+  if (kind === audience.value || busy.value) return
+  audience.value = kind
   suggestion.value = undefined
   reason.value = ''
   privacyConfirmed.value = false
@@ -99,7 +112,9 @@ function draft() {
 
 function advance(action: Action) {
   const id = current.value?.id
-  if (!id) return
+  if (!id || busy.value) return
+  if (action === 'approve' && (!canReview.value || (audience.value === 'public' && !privacyConfirmed.value))) return
+  if (action === 'return' && !reason.value.trim()) return
   return perform(async () => {
     await api.put(root + '/responses/' + id, { action, reason: action === 'return' ? reason.value : undefined,
       privacy_confirmed: action === 'approve' && audience.value === 'public' ? privacyConfirmed.value : undefined })
@@ -127,12 +142,13 @@ async function togglePreview() {
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="responses">
-      <label>Audience
-        <select v-model="audience" :disabled="busy" @change="changeAudience">
-          <option value="private">Private customer message</option>
-          <option value="public">Public response</option>
-        </select>
-      </label>
+      <div class="response-audiences" role="group" aria-label="Audience">
+        <button v-for="kind in audiences" :key="kind" type="button" :disabled="busy"
+          :aria-pressed="audience === kind" @click="changeAudience(kind)">
+          <strong>{{ kind === 'private' ? 'Private customer message' : 'Public response' }}</strong>
+          <small>{{ audienceStatus(kind) }}</small>
+        </button>
+      </div>
       <p v-if="audience === 'public'" class="form-help">Use plain text and omit names, personal information and clinical details. Release records approval for publication in Yaandu CX.</p>
       <p v-else class="form-help">Released messages appear in the customer preview for this case.</p>
       <template v-if="current">
@@ -148,7 +164,7 @@ async function togglePreview() {
         </div>
         <form v-if="canReview && ['in_review', 'approved'].includes(current.state)" class="structure-editor" @submit.prevent="advance('return')">
           <label>Reason for rework <textarea v-model="reason" maxlength="1000" rows="2" required></textarea></label>
-          <button class="secondary" :disabled="busy">Return response for rework</button>
+          <button class="secondary" :disabled="busy || !reason.trim()">Return response for rework</button>
         </form>
       </template>
       <form v-if="canDraft" class="structure-editor" @submit.prevent="draft">

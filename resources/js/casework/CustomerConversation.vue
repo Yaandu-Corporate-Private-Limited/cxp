@@ -2,6 +2,7 @@
 import { useStaffDate } from '../staff-display'
 const formatDate = useStaffDate()
 import { onMounted, ref } from 'vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 import { api } from '../session'
 import { caseError, label } from './types'
 
@@ -33,10 +34,13 @@ onMounted(load)
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <template v-if="conversation">
-      <p v-if="conversation.validation">
-        {{ label(conversation.validation.state) }} · Follow-ups {{ conversation.validation.follow_ups }}
-        <template v-if="conversation.validation.rating"> · Rating {{ conversation.validation.rating }}/5</template>
-      </p>
+      <div v-if="conversation.validation" class="validation-status">
+        <StatusBadge :label="label(conversation.validation.state)"
+          :tone="conversation.validation.state === 'confirmed' ? 'success' : 'neutral'" />
+        <span>Follow-ups {{ conversation.validation.follow_ups }}</span>
+        <span v-if="conversation.validation.rating">Rating {{ conversation.validation.rating }}/5</span>
+      </div>
+      <p v-else class="form-help">No customer validation recorded.</p>
       <p v-if="conversation.validation?.reassignment_pending">Choose a new case owner for the reopening request.</p>
       <p v-if="conversation.validation?.reason" class="feedback-message">{{ conversation.validation.reason }}</p>
       <p v-if="!conversation.replies.length">No customer replies.</p>

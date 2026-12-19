@@ -4,6 +4,7 @@ import axios from 'axios'
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, useSession } from '../session'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 import Icon from '../components/Icon.vue'
 import { caseError, label } from '../casework/types'
 
@@ -303,7 +304,7 @@ async function exportRows() {
 </script>
 
 <template>
-  <div class="reports-page" :aria-busy="loading">
+  <div class="reports-page" :class="{ 'validation-queue': validationQueue }" :aria-busy="loading">
     <div class="report-heading">
       <h1>{{ validationQueue ? 'Customer validation' : 'Reports and actions' }}</h1>
       <details class="report-tools">
@@ -324,6 +325,7 @@ async function exportRows() {
     <nav v-if="validationQueue" class="configuration-tabs" aria-label="Customer validation">
       <RouterLink v-for="{ key, title } in validationTabs" :key="key"
         :to="{ path: '/reports', query: { ...route.query, metric: 'validation_' + key } }"
+        :aria-current="route.query.metric === 'validation_' + key ? 'page' : undefined"
         :class="{ current: route.query.metric === 'validation_' + key }">
         {{ title }}
       </RouterLink>
@@ -475,6 +477,7 @@ async function exportRows() {
           <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
         </div>
         <p>{{ active.definition }}</p>
+        <p v-if="validationQueue" class="form-help">Open a case to review customer replies and follow-ups under Resolution.</p>
         <p v-if="detailFilters && (detailContext || detailFilters.from !== summary.filters.from || detailFilters.to !== summary.filters.to)" class="record-scope">
           <strong v-if="detailContext">{{ detailContext }} · </strong>{{ staffReportPeriod(detailFilters.from, detailFilters.to) }}
         </p>
@@ -505,12 +508,16 @@ async function exportRows() {
           <ul v-if="details.data.length" class="record-list report-records">
             <li v-for="row in details.data" :key="row.reference">
               <div>
-                <RouterLink v-if="row.destination" :to="row.destination">{{ row.reference }}</RouterLink>
+                <RouterLink v-if="row.destination" :to="validationQueue
+                  ? { ...row.destination, query: { ...row.destination.query, section: 'resolution' } }
+                  : row.destination">{{ row.reference }}</RouterLink>
                 <code v-else>{{ row.reference }}</code>
                 <p>{{ row.branch }}<template v-if="row.department"> · {{ row.department }}</template></p>
               </div>
               <div>
-                <span>{{ label(row.status) }}<template v-if="row.rating !== null"> · {{ row.rating }}/5</template></span>
+                <StatusBadge v-if="validationQueue" :label="label(row.status)" :tone="row.status === 'confirmed' ? 'success' : 'neutral'" />
+                <span v-else>{{ label(row.status) }}</span>
+                <span v-if="row.rating !== null"> · {{ row.rating }}/5</span>
                 <time :datetime="row.event_time">{{ formatDate(row.event_time) }}</time>
               </div>
             </li>

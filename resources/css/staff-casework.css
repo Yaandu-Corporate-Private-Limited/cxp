@@ -197,3 +197,51 @@
   .staff-casework-table .text-button { min-height: 44px; }
   .casework-field-label { display: block; flex: 0 0 6rem; color: var(--staff-muted); font-size: .8125rem; }
 }
+
+.case-closure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--staff-canvas);
+  border: 1px solid var(--staff-border);
+  border-radius: var(--staff-control-radius);
+  padding: var(--space-3);
+}
+.case-closure > div { flex: 1 1 16rem; min-width: 0; }
+.case-closure p { margin: var(--space-1) 0 0; color: var(--staff-muted); font-size: .8125rem; }
+.response-audiences { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-2); }
+.staff-shell .response-audiences button {
+  display: grid;
+  gap: var(--space-1);
+  text-align: start;
+  padding: var(--space-3);
+  border-radius: var(--staff-control-radius);
+  border: 1px solid var(--staff-border);
+  background: var(--staff-surface);
+  color: var(--staff-text);
+}
+.staff-shell .response-audiences button[aria-pressed=true] {
+  background: var(--staff-accent-soft);
+  border-color: var(--staff-accent);
+  color: var(--staff-accent-hover);
+}
+.validation-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.validation-queue .report-records li { gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+.validation-queue .report-records li > div { min-width: 0; }
+.validation-queue .report-records time { display: block; color: var(--staff-muted); }
+.staff-shell .board-lane time { font-size: .75rem; }
+.staff-shell .board-lane-heading h2 { overflow-wrap: anywhere; }
+
+.staff-shell #content [aria-labelledby="case-heading"] { margin-top: 0; }
+.staff-shell #content #case-heading { margin: 0; overflow-wrap: anywhere; }
+.case-closure .staff-ticket-progress { display: grid; gap: var(--space-2); }
+.response-grid .section-heading { flex-wrap: wrap; }
+.validation-queue .configuration-tabs { flex-wrap: wrap; }
+.validation-queue .configuration-tabs [aria-current="page"] { color: var(--staff-accent-hover); background: var(--staff-accent-soft); }
+@media (min-width: 1360px) {
+  .response-grid > [aria-labelledby="response-heading"] { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; gap: var(--space-3); }
+  .response-grid > [aria-labelledby="response-heading"] > * { grid-column: 2; margin: 0; min-width: 0; }
+  .response-grid > [aria-labelledby="response-heading"] > h3 { grid-column: 1 / -1; }
+  .response-grid > [aria-labelledby="response-heading"] > .response-audiences { grid-column: 1; grid-row: 2 / span 4; }
+}

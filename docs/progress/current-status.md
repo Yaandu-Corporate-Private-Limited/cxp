@@ -64,3 +64,5 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 19 December 2026 · C9 case and ticket queues and ticket detail deployed locally. See [scope, visual differences and checks](ui-redesign-2.md#c9--19-december-2026).
 
 19 December 2026 · C10 assignment, creation and confirmation dialogs deployed locally. See [scope, visual differences and checks](ui-redesign-2.md#c10--19-december-2026).
+
+19 December 2026 · C11 case resolution, validation and ticket queues deployed locally. See [scope, remaining dependencies and checks](ui-redesign-2.md#c11--19-december-2026).
