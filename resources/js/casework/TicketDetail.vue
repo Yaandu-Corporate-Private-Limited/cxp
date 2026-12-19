@@ -271,31 +271,37 @@ async function download(reference: string) {
 
 <template>
   <section class="panel feedback-detail structure-editor ticket-page" :class="{ 'ticket-working': section === 'Work' }" aria-labelledby="ticket-heading">
-    <nav class="staff-ticket-breadcrumb ui-actions" aria-label="Ticket breadcrumb">
-      <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" @click="emit('tickets')">Tickets</RouterLink>
-      <span aria-hidden="true">/</span>
-      <code aria-current="page" :title="reference">{{ shortReference('TKT', reference) }}</code>
-    </nav>
-    <div class="section-heading">
-      <h1 id="ticket-heading" ref="ticketHeading" tabindex="-1">{{ detail?.title ?? 'Departmental ticket' }}</h1>
-      <RouterLink :to="backTo" @click="emit('close')">← {{ backLabel }}</RouterLink>
-    </div>
+    <header class="ticket-header">
+      <div class="ticket-links">
+        <nav class="staff-ticket-breadcrumb" aria-label="Ticket breadcrumb">
+          <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" @click="emit('tickets')">Tickets</RouterLink>
+          <span aria-hidden="true">/</span>
+          <code aria-current="page" :title="reference">{{ shortReference('TKT', reference) }}</code>
+          <button v-if="detail" type="button" class="text-button" @click="copyReference">Copy ticket reference</button>
+        </nav>
+        <div class="ui-actions">
+          <button v-if="detail?.can_view_case" type="button" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button>
+          <span v-else-if="detail">Parent case {{ shortReference('CASE', detail.case_reference) }}</span>
+          <RouterLink :to="backTo" @click="emit('close')">← {{ backLabel }}</RouterLink>
+        </div>
+      </div>
+      <div class="ticket-title">
+        <h1 id="ticket-heading" ref="ticketHeading" tabindex="-1">{{ detail?.title ?? 'Departmental ticket' }}</h1>
+        <template v-if="detail">
+          <StatusBadge :label="label(detail.status)" :tone="detail.status === 'resolved' ? 'success' : 'accent'" />
+          <StatusBadge :label="label(detail.priority) + ' priority'" :tone="priorityTone(detail.priority)" />
+        </template>
+      </div>
+      <div v-if="detail" class="staff-ticket-meta">
+        <span>{{ detail.department }}<template v-if="detail.category"> · {{ detail.category }}</template></span>
+        <span>{{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</span>
+        <span class="mobile-ticket-owner">Owner · {{ detail.assignee ?? 'Unassigned' }}</span>
+      </div>
+    </header>
     <p v-if="loading" role="status">Loading ticket…</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="detail">
-      <div class="ui-actions">
-        <button v-if="detail.can_view_case" type="button" class="text-button" @click="emit('openCase', detail.case_reference)">Open parent case</button>
-        <span v-else>Parent case {{ detail.case_reference }}</span>
-        <button type="button" class="text-button" @click="copyReference">Copy ticket reference</button>
-      </div>
-      <div class="staff-ticket-meta ui-actions">
-        <span>{{ detail.department }}<template v-if="detail.category"> · {{ detail.category }}</template></span>
-        <StatusBadge :label="label(detail.status)" :tone="detail.status === 'resolved' ? 'success' : 'accent'" />
-        <StatusBadge :label="label(detail.priority) + ' priority'" :tone="priorityTone(detail.priority)" />
-        <span>{{ detail.mandatory ? 'Required for case closure' : 'Optional ticket' }}</span>
-      </div>
-      <p class="mobile-ticket-owner">Owner · {{ detail.assignee ?? 'Unassigned' }}</p>
       <section class="ui-card staff-casework-stack" aria-label="Ticket workflow">
         <h3>{{ detail.workflow.name }}</h3>
         <Stepper label="Workflow progress" :steps="workflowSteps" />
@@ -315,7 +321,7 @@ async function download(reference: string) {
           {{ detail.routing_decision === 'routed' ? 'Automatically routed' : detail.routing_decision === 'accepted' ? 'Routing accepted' : 'Routing rejected' }}
         </p>
         <p>{{ nextAction }}</p>
-        <button v-if="detail.can_work" class="primary mobile-note" type="button" @click="startNote">Add note</button>
+        <button v-if="detail.can_work" class="secondary mobile-note" type="button" @click="startNote">Add note</button>
         <div v-if="assignmentAllowed || (detail.routing_decision && detail.can_decide_routing)" class="button-row" aria-label="Routing and assignment" role="group">
           <button v-if="detail.routing_decision && detail.can_decide_routing && detail.routing_decision !== 'accepted'"
             :class="actionStyle('accept')" :disabled="busy" @click="decideRouting('accepted')">Accept ticket</button>
@@ -388,7 +394,7 @@ async function download(reference: string) {
 
       <aside class="staff-casework-stack staff-ticket-rail" aria-label="Ticket coordination">
         <TicketSlaPanel :path="path" :workflow="detail.workflow" :revision="slaRevision" :compact="section !== 'Deadlines'" />
-        <section v-show="section === 'Work'" class="ui-card staff-casework-stack" aria-label="People">
+        <section v-show="section !== 'Deadlines'" class="ui-card staff-casework-stack" aria-label="People">
           <h3>People</h3>
           <div class="staff-assignment"><Avatar :name="detail.assignee" /> <span>Assignee {{ detail.assignee ?? 'Unassigned' }}</span></div>
         </section>
@@ -411,13 +417,13 @@ async function download(reference: string) {
         </div>
       </aside>
 
-      <section v-show="section === 'Evidence'" class="ui-card structure-editor staff-ticket-tab">
+      <section v-show="section === 'Evidence'" class="ui-card staff-ticket-tab">
       <h3>Evidence</h3>
       <EmptyState v-if="!attachments.length" title="No attachments." icon="folder" />
-      <ul class="record-list"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB<template v-if="detail.verification_evidence.includes(item.reference)"> · Included in latest verification</template></span></li></ul>
+      <ul v-if="attachments.length" class="record-list ticket-evidence"><li v-for="item in attachments" :key="item.reference"><button class="text-button" @click="download(item.reference)">{{ item.name }}</button><span>{{ Math.ceil(item.bytes / 1024) }} KB<template v-if="detail.verification_evidence.includes(item.reference)"> · Included in latest verification</template></span></li></ul>
       <form v-if="detail.can_work && detail.evidence_enabled" class="structure-editor" @submit.prevent="upload">
         <label>Evidence file <input ref="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required @change="file = ($event.target as HTMLInputElement).files?.[0]"></label>
-        <button class="secondary" :disabled="busy">Scan and attach</button>
+        <button class="primary" :disabled="busy">Scan and attach</button>
       </form>
       <div v-else-if="detail.can_work && !detail.evidence_enabled" class="staff-casework-stack">
         <p id="ticket-scanner-help" class="form-help">Evidence uploads require an enabled scanner.</p>
@@ -425,12 +431,12 @@ async function download(reference: string) {
       </div>
 
       </section>
-      <section v-show="section === 'Activity'" class="ui-card structure-editor staff-ticket-tab">
-      <ActivityList :items="detail.activity" />
+      <section v-show="section === 'Activity'" class="ui-card staff-ticket-tab">
       <form v-if="detail.can_work" class="structure-editor" @submit.prevent="addComment">
         <label>Internal comment <textarea ref="commentField" v-model="comment" rows="3" maxlength="3000" required></textarea></label>
-        <button class="secondary" :disabled="busy">Add comment</button>
+        <button class="primary" :disabled="busy">Add comment</button>
       </form>
+      <ActivityList :items="detail.activity" />
       </section>
       </div>
     </template>

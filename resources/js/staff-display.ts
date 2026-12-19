@@ -34,7 +34,7 @@ export function staffReportPeriod(from: string, to: string) {
   return start + ' – ' + reportDayWithYear.format(new Date(to)) + ' (UTC)'
 }
 
-export function shortReference(kind: 'FB' | 'TKT', reference: string) {
+export function shortReference(kind: 'FB' | 'TKT' | 'CASE', reference: string) {
   return kind + '-' + reference.slice(-6)
 }
 

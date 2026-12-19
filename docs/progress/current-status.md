@@ -60,3 +60,5 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 19 December 2026 · C7 workspace, dashboard and notices deployed locally. See [scope, fixture setup and evidence](ui-redesign-2.md#c7--19-december-2026).
 
 19 December 2026 · C8 feedback inbox, classification review and channels deployed locally. See [visual differences and verification](ui-redesign-2.md#c8--19-december-2026).
+
+19 December 2026 · C9 case and ticket queues and ticket detail deployed locally. See [scope, visual differences and checks](ui-redesign-2.md#c9--19-december-2026).

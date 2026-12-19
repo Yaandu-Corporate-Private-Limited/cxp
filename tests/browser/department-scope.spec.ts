@@ -44,6 +44,22 @@ test('department workspace, tickets and notices reflect only the assigned scope'
   await expect(page.getByRole('tab', { name: /All active\s*1/ })).toBeVisible()
   await expect(page.getByText('Synthetic out-of-scope')).toHaveCount(0)
 
+  await tickets.getByRole('button', { name: 'Synthetic in-scope ticket' }).click()
+  const ticket = page.getByRole('region', { name: 'Synthetic in-scope ticket', exact: true })
+  await expect(ticket.getByRole('heading', { level: 1 })).toHaveCount(1)
+  await expect(ticket.getByRole('region', { name: 'Next Step' })).toBeVisible()
+  await expect(ticket.getByRole('button', { name: 'Change assignment' })).toHaveCount(0)
+  const sections = ticket.getByRole('navigation', { name: 'Ticket sections' })
+  for (const name of ['Evidence', 'Activity', 'Deadlines', 'Work']) {
+    const tab = sections.getByRole('button', { name, exact: true })
+    await tab.press('Enter')
+    await expect(tab).toHaveAttribute('aria-pressed', 'true')
+    await expect(ticket.getByRole('region', { name: 'Ticket workflow' })).toBeVisible()
+    await expect(ticket.getByRole('complementary', { name: 'Ticket coordination' })).toBeVisible()
+    await expect(page.getByText('Synthetic out-of-scope')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+
   await page.goto('/workflow-notices')
   await expect(page.getByRole('tab', { name: /Unread\s*1/ })).toBeVisible()
   const notices = page.getByRole('region', { name: 'Recent workflow notices' })

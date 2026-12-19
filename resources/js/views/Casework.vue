@@ -415,12 +415,17 @@ function closeTicket() {
 
 <template>
   <div v-if="!selectedTicket" class="queue-heading">
-    <h1 ref="queueHeading" tabindex="-1">{{ detail ? 'Case detail' : view === 'cases' ? 'Cases' : ticketPreset === 'escalations' ? 'Escalation queue' : view === 'kanban' ? 'Tickets board' : 'Tickets' }}</h1>
+    <div>
+      <h1 ref="queueHeading" tabindex="-1">{{ detail ? 'Case detail' : view === 'cases' ? 'Cases' : ticketPreset === 'escalations' ? 'Escalation queue' : view === 'kanban' ? 'Tickets board' : 'Tickets' }}</h1>
+      <p v-if="!detail && !creating && ticketPreset !== 'escalations'" class="casework-caption">
+        {{ view === 'cases' ? 'Review ownership and track departmental work through closure.' : 'Track assignments, priorities and service deadlines.' }}
+      </p>
+    </div>
     <button v-if="view === 'cases' && visibleBranches.length && !detail && !selectedTicket && !creating" class="primary" @click="startCase">Create case</button>
-  </div>
-  <div v-if="view !== 'cases' && !detail && !selectedTicket" class="view-switch" role="group" aria-label="Ticket view">
-    <button :aria-pressed="view === 'tickets'" @click="setView('tickets')">List</button>
-    <button :aria-pressed="view === 'kanban'" @click="setView('kanban')">Kanban</button>
+    <div v-if="view !== 'cases' && !detail && !selectedTicket" class="view-switch" role="group" aria-label="Ticket view">
+      <button :aria-pressed="view === 'tickets'" @click="setView('tickets')">List</button>
+      <button :aria-pressed="view === 'kanban'" @click="setView('kanban')">Kanban</button>
+    </div>
   </div>
   <p v-if="error && !creating && (detail || selectedTicket || openingCase || view === 'kanban')" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
@@ -535,7 +540,7 @@ function closeTicket() {
   <div v-if="!detail && !selectedTicket && !creating && !openingCase" class="case-queue staff-casework-stack">
   <p v-if="view !== 'cases' && ticketPreset === 'escalations'" class="staff-page-description">Tickets on this page that are overdue or due in the next hour. Only available running timers are included.</p>
   <SegmentedTabs :model-value="view === 'cases' ? casePreset : ticketPreset" :tabs="queueTabs" :label="view === 'cases' ? 'Case queues' : 'Ticket queues'" @update:model-value="selectQueue">
-  <form class="panel feedback-filters casework-queue-filters" @submit.prevent="applyQueueFilters">
+  <form class="casework-queue-filters" @submit.prevent="applyQueueFilters">
     <label><span class="sr-only">Filter by branch</span><select v-model="filter.branch_id" @change="filter.department_id = ''"><option value="">All branches</option><option v-for="branch in directory.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option></select></label>
     <label v-if="view !== 'cases'"><span class="sr-only">Filter by department</span><select v-model="filter.department_id"><option value="">All departments</option><option v-for="dept in filterDepartments" :key="dept.id" :value="String(dept.id)">{{ dept.name }}</option></select></label>
     <label><span class="sr-only">Status filter</span><select v-model="filter.status"><option value="">All statuses</option><option v-for="status in view === 'cases' ? ['open', 'closed'] : ticketStates" :key="status" :value="status">{{ label(status) }}</option></select></label>
@@ -550,7 +555,11 @@ function closeTicket() {
     <template #loading><span class="sr-only">Loading cases…</span><span class="staff-skeleton" aria-hidden="true"></span></template>
     <template #empty><EmptyState title="No cases match the current filters." icon="folder" /></template>
     <template #cell="{ row, column }">
-      <button v-if="column.key === 'title'" class="text-button" @click="openQueuedCase(row.reference, $event)">{{ row.title }}</button>
+      <span v-if="column.key !== 'title'" class="casework-field-label" aria-hidden="true">{{ column.label }}</span>
+      <div v-if="column.key === 'title'">
+        <button class="text-button" @click="openQueuedCase(row.reference, $event)">{{ row.title }}</button>
+        <small class="staff-record-meta" :title="row.reference">{{ shortReference('CASE', row.reference) }}</small>
+      </div>
       <span v-else-if="column.key === 'owner'" class="staff-assignment"><Avatar :name="row.owner" />{{ row.owner }}</span>
       <StatusBadge v-else-if="column.key === 'priority'" :label="label(row.priority)" :tone="priorityTone(row.priority)" />
       <StatusBadge v-else :label="label(row.status)" :tone="row.status === 'closed' ? 'success' : 'neutral'" />
@@ -561,6 +570,7 @@ function closeTicket() {
     <template #loading><span class="sr-only">Loading tickets…</span><span class="staff-skeleton" aria-hidden="true"></span></template>
     <template #empty><EmptyState title="No tickets match the current filters on this page." icon="ticket" /></template>
     <template #cell="{ row, column }">
+      <span v-if="column.key !== 'title'" class="casework-field-label" aria-hidden="true">{{ column.label }}</span>
       <div v-if="column.key === 'title'">
         <button class="text-button" @click="openTicket(row.reference)">{{ row.title }}</button>
         <small class="staff-record-meta" :title="row.reference">{{ shortReference('TKT', row.reference) }}</small>
@@ -573,6 +583,7 @@ function closeTicket() {
           <StatusBadge :label="overdue(row.reference) ? 'Overdue' : ticketPreset === 'escalations' ? 'At risk' : 'Scheduled'" :tone="overdue(row.reference) ? 'danger' : 'neutral'" />
           <time v-if="formatDate(deadlines[row.reference]!)" class="staff-record-meta" :datetime="deadlines[row.reference]!">{{ formatDate(deadlines[row.reference]!) }}</time>
         </template>
+        <span v-else aria-label="No displayed deadline">—</span>
       </template>
       <span v-else-if="column.key === 'assignee'" class="staff-assignment"><Avatar :name="row.assignee" />{{ row.assignee ?? 'Unassigned' }}</span>
       <StatusBadge v-else :label="label(row.status)" :tone="row.status === 'resolved' ? 'success' : 'neutral'" />
