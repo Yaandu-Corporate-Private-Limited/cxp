@@ -51,3 +51,8 @@ const countFormat = new Intl.NumberFormat('en-IN')
 export function staffCount(value: number) {
   return countFormat.format(value)
 }
+
+export function metricShare(count?: number, total?: number | null) {
+  if (count == null || !total || count < 0 || count > total) return undefined
+  return { count, total }
+}

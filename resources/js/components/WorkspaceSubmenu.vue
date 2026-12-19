@@ -10,7 +10,7 @@ defineProps<{ label: string; icon: string; active: boolean; count?: number }>()
     <summary :title="label" :class="{ 'submenu-active': active }">
       <Icon :name="icon" />
       <span>{{ label }}</span>
-      <span v-if="count !== undefined" class="staff-nav-count" title="All permitted branches" aria-hidden="true">{{ staffCount(count) }}</span>
+      <span v-if="count !== undefined" class="staff-nav-count" title="Current branch scope" aria-hidden="true">{{ staffCount(count) }}</span>
     </summary>
     <div class="workspace-submenu-links"><slot /></div>
   </details>

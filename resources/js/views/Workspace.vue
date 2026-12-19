@@ -85,6 +85,18 @@ const branchName = computed(() => permittedBranches.value.find(branch => branch.
 const branchStorageKey = computed(() => 'yaandu.staff.branch.' + session.staff?.id)
 const singleBranch = computed(() => branchName.value ?? (permittedBranches.value.length === 1 ? permittedBranches.value[0]?.name : undefined))
 
+watch([branchScope, () => session.staff?.verified && session.staff.canViewReports], ([branch, allowed], _, onCleanup) => {
+  performance.value = undefined
+  if (!allowed) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  void api.get<WorkdayPerformance>('/api/v1/role-dashboards', {
+    params: { branch_id: branch }, signal: controller.signal,
+  }).then(({ data }) => {
+    if (!controller.signal.aborted) performance.value = data
+  }).catch(() => { /* Optional navigation counts remain hidden when unavailable. */ })
+}, { immediate: true })
+
 function switchBranch(event: Event) {
   closeNotices()
   const value = Number((event.target as HTMLSelectElement).value)
@@ -193,11 +205,6 @@ onMounted(async () => {
           if (permittedBranches.value.some(branch => branch.id === saved)) branchScope.value = saved
         })
         .catch(() => { branches.value = [] })
-    }
-    if (session.staff?.verified && session.staff.canViewReports) {
-      void api.get<WorkdayPerformance>('/api/v1/role-dashboards')
-        .then(({ data }) => { performance.value = data })
-        .catch(() => { performance.value = undefined })
     }
     if (session.staff?.verified && session.staff.canManageOrganisation) {
       const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
@@ -357,12 +364,12 @@ function revoke() {
           <WorkspaceSubmenu label="Casework" icon="folder" :active="page === '/casework'">
             <RouterLink :to="{ path: '/casework', query: { view: 'cases' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && !ticketsSelected }"
-                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate"><span>Cases</span><span v-if="metricCount('cases_open') !== undefined" class="staff-nav-count" title="Open cases across permitted branches" aria-hidden="true">{{ staffCount(metricCount('cases_open')!) }}</span></a>
+                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate"><span>Cases</span><span v-if="metricCount('cases_open') !== undefined" class="staff-nav-count" title="Open cases in this scope" aria-hidden="true">{{ staffCount(metricCount('cases_open')!) }}</span></a>
             </RouterLink>
             <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && ticketsSelected }"
                 :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined"
-                :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Overdue tickets across permitted branches" aria-hidden="true">{{ staffCount(metricCount('tickets_overdue')!) }}</span></a>
+                :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Overdue tickets in this scope" aria-hidden="true">{{ staffCount(metricCount('tickets_overdue')!) }}</span></a>
             </RouterLink>
             <RouterLink to="/casework?view=tickets&queue=escalations">Escalation queue</RouterLink>
           </WorkspaceSubmenu>
@@ -426,7 +433,7 @@ function revoke() {
             <header class="section-heading">
               <h2>Notifications</h2>
               <button v-if="hasUnread" type="button" :disabled="noticeFeed.reading.value"
-                @click="noticeFeed.markRead(unreadIds)">Mark all as read</button>
+                @click="noticeFeed.markRead(unreadIds)">Mark recent as read</button>
             </header>
             <p v-if="noticeFeed.denied.value" role="alert">You do not have access to notices.</p>
             <p v-else-if="noticeFeed.error.value" role="alert">{{ noticeFeed.error.value }}
@@ -476,7 +483,7 @@ function revoke() {
           <NotificationTemplates v-else-if="page === '/notification-templates' && session.staff.canManageOrganisation" />
           <OperationsConsole :key="String(route.query.section)" v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
-          <RoleDashboards v-else-if="page === '/dashboards' && session.staff.canViewReports" />
+          <RoleDashboards :key="branchScope ?? 0" :branch-id="branchScope" v-else-if="page === '/dashboards' && session.staff.canViewReports" />
           <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
           <Reports v-else-if="page === '/reports' && session.staff.canViewReports" :default-branch="branchScope" />
           <Casework v-else-if="page === '/casework' && session.staff.verified" :key="route.fullPath + ':' + (branchScope ?? 0)" :default-branch="branchScope" />
@@ -608,7 +615,7 @@ function revoke() {
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
             <template v-else>
-              <DailyWork :mobile="isMobile" :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
+              <DailyWork :key="branchScope ?? 0" :branch-id="branchScope" :mobile="isMobile" :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
             </template>
           </template>
         </template>

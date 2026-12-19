@@ -279,7 +279,9 @@
 .staff-shell .action-dialog .assignment-context { border: 1px solid var(--staff-border); }
 .staff-shell .action-dialog .assignment-context p { margin: 4px 0; }
 .staff-shell .action-dialog .task-form textarea { min-height: 92px; }
-.staff-shell #content .staff-notice-group { padding: 16px 20px; }
+.staff-shell #content .staff-notice-group { padding: 14px 18px; }
+.staff-shell #content .notice-list { padding: 0; }
+.staff-shell #content .notice-list .staff-notice-group { padding-block: 0; }
 .staff-shell #content .staff-notice-line { padding-block: 12px; }
 @media (min-width: 1200px) {
   .staff-shell .workspace-header { padding-inline: 24px; }

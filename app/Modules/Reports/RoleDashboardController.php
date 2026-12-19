@@ -11,7 +11,10 @@ class RoleDashboardController
     public function __invoke(Request $request, StaffAccess $access, ReportQueries $reports): JsonResponse
     {
         abort_unless($reports->allowed($request), 403);
-        $input = $request->validate(['role' => ['sometimes', 'string', 'max:48']]);
+        $input = $request->validate([
+            'role' => ['sometimes', 'string', 'max:48'],
+            'branch_id' => ['nullable', 'integer', 'min:1'],
+        ]);
         $user = $request->user();
         $layouts = config('dashboards');
         if (! $access->allows($user, 'organisation.manage')) {
@@ -25,7 +28,7 @@ class RoleDashboardController
             $choices[] = compact('key', 'label');
         }
 
-        $filters = $reports->period([]);
+        $filters = $reports->period(array_intersect_key($input, ['branch_id' => true]));
         $metrics = [];
         foreach ($layouts[$role][1] ?? [] as $key) {
             [$label, , $definition] = config('reporting.metrics')[$key];
@@ -33,7 +36,11 @@ class RoleDashboardController
             $metrics[] = compact('key', 'label', 'definition', 'count');
         }
 
-        return response()->json(['roles' => $choices, 'selected' => $role, 'filters' => $filters, 'metrics' => $metrics])
+        $decisions = in_array('validation_confirmed', $layouts[$role][1] ?? [], true)
+            ? $reports->rows($request, $filters, 'validation_decided')->count()
+            : null;
+
+        return response()->json(['decision_count' => $decisions, 'roles' => $choices, 'selected' => $role, 'filters' => $filters, 'metrics' => $metrics])
             ->header('Cache-Control', 'no-store');
     }
 }
