@@ -51,4 +51,12 @@ test('department workspace, tickets and notices reflect only the assigned scope'
   await expect(notices.getByText('Synthetic in-scope notice')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('department-notices.png'), animations: 'disabled' })
   await expect(page.getByText('Synthetic out-of-scope')).toHaveCount(0)
+
+  await page.goto('/feedback-inbox')
+  await expect(page.getByRole('region', { name: 'Feedback list' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Feedback channels' })).toHaveCount(0)
+  await page.goto('/feedback-channels')
+  await expect(page.getByRole('region', { name: 'Channels', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New channel' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Create channel' })).toHaveCount(0)
 })

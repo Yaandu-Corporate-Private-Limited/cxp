@@ -159,6 +159,7 @@ async function load(targetPage = 1) {
     const params = { ...Object.fromEntries(Object.entries(requested).filter(([, value]) => value !== '')), page: targetPage }
     const { data } = await api.get<{ data: Feedback[]; has_more: boolean; intake_branches: number[]; case_creation_branches: number[]; can_bulk_triage: boolean; can_manage_channels: boolean }>('/api/v1/feedback', { params })
     if (request !== listRequest) return
+    queueCounts.value = undefined
     if (targetPage === 1 && Object.values(requested).every(value => !value)) {
       queueCounts.value = data.has_more ? undefined : {
         all: data.data.length,
@@ -347,7 +348,10 @@ async function translate(reference: string) {
 
 <template>
   <header class="queue-heading">
-    <h1>Feedback inbox</h1>
+    <div>
+      <h1>Feedback inbox</h1>
+      <p class="feedback-caption">Filter incoming feedback and select a message to review.</p>
+    </div>
     <div class="button-row">
       <button v-if="intakeBranches.length" class="primary" @click="closeDetail(); intakeForm = !intakeForm">Record feedback</button>
       <RouterLink class="secondary workspace-action" to="/feedback-analysis">AI classification review</RouterLink>
@@ -391,7 +395,7 @@ async function translate(reference: string) {
   <div v-if="!intakeForm" class="staff-feedback-split staff-inbox-split">
   <section class="staff-b3-stack staff-feedback-queue" aria-label="Feedback list">
   <SegmentedTabs :model-value="queueTab" :tabs="queueTabs" label="Feedback queue" @update:model-value="selectQueue">
-  <form class="panel inbox-toolbar structure-editor" @submit.prevent="load()">
+  <form class="inbox-toolbar" @submit.prevent="load()">
     <label>Search feedback <input ref="inboxSearch" v-model="filters.q" type="search" maxlength="120"
       placeholder="Keywords or reference" @input="scheduleSearch"></label>
     <div class="ui-actions" aria-label="Quick filters">
@@ -421,12 +425,11 @@ async function translate(reference: string) {
         <FilterChip :label="chip.text" removable @remove="removeFilter(chip.key)" />
       </li>
     </ul>
+    <div class="view-switch" role="group" aria-label="Feedback view">
+      <button type="button" :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
+      <button type="button" :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
+    </div>
   </form>
-
-  <div class="view-switch structure-editor" role="group" aria-label="Feedback view">
-    <button :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
-    <button :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
-  </div>
   <div v-if="loading" role="status"><span class="sr-only">Loading feedback…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
   <EmptyState v-else-if="!feedback.length && !error" title="No feedback matches the selected filters." icon="inbox" />
   <template v-else>

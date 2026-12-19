@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import Icon from '../components/Icon.vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 import { shortReference, useStaffDate } from '../staff-display'
@@ -11,7 +12,7 @@ import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 type Target = { department_id: number; department: string; category_id: number | null; category: string | null }
 type Aspect = { topic: string; sentiment: string; department_id: number | null; category_id: number | null }
 type Classification = { sentiment: string; priority: string; aspects: Aspect[] }
-type Recommendation = Classification & { provider: string; provider_version: string; confidence: number; language: string; flags: string[]; requires_review: boolean }
+type Recommendation = Classification & { provider: string; provider_version: string; confidence?: number | null; language: string; flags: string[]; requires_review: boolean }
 type Review = Classification & { decision: string; reason?: string }
 type Item = { reference: string; branch_id: number; state: string; critical_hint: boolean; requires_review: boolean; provider: string | null }
 type Detail = { reference: string; suggested_priority?: string | null; case_reference: string | null; state: string; message: string; can_review: boolean; can_retry: boolean; revision: number; recommendation: Recommendation | null; review: Review | null; history: { revision: number; decision: string; created_at: string; review: Review }[]; targets: Target[]; topics: string[] }
@@ -32,6 +33,10 @@ function selectQueue(id: string) {
 const items = ref<Item[]>([])
 const branches = ref<{ id: number; name: string }[]>([])
 const detail = ref<Detail | null>(null)
+const confidencePercent = computed(() => {
+  const value = detail.value?.recommendation?.confidence
+  return typeof value === 'number' && value >= 0 && value <= 1 ? Math.round(value * 100) : null
+})
 const reviewHeading = ref<HTMLElement>()
 const queueHeading = ref<HTMLElement>()
 const routingGroups = computed(() => {
@@ -82,12 +87,16 @@ async function load(targetPage = 1) {
   try {
     const { data } = await api.get<{ data: Item[]; has_more: boolean }>('/api/v1/feedback-analysis', { params: { state: state.value || undefined, page: targetPage } })
     if (request !== queueRequest) return
+    queueCounts.value = undefined
     if (!state.value && targetPage === 1) {
       queueCounts.value = data.has_more ? undefined : {
         all: data.data.length,
         pending: data.data.filter(item => item.state === 'pending').length,
         reviewed: data.data.filter(item => item.state === 'reviewed').length,
       }
+    }
+    if (detail.value && !data.data.some(item => item.reference === detail.value?.reference)) {
+      detail.value = null
     }
     items.value = data.data
     hasMore.value = data.has_more
@@ -201,7 +210,13 @@ async function retry() {
 </script>
 
 <template>
-  <h1 ref="queueHeading" tabindex="-1">AI classification review</h1>
+  <header class="queue-heading review-title">
+    <div>
+      <h1 ref="queueHeading" tabindex="-1">AI classification review</h1>
+      <p class="feedback-caption">Review suggestions before accepting or correcting a classification.</p>
+    </div>
+    <button class="secondary" :disabled="loading" @click="load()">Refresh queue</button>
+  </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
@@ -209,20 +224,20 @@ async function retry() {
   <div class="staff-feedback-split">
     <section class="staff-b3-stack staff-feedback-queue" aria-label="Analysis queue">
     <SegmentedTabs :model-value="['pending', 'reviewed'].includes(state) ? state : 'all'" :tabs="queueTabs" label="Analysis queue" @update:model-value="selectQueue">
-    <form class="panel feedback-filters structure-editor" @submit.prevent="load()">
+    <form class="feedback-filters review-state" @submit.prevent="load()">
       <label>Analysis state
-        <select v-model="state">
+        <select v-model="state" @change="load()">
           <option value="">All states</option>
           <option v-for="value in states" :key="value" :value="value">{{ label(value) }}</option>
         </select>
       </label>
-      <button class="secondary" :disabled="loading">Refresh queue</button>
     </form>
 
     <div v-if="loading" role="status"><span class="sr-only">Loading analysis queue…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
     <EmptyState v-else-if="items.length === 0 && !error" title="No feedback analysis matches the selected state." icon="inbox" />
     <ul v-else class="ui-card staff-feedback-list">
       <ListRow v-for="item in items" :key="item.reference" :selected="detail?.reference === item.reference">
+        <template #leading><span class="ui-icon-tile"><Icon name="inbox" /></span></template>
         <button type="button" class="text-button" :aria-label="'Review feedback ' + item.reference"
           :title="item.reference" :aria-pressed="detail?.reference === item.reference" @click="open(item.reference)">{{ shortReference('FB', item.reference) }}</button>
         <small v-if="branches.some(branch => branch.id === item.branch_id)" class="staff-record-meta">{{ branches.find(branch => branch.id === item.branch_id)?.name }}</small>
@@ -346,13 +361,13 @@ async function retry() {
         </li>
       </ol>
     </details>
-    <details v-if="detail.recommendation && Number.isFinite(detail.recommendation.confidence)" class="review-disclosure">
+    <details v-if="detail.recommendation && confidencePercent !== null" class="review-disclosure">
       <summary>Technical details</summary>
       <p>{{ label(detail.recommendation.provider) }} · {{ detail.recommendation.provider_version }}</p>
       <p v-if="detail.recommendation.provider !== 'ollama' && detail.recommendation.confidence === 0.52">
         The rules use this score when at least one aspect is generic or has no suggested department.
       </p>
-      <p>Stored {{ detail.recommendation.provider === 'ollama' ? 'model estimate' : 'rule-based score' }}: {{ Math.round(detail.recommendation.confidence * 100) }}%. This value does not measure classification accuracy.</p>
+      <p>Stored {{ detail.recommendation.provider === 'ollama' ? 'model estimate' : 'rule-based score' }}: {{ confidencePercent }}%. This value does not measure classification accuracy.</p>
     </details>
   </section>
     <aside v-else class="ui-card staff-preview staff-preview-empty" aria-label="Review preview">
@@ -362,6 +377,9 @@ async function retry() {
 </template>
 
 <style scoped>
+.review-title > div { flex: 1 1 20rem; }
+.review-state label { display: flex; gap: var(--space-2); align-items: center; }
+.review-state select { width: auto; flex: 1; min-width: 0; }
 @media (min-width: 75rem) { .staff-feedback-split { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
 .review-workspace { display: grid; gap: .875rem; }
 .review-header, .review-summary, .review-aspect > div {

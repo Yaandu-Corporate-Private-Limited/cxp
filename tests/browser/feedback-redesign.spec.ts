@@ -12,6 +12,7 @@ function authenticatorCode() {
 
 test('staff workspace and feedback tools use the redesigned queues and actions', async ({ page }, testInfo) => {
   test.skip(Boolean(process.env.YAANDU_TEST_URL), 'Requires an isolated synthetic installation.')
+  const mask = [page.locator('.staff-two-lines, .staff-feedback-quote, blockquote, .feedback-message, .staff-rail-profile, .account-menu, .staff-preview code, .staff-preview textarea, .staff-preview input, .staff-preview a[href^="mailto"], .staff-preview a[href^="tel"]')]
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -32,7 +33,6 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   await expect(page.getByRole('region', { name: 'Latest feedback', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'My cases', exact: true })).toBeVisible()
   expect(await overflow()).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('workspace.png'), animations: 'disabled' })
   await page.getByRole('link', { name: 'Create case', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Save case', exact: true })).toBeVisible()
   await page.goBack()
@@ -57,7 +57,7 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   const feedbackReference = (await detail.locator('code[title]').getAttribute('title'))!
   await expect(queue.getByRole('button', { name: feedbackText })).toHaveAttribute('aria-pressed', 'true')
   expect(await overflow()).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('feedback-inbox.png'), animations: 'disabled' })
+  await page.screenshot({ mask, fullPage: true, path: testInfo.outputPath('feedback-inbox.png'), animations: 'disabled' })
   const tamil = 'சோதனை கருத்து: சேவை நன்றாக இருந்தது.'
   const tamilRow = queue.getByRole('button', { name: tamil, exact: true }).first()
   await tamilRow.click()
@@ -69,8 +69,7 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   const fontResources = await page.evaluate(() => performance.getEntriesByType('resource')
     .map(entry => entry.name).filter(name => name.endsWith('.woff2')))
   expect(fontResources.some(name => name.includes('NotoSansTamil-tamil'))).toBe(true)
-  expect(fontResources.some(name => /montserrat-latin-wght-normal/i.test(name))).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('feedback-tamil.png'), animations: 'disabled', fullPage: true })
+  expect(fontResources.some(name => /inter-latin-/i.test(name))).toBe(true)
   await queue.getByRole('button', { name: feedbackText }).click()
   await detail.getByRole('button', { name: 'Classify manually' }).click()
   await expect(detail.getByRole('combobox', { name: 'Sentiment', exact: true })).toBeVisible()
@@ -79,16 +78,43 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   const analysis = page.getByRole('region', { name: 'Analysis queue' })
   await expect(analysis.getByRole('tab', { name: /^Queued/ })).toBeVisible()
   const row = analysis.getByRole('listitem').filter({ has: page.locator('[title="' + feedbackReference + '"]') })
+  await page.route('**/api/v1/feedback-analysis/' + feedbackReference, async route => {
+    const response = await route.fetch()
+    const json = await response.json()
+    delete json.data.recommendation.confidence
+    await route.fulfill({ response, json })
+  }, { times: 1 })
   await row.getByRole('button', { name: /^Review feedback / }).click()
   await expect(page.getByRole('heading', { name: 'Review feedback', exact: true })).toBeFocused()
   await expect(page.getByRole('heading', { name: 'Original recommendation' })).toBeVisible()
   expect(await overflow()).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('feedback-analysis.png'), animations: 'disabled' })
+  await expect(page.getByText('Technical details', { exact: true })).toHaveCount(0)
+  await page.screenshot({ mask, fullPage: true, path: testInfo.outputPath('feedback-analysis.png'), animations: 'disabled' })
   await page.getByRole('button', { name: 'Accept', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Saved review' })).toBeVisible()
+  await page.getByRole('button', { name: 'Revise review' }).click()
+  await page.getByRole('combobox', { name: 'Decision' }).selectOption('corrected')
+  await page.getByRole('combobox', { name: 'Overall sentiment' }).selectOption('negative')
+  await page.getByRole('textbox', { name: 'Reason' }).fill('Synthetic review correction')
+  await page.getByRole('button', { name: 'Save correction' }).click()
   await expect(page.getByRole('heading', { name: 'Saved review' })).toBeVisible()
   await page.getByRole('button', { name: 'Back to queue' }).click()
   await analysis.getByRole('tab', { name: /^Reviewed/ }).click()
   await expect(row.getByRole('button', { name: /^Review feedback / })).toBeVisible()
+
+  // Simulate a partial API response without creating another page of fixtures.
+  await page.route(/\/api\/v1\/feedback\?/, async route => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.has_more = new URL(route.request().url()).searchParams.get('page') === '1'
+    await route.fulfill({ response, json })
+  })
+  await page.goto('/feedback-inbox')
+  await queue.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(queue.getByText('Page 2', { exact: true })).toBeVisible()
+  await expect(queue.locator('.ui-tab-count')).toHaveCount(0)
+  await queue.getByRole('button', { name: 'Previous', exact: true }).click()
+  await expect(queue.getByText('Page 1', { exact: true })).toBeVisible()
 
   await page.goto('/feedback-channels')
   const channel = 'Synthetic intake ' + testInfo.project.name
@@ -107,5 +133,11 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   expect(errors).toEqual([])
   await page.getByRole('main').getByRole('button', { name: 'New channel', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Create channel' })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('feedback-channels.png'), animations: 'disabled' })
+  const draft = page.getByRole('textbox', { name: 'Channel name' })
+  await draft.fill('Discard this draft')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(draft).toHaveValue('')
+  await expect(draft).toBeFocused()
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.screenshot({ mask, fullPage: true, path: testInfo.outputPath('feedback-channels.png'), animations: 'disabled' })
 })
