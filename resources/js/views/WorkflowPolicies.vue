@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import WorkflowDesigner from '../workflows/WorkflowDesigner.vue'
 import { api } from '../session'
 import { caseError, label, priorities } from '../casework/types'
@@ -28,7 +28,11 @@ function departmentName(id: number | null) {
   return branch ? branch.name + ' · ' + department.name : department.name
 }
 
-function copy(policy: Policy) {
+const draftHeading = ref<HTMLElement>()
+const validated = ref(false)
+watch(draft, () => { validated.value = false }, { deep: true })
+
+async function copy(policy: Policy) {
   preview.value = undefined
   draft.value = {
     ...JSON.parse(JSON.stringify(policy.definition)),
@@ -36,6 +40,8 @@ function copy(policy: Policy) {
   }
   error.value = ''
   notice.value = ''
+  await nextTick()
+  draftHeading.value?.focus()
 }
 
 async function load() {
@@ -74,8 +80,10 @@ async function validateDraft() {
   notice.value = ''
   busy.value = true
   try {
+    validated.value = false
+    const submitted = JSON.stringify(draft.value)
     await api.post('/api/v1/workflow-policies/validate', draft.value)
-    notice.value = 'Workflow draft is valid.'
+    validated.value = submitted === JSON.stringify(draft.value)
   } catch (failure) {
     error.value = caseError(failure, 'The workflow could not be validated.')
   } finally {
@@ -101,7 +109,7 @@ async function validateDraft() {
       <article v-for="policy in catalogue.policies" :key="policy.id">
         <header class="section-heading">
           <strong>{{ policy.name }} · Version {{ policy.version }}</strong>
-          <button class="secondary" @click="copy(policy)">Copy as draft</button>
+          <button class="secondary" :disabled="busy" @click="copy(policy)">Copy as draft</button>
         </header>
         <p>{{ departmentName(policy.department_id) }} · {{ policy.priority ? label(policy.priority) : 'All priorities' }}</p>
         <table class="workspace-table">
@@ -144,7 +152,8 @@ async function validateDraft() {
       <WorkflowDesigner :key="preview.id" :model-value="preview.definition.transitions" :edges="catalogue.edges" readonly />
     </section>
     <form v-if="draft" class="panel structure-editor workflow-panel" @submit.prevent="publish">
-      <h2>Publish a workflow version</h2>
+      <h2 ref="draftHeading" tabindex="-1">Workflow draft</h2>
+      <p role="status">{{ validated ? 'Workflow draft is valid. It has not been published.' : 'Validate the draft to check the workflow before publication.' }}</p>
       <label>Policy name <input v-model="draft.name" maxlength="120" required></label>
       <label>Department
         <select v-model="draft.department_id">
@@ -180,7 +189,7 @@ async function validateDraft() {
 </template>
 
 <style scoped>
-.escalation-matrix { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.escalation-matrix { display: grid; gap: .625rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .escalation-matrix > div {
   display: grid;
   align-content: start;
@@ -189,5 +198,14 @@ async function validateDraft() {
   border: 1px solid var(--line);
   border-radius: .625rem;
 }
-.escalation-matrix dt { color: var(--accent); }
+.workflow-panel { max-width: none; }
+
+.escalation-matrix > div { border-block-start: .2rem solid var(--staff-danger); }
+.escalation-matrix > div:first-child { border-block-start-color: var(--staff-warning); }
+.escalation-matrix dt { color: var(--staff-danger); font-weight: 650; }
+.escalation-matrix > div:first-child dt { color: var(--staff-warning-text); }
+.escalation-matrix dd { margin: 0; font-size: .875rem; }
+@media (min-width: 70rem) {
+  .escalation-matrix { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 </style>

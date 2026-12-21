@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../session'
 import DateField from '../components/staff-ui/DateField.vue'
@@ -37,6 +37,11 @@ onMounted(async () => {
   }
 })
 
+watch([question, branch, department, from, to, plan], () => {
+  result.value = undefined
+  error.value = ''
+})
+
 async function ask() {
   busy.value = true
   error.value = ''
@@ -61,7 +66,7 @@ async function ask() {
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="!catalogue && !error" role="status">Loading supported questions…</p>
   <div v-if="catalogue" class="assistant-layout">
-    <form class="panel task-form" @submit.prevent="ask">
+    <form class="panel task-form assistant-form" @submit.prevent="ask">
       <div class="assistant-prompts">
         <h2>Start with a question</h2>
         <div class="button-row">
@@ -92,11 +97,11 @@ async function ask() {
             </select>
           </label>
       </div>
-      <button class="primary" :disabled="busy">Ask question</button>
+      <button class="primary" :disabled="busy || !question.trim()">Ask question</button>
     </form>
     <p v-if="busy" role="status">Checking authorised records…</p>
     <section v-if="result" class="panel workspace-surface assistant-answer workspace-reveal" aria-labelledby="assistant-answer">
-      <h2 id="assistant-answer">Answer</h2>
+      <h2 id="assistant-answer">Answer</h2><span class="staff-record-meta">Read only</span>
       <p v-if="result.period" class="staff-record-meta">{{ staffReportPeriod(result.period.from, result.period.to) }}</p>
       <p role="status">{{ result.answer }}</p>
       <template v-if="result.sources.length">
@@ -122,7 +127,21 @@ async function ask() {
 .assistant-prompts button[aria-pressed="true"] { color: var(--accent-hover); background: var(--accent-soft); border-color: var(--accent); }
 .assistant-answer { border-inline-start: .25rem solid var(--accent); }
 .assistant-layout > [role="status"] { grid-column: 1 / -1; grid-row: 2; }
-@media (min-width: 1070px) {
-  .assistant-layout { max-width: 54rem; }
+
+
+#content .assistant-layout .assistant-form { width: 100%; max-width: none; gap: .75rem; }
+.assistant-prompts { padding: 0; background: transparent; }
+.assistant-prompts h2 { font-size: .95rem; margin: 0; }
+.assistant-prompts .secondary { border-radius: 1.5rem; font-size: .8125rem; padding: .4rem .75rem; }
+.assistant-form label, .assistant-form select { min-width: 0; max-width: 100%; }
+.assistant-answer [role="status"] { font-weight: 600; }
+@media (min-width: 48rem) {
+  .assistant-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .assistant-form > :is(div, button, label:nth-of-type(3)) { grid-column: 1 / -1; }
+  .assistant-form .task-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assistant-form .primary { justify-self: start; }
+}
+@media (min-width: 72rem) {
+  .assistant-form .task-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 </style>

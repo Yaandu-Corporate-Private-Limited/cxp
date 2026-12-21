@@ -97,7 +97,7 @@ const createOpen = ref(false)
       <h2 id="google-business-profile">Google Business Profile</h2>
       <span class="queue-status">Unavailable</span>
     </div>
-    <p>Google review access is pending. Once available, you can connect by signing in with the Google account that manages your locations.</p>
+    <p>Google review access is pending. Connections are disabled.</p>
   </section>
   <section v-if="issued" class="panel structure-editor" aria-label="New signing secret">
     <h2>New signing secret</h2>
@@ -166,3 +166,11 @@ const createOpen = ref(false)
     <button class="secondary" type="button" @click="history = undefined">Close delivery history</button>
   </section>
 </template>
+
+<style scoped>
+
+[aria-labelledby="google-business-profile"] { border-inline-start: .25rem solid var(--staff-warning); margin-bottom: 1rem; }
+[aria-labelledby="google-business-profile"] .queue-status { background: var(--staff-warning-soft); color: var(--staff-warning-text); }
+[aria-label="Feedback connections"] .record-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; overflow-wrap: anywhere; }
+[aria-label="Feedback connections"] .record-list p { margin: .25rem 0; }
+</style>

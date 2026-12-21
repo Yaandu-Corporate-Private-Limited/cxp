@@ -492,8 +492,8 @@ function selectMember(member: Member) {
       </div>
     </form>
 
-  <div v-else-if="!loading && workspace === 'staff'" class="staff-workspace">
-    <section v-if="!current" class="staff-surface workspace-reveal" aria-labelledby="staff-directory">
+  <div v-else-if="!loading && workspace === 'staff'" class="staff-workspace" :class="{ managing: current }">
+    <section class="staff-surface directory-list workspace-reveal" aria-labelledby="staff-directory">
       <div class="staff-toolbar">
         <div><h2 id="staff-directory" ref="directoryHeading" tabindex="-1">Staff directory</h2><span class="staff-meta">{{ visibleMembers.length }} {{ visibleMembers.length === 1 ? 'person' : 'people' }}</span></div>
         <label><span class="sr-only">Search staff</span><input v-model="staffSearch" type="search" placeholder="Name or email"></label>
@@ -503,7 +503,7 @@ function selectMember(member: Member) {
       <table v-else class="staff-table">
         <thead><tr><th scope="col">Staff member</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
-          <tr v-for="member in pageMembers" :key="member.id">
+          <tr v-for="member in pageMembers" :class="{ 'staff-selected': current?.id === member.id }" :key="member.id">
             <td>
               <button class="staff-member" type="button" :aria-label="member.name" @click="selectMember(member)">
                 <span class="directory-avatar" aria-hidden="true">{{ member.name.trim().charAt(0).toUpperCase() }}</span>
@@ -526,7 +526,7 @@ function selectMember(member: Member) {
         <button type="button" class="secondary" :disabled="page === pageCount" @click="page++">Next</button>
       </div>
     </section>
-    <section v-else class="staff-surface staff-detail workspace-reveal" aria-labelledby="staff-profile-heading">
+    <section v-if="current" class="staff-surface staff-detail workspace-reveal" aria-labelledby="staff-profile-heading">
       <button type="button" class="text-button staff-back" @click="backToDirectory">← Back to directory</button>
       <header class="staff-profile-header">
         <div class="staff-member">
@@ -543,6 +543,11 @@ function selectMember(member: Member) {
           <button v-else-if="current.invitation_pending" class="secondary" type="button" :disabled="busy" @click="openCreate(current)">Set up pending account</button>
         </div>
       </header>
+      <p v-if="!canEditCurrent" class="staff-meta">
+        {{ current.is_administrator ? 'Installation administrator accounts are protected from status changes.'
+          : current.invitation_pending ? 'Complete account setup before changing its status.'
+          : 'You cannot deactivate your own account.' }}
+      </p>
       <form v-if="profileDraft" class="staff-profile-form workspace-reveal" @submit.prevent="saveProfile">
         <h3>Edit account details</h3>
         <div class="role-fields">
@@ -721,7 +726,7 @@ function selectMember(member: Member) {
             <p>This permanently removes the role from the list of available roles.</p>
           </div>
         </ConfirmDialog>
-      <div class="role-matrix-scroll" tabindex="0" aria-label="Permission matrix scroll area">
+      <div class="role-matrix-scroll" role="region" tabindex="0" aria-label="Permission matrix scroll area">
         <table aria-label="Permissions for selected role">
           <thead><tr><th scope="col">Module</th><th v-for="action in actions" :key="action" scope="col">{{ action }}</th></tr></thead>
           <tbody>
@@ -788,7 +793,7 @@ function selectMember(member: Member) {
 .role-summary { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
 .role-summary h3 { margin: .25rem 0; overflow-wrap: anywhere; }
 .role-body .role-kind { display: inline-block; padding: .15rem .5rem; border-radius: .375rem; background: var(--accent-soft); color: var(--accent-hover); font-size: .75rem; font-weight: 650; }
-.role-body .role-guidance { padding: .75rem; border-radius: .5rem; background: var(--surface-raised); }
+.role-body .role-guidance { padding: .5rem .75rem; font-size: .875rem; border-radius: .5rem; background: var(--surface-raised); }
 .role-delete { color: var(--staff-danger); }
 .role-picker button { text-align: start; padding: .7rem; border: 0; border-radius: 0; border-block-end: 1px solid var(--border); }
 .role-picker button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
@@ -825,5 +830,22 @@ function selectMember(member: Member) {
   .staff-profile-header .button-row { margin-inline-start: 0; flex-basis: 100%; }
   .directory-avatar { display: none; }
   .role-fields, .staff-create-fields { grid-template-columns: 1fr; }
+}
+
+.staff-workspace > section { min-width: 0; overflow-wrap: anywhere; }
+.managing .directory-list { display: none; }
+.staff-table .staff-selected { background: var(--accent-soft); }
+.role-matrix-scroll { max-height: 55vh; isolation: isolate; }
+.role-matrix-scroll th { position: sticky; background: var(--staff-canvas); z-index: 1; }
+.role-matrix-scroll thead th { top: 0; }
+.role-matrix-scroll th:first-child { inset-inline-start: 0; }
+.role-matrix-scroll thead th:first-child { z-index: 2; }
+@media (min-width: 76rem) {
+  .managing { grid-template-columns: minmax(0, 1.8fr) minmax(21rem, 1fr); }
+  .managing .directory-list { display: block; overflow-x: auto; }
+  .managing .staff-table :is(th, td) { padding: .5rem; }
+  .managing .staff-row-action .text-button { display: none; }
+  .managing .staff-profile-header .button-row { margin-inline-start: 0; }
+  .managing .staff-detail .role-fields { grid-template-columns: 1fr; }
 }
 </style>

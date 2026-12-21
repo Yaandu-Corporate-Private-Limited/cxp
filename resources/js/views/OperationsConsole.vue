@@ -52,6 +52,7 @@ async function load<T>(key: string, target: { value: T | undefined }, params?: o
   try {
     target.value = (await api.get<T>('/api/v1/operations/' + key, { params })).data
   } catch (failure) {
+    if (key === 'status') target.value = undefined
     errors.value[key] = errorMessage(failure, 'Could not load this section.')
   } finally {
     busy.value[key] = false
@@ -117,9 +118,9 @@ onMounted(refresh)
     <p v-if="errors.status" class="error" role="alert">{{ errors.status }}</p>
     <p v-if="busy.status" role="status">Checking system health…</p>
     <dl v-if="status" class="operations-metrics">
-      <div><dt>Database</dt><dd>{{ status.database ? 'Ready' : 'Unavailable' }}</dd></div>
-      <div><dt>Queue connectivity</dt><dd>{{ status.queue ? 'Ready' : 'Unavailable' }}</dd></div>
-      <div><dt>Horizon worker</dt><dd>{{ workerLabels[status.worker] }}</dd></div>
+      <div><dt>Database</dt><dd :class="status.database ? 'ready' : 'unavailable'">{{ status.database ? 'Ready' : 'Unavailable' }}</dd></div>
+      <div><dt>Queue connectivity</dt><dd :class="status.queue ? 'ready' : 'unavailable'">{{ status.queue ? 'Ready' : 'Unavailable' }}</dd></div>
+      <div><dt>Horizon worker</dt><dd :class="{ ready: status.worker === 'running', unavailable: ['inactive', 'unavailable'].includes(status.worker) }">{{ workerLabels[status.worker] ?? 'Unknown' }}</dd></div>
       <div><dt>Product edition</dt><dd>{{ status.edition }}</dd></div>
       <div><dt>Release</dt><dd>{{ status.release || 'Unspecified' }}</dd></div>
       <div><dt>Feedback classification</dt><dd>{{ status.classification.enabled ? 'Enabled' : 'Disabled' }}</dd></div>
@@ -213,4 +214,11 @@ onMounted(refresh)
 .audit-table { overflow-x: auto; max-width: 100%; }
 .audit-table table { width: 100%; text-align: start; }
 .audit-table :is(th, td) { padding: .65rem; border-bottom: 1px solid var(--line); text-align: start; }
+
+.operations-metrics .ready { color: var(--staff-success); }
+.operations-metrics .unavailable { color: var(--staff-danger); }
+.operations-metrics :is(.ready, .unavailable)::before { content: '●'; margin-inline-end: .4rem; font-size: .7em; }
+.audit-table table { border-collapse: collapse; min-width: 36rem; }
+.audit-table th { background: var(--staff-canvas); }
+.audit-table td { vertical-align: top; overflow-wrap: anywhere; }
 </style>
