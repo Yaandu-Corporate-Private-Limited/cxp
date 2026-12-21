@@ -65,6 +65,8 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 
 19 December 2026 · C10 assignment, creation and confirmation dialogs deployed locally. See [scope, visual differences and checks](ui-redesign-2.md#c10--19-december-2026).
 
+21 December 2026 · C14 setup, deadlines and improvement screens 45–47 deployed locally. See [mapping, checks and API limitations](ui-redesign-2.md#c14--21-december-2026).
+
 21 December 2026 · C13 administration screens 19–25 deployed locally. See [verification and fixture limitation](ui-redesign-2.md#c13--21-december-2026).
 
 21 December 2026 · C12 reporting screens 12–18 deployed locally. See [checks and schedule limitations](ui-redesign-2.md#c12--21-december-2026).
