@@ -65,6 +65,8 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 
 19 December 2026 · C10 assignment, creation and confirmation dialogs deployed locally. See [scope, visual differences and checks](ui-redesign-2.md#c10--19-december-2026).
 
+21 December 2026 · C17 mobile workspace and ticket detail screens 60–61 deployed locally. See [verification and differences](ui-redesign-2.md#c17--mobile-workspace-and-ticket-detail--2026-12-21).
+
 21 December 2026 · C16 role editor and account security screens 58–59 deployed locally. See [checks and API limitations](ui-redesign-2.md#c16--roles-and-account-security).
 
 21 December 2026 · C15 organisation, operations and recognition screens 49–55 deployed locally. See [checks, API limitations and container notes](ui-redesign-2.md#c15--administration-and-recognition).
