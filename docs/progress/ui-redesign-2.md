@@ -307,3 +307,7 @@ Review the current build against the original 62 references. Distinguish the scr
 ## Post-C19 workflow review
 
 21 December 2026 · Eight post-C19 workflows deployed locally and reviewed at three widths. See [workflow checks and operating limits](../qa/backend-screen-gaps.md).
+
+## Final responsive verification
+
+21 December 2026 · [Final responsive review](../qa/final-responsive-review.md) covered all 62 screens and the reopening attachment fix on the local preview.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api, errorMessage } from '../session'
 import FeedbackRating from '../components/FeedbackRating.vue'
 
@@ -51,6 +51,22 @@ const method = ref<'tracking' | 'otp'>('tracking')
 const code = ref('')
 const message = ref('')
 const evidence = ref<HTMLInputElement>()
+const evidenceName = ref('')
+watch(evidence, () => { evidenceName.value = '' })
+function removeEvidence() {
+  if (!evidence.value) return
+  evidence.value.value = ''
+  checkEvidence()
+  evidence.value.focus()
+}
+function checkEvidence() {
+  const input = evidence.value
+  if (!input) return
+  evidenceName.value = input.files?.[0]?.name ?? ''
+  const tooLarge = (input.files?.[0]?.size ?? 0) > 512 * 1024
+  input.setCustomValidity(tooLarge ? 'Choose a file no larger than 512 KB.' : '')
+  if (tooLarge) input.reportValidity()
+}
 const reason = ref('')
 const rating = ref<number | null>(null)
 const decision = ref<'confirmed' | 'partly_resolved' | 'rejected'>('confirmed')
@@ -313,14 +329,22 @@ function signOut() {
               </label>
             </fieldset>
             <template v-else>
-              <p>Tell the team what still needs attention so they can review your case.</p>
+              <p class="entry-intro">Tell the team what still needs attention. You can add a photo or document.</p>
               <label for="reopen-reason">Reason for reopening</label>
-              <textarea id="reopen-reason" v-model="reason" rows="6" maxlength="2000" required :readonly="busy"></textarea>
-              <label v-if="record.accepts_evidence">Add another attachment (optional)
-                <input ref="evidence" type="file" accept=".png,.jpg,.jpeg,.pdf" :disabled="busy">
-                PDF, PNG or JPEG up to 512 KB. Files are scanned before saving.
-              </label>
+              <textarea id="reopen-reason" v-model="reason" placeholder="Describe what is still a problem" rows="5" maxlength="2000" required :readonly="busy"></textarea>
             </template>
+            <div v-if="record.accepts_evidence" v-show="reopening" :key="validation.id" class="reopen-evidence">
+              <label>
+                <span aria-hidden="true">＋</span> Add a photo or document (optional)
+                <input ref="evidence" type="file" accept=".png,.jpg,.jpeg,.pdf" :disabled="busy || !reopening"
+                  aria-describedby="evidence-help" @change="checkEvidence">
+              </label>
+              <div v-if="evidenceName" class="reopen-file">
+                <span>{{ evidenceName }}</span>
+                <button type="button" class="text-button" :disabled="busy" @click="removeEvidence">Remove</button>
+              </div>
+              <p id="evidence-help" class="form-help">PDF, PNG or JPEG up to 512 KB. Files are scanned before saving.</p>
+            </div>
             <FeedbackRating v-if="!reopening" v-model="rating" label="How satisfied are you? (optional)" clear-label="Clear rating" />
             <button class="primary" :disabled="busy || (reopening && !reason.trim())">
               {{ reopening ? 'Request reopening' : decision === 'confirmed' ? 'Submit decision' : 'Continue' }}
