@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -31,6 +32,17 @@ return new class extends Migration
             $table->timestampTz('decided_at')->nullable();
             $table->index(['kind', 'state', 'id']);
         });
+        if (DB::getDriverName() === 'sqlite') {
+            foreach (['INSERT', 'UPDATE'] as $operation) {
+                $trigger = 'independent_decision_'.strtolower($operation);
+                DB::unprepared("CREATE TRIGGER {$trigger} BEFORE {$operation} ON operation_reviews
+                    WHEN NEW.kind <> 'classifier' AND NEW.requested_by = NEW.decided_by
+                    BEGIN SELECT RAISE(ABORT, 'An independent decision is required'); END");
+            }
+
+            return;
+        }
+
         DB::statement('ALTER TABLE operation_reviews ADD CONSTRAINT independent_decision CHECK (kind = \'classifier\' OR requested_by <> decided_by)');
     }
 
