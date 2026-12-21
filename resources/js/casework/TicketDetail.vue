@@ -36,6 +36,7 @@ async function startNote() {
   section.value = 'Activity'
   await nextTick()
   commentField.value?.focus()
+  commentField.value?.scrollIntoView({ block: 'center' })
 }
 const section = ref<(typeof sections)[number]>(props.showDeadlines ? 'Deadlines' : 'Work')
 const attachments = ref<Attachment[]>([])
@@ -328,7 +329,7 @@ async function download(reference: string) {
           {{ detail.routing_decision === 'routed' ? 'Automatically routed' : detail.routing_decision === 'accepted' ? 'Routing accepted' : 'Routing rejected' }}
         </p>
         <p>{{ nextAction }}</p>
-        <button v-if="detail.can_work" class="secondary mobile-note" type="button" @click="startNote">Add note</button>
+        <button v-if="detail.can_work" class="mobile-note" :class="primaryAction ? 'secondary' : 'primary'" type="button" @click="startNote">Add note</button>
         <div v-if="assignmentAllowed || (detail.routing_decision && detail.can_decide_routing)" class="button-row" aria-label="Routing and assignment" role="group">
           <button v-if="detail.routing_decision && detail.can_decide_routing && detail.routing_decision !== 'accepted'"
             :class="actionStyle('accept')" :disabled="busy" @click="decideRouting('accepted')">Accept ticket</button>

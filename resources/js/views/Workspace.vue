@@ -691,6 +691,17 @@ function revoke() {
         </template>
           <p v-if="loaded && session.staff?.verified && !guided" class="staff-record-meta">Time zone: {{ displayZone }}</p>
       </main>
+      <nav v-if="isMobile && session.staff?.verified && !guided" class="staff-shortcuts" aria-label="Mobile navigation">
+        <RouterLink to="/"><Icon name="home" />Home</RouterLink>
+        <RouterLink to="/feedback-inbox"><Icon name="inbox" />Inbox</RouterLink>
+        <RouterLink to="/casework?view=tickets" custom v-slot="{ href, navigate }">
+          <a :href="href" :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined" @click="navigate">
+            <Icon name="folder" />Tickets
+          </a>
+        </RouterLink>
+        <RouterLink v-if="session.staff.canViewReports" to="/reports"><Icon name="chart" />Reports</RouterLink>
+        <RouterLink to="/workflow-notices"><Icon name="bell" />Notices</RouterLink>
+      </nav>
     </div>
   </div>
 </template>

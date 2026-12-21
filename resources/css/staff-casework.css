@@ -102,7 +102,7 @@
 }
 
 .staff-ticket-work .mobile-note { display: none; }
-@media (max-width: 600px) {
+@media (max-width: 767px) {
   .staff-ticket-work .mobile-note { display: block; width: 100%; }
   .staff-ticket-work .case-progress > .button-row { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
@@ -124,7 +124,14 @@
 .staff-shell .ticket-page .feedback-translation { background: var(--staff-surface); border: 1px solid var(--staff-border); border-radius: var(--staff-card-radius); }
 .ticket-page .staff-ticket-tab { min-width: 0; }
 .mobile-ticket-owner { display: none; }
-@media (max-width: 600px) {
+@media (max-width: 767px) {
+  .ticket-page .ticket-header {
+    background: var(--staff-surface);
+    box-shadow: var(--staff-card-shadow);
+    border: 1px solid var(--staff-border);
+    border-radius: var(--staff-card-radius);
+    padding: 14px;
+  }
   .ticket-page .mobile-ticket-owner { display: block; margin: 0; color: var(--staff-muted); }
   .staff-shell #content .ticket-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .ticket-page.ticket-working :is(.staff-ticket-layout, .staff-ticket-work) { display: contents; }

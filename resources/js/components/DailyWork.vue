@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../session'
 import { label } from '../casework/types'
 import { feedbackSourceIcon, metricShare, priorityTone, shortReference, useStaffDate } from '../staff-display'
+import DailyWorkActions from './DailyWorkActions.vue'
 import Icon from './Icon.vue'
 import { useWorkflowNotices } from '../workflow-notices'
 import { type Tone } from './staff-ui/types'
@@ -139,9 +140,8 @@ onMounted(() => {
 <template>
   <div class="staff-workday">
     <PageHeader context="Staff workspace" :title="greeting + ', ' + name.split(' ')[0]" :description="[currentDate, branch].filter(Boolean).join(' · ')">
-      <template #actions>
-        <RouterLink v-if="canCreate" class="ui-button ui-button--secondary" :to="{ path: '/casework', query: { view: 'cases', create: '1' } }"><Icon name="plus" />Create case</RouterLink>
-        <RouterLink v-if="canIntake" class="ui-button ui-button--primary" :to="{ path: '/feedback-inbox', query: { record_new: '1' } }"><Icon name="plus" />Record feedback</RouterLink>
+      <template v-if="!mobile" #actions>
+        <DailyWorkActions :can-create="canCreate" :can-intake="canIntake" />
       </template>
     </PageHeader>
 
@@ -175,6 +175,9 @@ onMounted(() => {
         {{ report.label }} ({{ report.count }}) →
       </RouterLink>
     </section>
+    <div v-if="mobile && (canCreate || canIntake)" class="ui-actions">
+      <DailyWorkActions :can-create="canCreate" :can-intake="canIntake" />
+    </div>
     <div class="staff-workday-grid">
       <div class="staff-b3-stack">
         <Card aria-label="Escalations and updates">

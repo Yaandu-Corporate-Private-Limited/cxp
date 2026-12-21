@@ -26,7 +26,15 @@ test('staff workspace and feedback tools use the redesigned queues and actions',
   await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
   const compactWorkspace = (page.viewportSize()?.width ?? 1024) < 768
   await expect(page.getByRole('list', { name: 'Performance snapshot' }).getByRole('listitem')).toHaveCount(compactWorkspace ? 2 : 4)
+  const shortcuts = page.getByRole('navigation', { name: 'Mobile navigation' })
+  await expect(shortcuts).toHaveCount(compactWorkspace ? 1 : 0)
   if (compactWorkspace) {
+    await expect(shortcuts.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    await expect(shortcuts.getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/casework?view=tickets')
+    for (const link of await shortcuts.getByRole('link').all()) {
+      const bounds = await link.boundingBox()
+      expect(Math.min(bounds?.width ?? 0, bounds?.height ?? 0)).toBeGreaterThanOrEqual(44)
+    }
     await expect(page.getByRole('link', { name: 'Open my tickets' })).toBeVisible()
     await expect(page.locator('.mobile-assigned a[href*="metric=tickets_"]')).toHaveCount(2)
   }

@@ -317,8 +317,6 @@
   .staff-shell #content .staff-workday { gap: var(--space-3); }
   .staff-shell #content .staff-workday > .ui-page-header { display: contents; }
   .staff-shell #content .staff-workday > .ui-page-header > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .staff-shell #content .staff-workday > .ui-page-header .ui-actions { order: 2; }
-  .staff-shell #content .staff-workday-grid { order: 3; }
   .staff-shell #content .staff-workday .staff-kpi-grid .ui-kpi { padding: 16px; }
   .staff-shell #content .staff-workday .ui-kpi footer { align-self: center; padding: 0; }
   .staff-shell #content .staff-workday .mobile-assigned { padding: 16px; gap: var(--space-2); }
@@ -333,3 +331,42 @@
 #recent-notices .record-list svg.breached { color: var(--staff-danger); background: var(--staff-danger-soft); }
 #recent-notices small { display: block; color: var(--staff-muted); font-weight: 400; }
 #recent-notices > a { display: block; margin-top: 12px; font-weight: 600; text-decoration: none; }
+
+@media (max-width: 767px) {
+  .staff-shell #content :is(.staff-workday, .ticket-page) a { display: inline-flex; align-items: center; }
+  html:has(.staff-shortcuts) {
+    --staff-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --staff-nav-space: calc(68px + var(--staff-safe-bottom));
+    scroll-padding-bottom: var(--staff-nav-space);
+  }
+  .staff-shell .main-column:has(.staff-shortcuts) { padding-bottom: var(--staff-nav-space); }
+  .staff-shell .staff-shortcuts {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 2;
+    display: flex;
+    padding: 4px env(safe-area-inset-right, 0px) calc(4px + var(--staff-safe-bottom)) env(safe-area-inset-left, 0px);
+    background: var(--staff-surface);
+    border-top: 1px solid var(--staff-border);
+  }
+  .staff-shell .staff-shortcuts a {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    min-height: 50px;
+    color: var(--staff-muted);
+    font-size: .75rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .staff-shell .staff-shortcuts svg { width: 20px; height: 20px; }
+  .staff-shell .staff-shortcuts a[aria-current] { color: var(--staff-accent); background: var(--staff-accent-soft); }
+  .staff-shell .staff-shortcuts a:focus-visible { outline: 2px solid var(--staff-accent); outline-offset: -3px; }
+  .staff-shell .workspace-header :is(.staff-rail-button, .staff-search-trigger, .staff-branch-select, .staff-shell-bell, .account-menu > summary, .account-menu-items button, .account-menu-items a),
+  .staff-shell #content :is(.staff-workday, .ticket-page) :is(a, button, select, input:not([type=checkbox])) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
