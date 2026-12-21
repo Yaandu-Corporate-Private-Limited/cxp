@@ -240,6 +240,45 @@ class OrganisationAccessTest extends TestCase
         $this->assertDatabaseMissing('staff_grants', ['user_id' => $staff->id]);
     }
 
+    public function test_role_editor_catalogue_and_updates_enforce_each_scope(): void
+    {
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $available = $this->getJson('/api/v1/staff')->assertOk()->json('assignable_permissions');
+        $endpoint = '/api/v1/staff/roles';
+
+        foreach (['installation', 'branch', 'department'] as $scope) {
+            $this->assertNotContains('organisation.manage', $available[$scope]);
+            $this->assertSame($scope !== 'department', in_array('case.view', $available[$scope], true));
+            $input = ['name' => 'Example '.$scope, 'permissions' => ['structure.view']];
+            $key = $this->postJson($endpoint, [...$input, 'scope' => $scope])->assertCreated()->json('key');
+            $this->putJson($endpoint.'/'.$key, [...$input, 'scope' => 'installation'])->assertUnprocessable();
+            $this->putJson($endpoint.'/'.$key, [...$input, 'permissions' => ['organisation.manage']])
+                ->assertUnprocessable()->assertJsonValidationErrors('permissions.0');
+            $response = $this->putJson($endpoint.'/'.$key, [...$input, 'permissions' => ['case.view']]);
+            if ($scope === 'department') {
+                $response->assertUnprocessable()->assertJsonValidationErrors('permissions.0');
+                $this->assertSame(['structure.view'], json_decode(DB::table('custom_staff_roles')->where('key', $key)->value('permissions'), true));
+            } else {
+                $response->assertOk();
+            }
+        }
+
+        $this->signIn(User::factory()->create());
+        $this->postJson($endpoint, [...$input, 'scope' => 'department'])->assertForbidden();
+    }
+
+    public function test_password_only_account_can_save_preferences_but_cannot_revoke_sessions_or_change_password(): void
+    {
+        $user = User::factory()->create(['is_administrator' => true]);
+        $this->actingAs($user, 'web')->withHeader('Origin', 'http://localhost');
+        $this->getJson('/api/v1/staff/me')->assertOk()->assertJsonPath('data.verified', false);
+        $this->deleteJson('/api/v1/staff/other-sessions')->assertForbidden();
+        $this->putJson('/api/v1/staff/password', [])->assertForbidden();
+        $this->putJson('/api/v1/staff/preferences', ['preferred_locale' => 'invalid'])->assertUnprocessable();
+        $this->putJson('/api/v1/staff/preferences', ['preferred_locale' => 'ta', 'email_notifications' => false])->assertOk();
+        $this->getJson('/api/v1/staff/me')->assertJsonPath('data.preferred_locale', 'ta')->assertJsonPath('data.email_notifications', false);
+    }
+
     public function test_bulk_staff_creation_is_atomic_and_enforces_each_role_scope(): void
     {
         $admin = User::factory()->create(['is_administrator' => true]);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { feedbackCopy } from '../feedback-copy'
+import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
 import EmptyState from '../components/staff-ui/EmptyState.vue'
 import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
@@ -304,6 +305,8 @@ function enrol() {
     password.value = ''
     await api.post('/user/two-factor-authentication')
     secret.value = (await api.get('/user/two-factor-secret-key')).data.secretKey
+    await nextTick()
+    authenticatorInput.value?.focus()
   })
 }
 
@@ -329,10 +332,27 @@ function savePreferences() {
   })
 }
 
+const revoking = ref(false)
 const changePasswordOpen = ref(false)
+const currentPassword = ref<HTMLInputElement>()
+const authenticatorInput = ref<HTMLInputElement>()
 const passwordChange = ref({ current_password: '', password: '', password_confirmation: '' })
+const mismatch = computed(() => !!passwordChange.value.password_confirmation
+  && passwordChange.value.password !== passwordChange.value.password_confirmation)
+
+async function togglePassword() {
+  changePasswordOpen.value = !changePasswordOpen.value
+  if (!changePasswordOpen.value) {
+    passwordChange.value = { current_password: '', password: '', password_confirmation: '' }
+    error.value = ''
+    return
+  }
+  await nextTick()
+  currentPassword.value?.focus()
+}
 
 function changePassword() {
+  if (mismatch.value || busy.value) return
   return perform(async () => {
     await api.put('/api/v1/staff/password', passwordChange.value)
     passwordChange.value = { current_password: '', password: '', password_confirmation: '' }
@@ -342,8 +362,10 @@ function changePassword() {
 }
 
 function revoke() {
+  if (!revoking.value || busy.value) return
   return perform(async () => {
     await api.delete('/api/v1/staff/other-sessions')
+    revoking.value = false
     notice.value = 'Your other sessions have been revoked.'
   })
 }
@@ -579,53 +601,77 @@ function revoke() {
           </template>
           <template v-else-if="page === '/account'">
             <header class="ui-page-header">
-              <div><h1>My account</h1><p>Profile, notifications and sign-in security.</p></div>
+              <div><h1>Profile and security</h1><p>Your details, notifications, sessions and sign-in security.</p></div>
+              <button form="preferences" class="primary" :disabled="busy">Save preferences</button>
             </header>
             <div class="account-workspace">
-              <section class="panel workspace-surface">
-                <h2>Security</h2>
+              <form id="preferences" class="ui-card account-preferences" :inert="busy" @submit.prevent="savePreferences">
+                <h2>Details</h2>
                 <div class="account-identity">
                   <span class="staff-avatar" aria-hidden="true">{{ initials }}</span>
                   <div><strong>{{ session.staff.name }}</strong><small>{{ session.staff.email }}</small></div>
                 </div>
-                <form v-if="!session.staff.mfaEnabled && !secret" @submit.prevent="enrol">
-                  <label>Confirm your password <input v-model="password" type="password" autocomplete="current-password" required></label>
-                  <button class="primary" :disabled="busy">Set up an authenticator</button>
-                </form>
-                <form v-else-if="secret" @submit.prevent="confirm">
-                  <p>Add this key to your authenticator app.</p>
-                  <code>{{ secret }}</code>
-                  <label>Authenticator code <input v-model="code" inputmode="numeric" autocomplete="one-time-code" required></label>
-                  <button class="primary" :disabled="busy">Confirm authenticator</button>
-                </form>
-                <template v-else>
-                  <p class="account-verified">Authenticator enabled.</p>
-                  <button v-if="session.staff.verified" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
-                </template>
-                <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
-              </section>
-              <section v-if="session.staff.verified" class="panel workspace-surface" aria-labelledby="password-section">
-                <div class="section-heading">
-                  <h2 id="password-section">Password</h2>
-                  <button type="button" class="secondary" :aria-expanded="changePasswordOpen" @click="changePasswordOpen = !changePasswordOpen">Change password</button>
+                <div v-if="settings?.name || session.staff.branding.display_name" class="account-field">
+                  <span>Organisation</span>
+                  <strong>{{ settings?.name || organisation }}</strong>
                 </div>
-                <form v-if="changePasswordOpen" @submit.prevent="changePassword">
-                  <p>Changing your password signs you out on all devices.</p>
-                  <label>Current password <input v-model="passwordChange.current_password" type="password" autocomplete="current-password" required></label>
-                  <label>New password <input v-model="passwordChange.password" type="password" autocomplete="new-password" minlength="12" required></label>
-                  <label>Confirm new password <input v-model="passwordChange.password_confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
-                  <button class="primary" :disabled="busy">Save new password</button>
-                </form>
-              </section>
-              <form class="panel workspace-surface account-preferences" @submit.prevent="savePreferences">
-                <h2>Preferences</h2>
                 <label>Preferred language
                   <select v-model="session.staff.preferred_locale"><option value="en">English</option><option value="ta">Tamil</option></select>
                 </label>
-                <label class="check-label"><input v-model="session.staff.email_notifications" type="checkbox"> Email notifications</label>
-                <button class="primary" :disabled="busy">Save preferences</button>
+                <h2>Notifications</h2>
+                <label class="account-line">Email notifications
+                  <input v-model="session.staff.email_notifications" class="account-switch" type="checkbox" role="switch">
+                </label>
               </form>
+              <div class="ui-card account-security">
+                <section aria-labelledby="two-step">
+                  <div class="section-heading">
+                    <h2 id="two-step">Two-step sign-in</h2>
+                    <span v-if="session.staff.mfaEnabled" class="account-verified">Authenticator enabled</span>
+                    <span v-else class="queue-status">Setup required</span>
+                  </div>
+                  <form v-if="!session.staff.mfaEnabled && !secret" @submit.prevent="enrol">
+                    <p>Confirm your password to set up an authenticator app.</p>
+                    <label>Confirm your password <input v-model="password" type="password" autocomplete="current-password" required></label>
+                    <button class="primary" :disabled="busy">Set up an authenticator</button>
+                  </form>
+                  <form v-else-if="secret" @submit.prevent="confirm">
+                    <p>Add this key to your authenticator app. Keep it private.</p>
+                    <code>{{ secret }}</code>
+                    <label>Authenticator code <input ref="authenticatorInput" v-model="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+                    <button class="primary" :disabled="busy">Confirm authenticator</button>
+                  </form>
+                  <p v-else-if="!session.staff.verified">Sign out and sign in again with your authenticator to verify this session.</p>
+                  <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
+                </section>
+                <section aria-labelledby="sessions-heading">
+                  <h2 id="sessions-heading">Sessions</h2>
+                  <div class="account-line"><strong>This device</strong>
+                    <span v-if="session.staff.verified" class="account-verified">Verified</span>
+                    <span v-else class="queue-status">Not verified</span>
+                  </div>
+                  <button v-if="session.staff.verified" type="button" class="secondary" :disabled="busy" @click="error = ''; revoking = true">Sign out other sessions</button>
+                </section>
+                <section v-if="session.staff.verified" aria-labelledby="password-section">
+                  <div class="section-heading">
+                    <h2 id="password-section">Password</h2>
+                    <button type="button" class="secondary" :disabled="busy" :aria-expanded="changePasswordOpen" @click="togglePassword">{{ changePasswordOpen ? 'Cancel password change' : 'Change password' }}</button>
+                  </div>
+                  <form v-if="changePasswordOpen" @submit.prevent="changePassword">
+                    <p>Use at least 12 characters. Changing your password signs you out on all devices.</p>
+                    <label>Current password <input ref="currentPassword" v-model="passwordChange.current_password" type="password" autocomplete="current-password" required></label>
+                    <label>New password <input v-model="passwordChange.password" type="password" autocomplete="new-password" minlength="12" maxlength="255" required></label>
+                    <label>Confirm new password <input v-model="passwordChange.password_confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="255" :aria-invalid="mismatch" :aria-describedby="mismatch ? 'password-mismatch' : undefined" required></label>
+                    <p v-if="mismatch" id="password-mismatch" class="error" role="alert">Passwords do not match.</p>
+                    <button class="primary" :disabled="busy || mismatch">Save new password</button>
+                  </form>
+                </section>
+              </div>
             </div>
+            <ConfirmDialog v-if="revoking && session.staff.verified" title="Sign out other sessions?" confirm-label="Confirm sign out"
+              :busy="busy" :error="error" @dismiss="revoking = false; error = ''" @confirm="revoke">
+              <p>This device will stay signed in. All your other sessions will end.</p>
+            </ConfirmDialog>
           </template>
           <template v-else>
             <h1 v-if="!session.staff.verified">Staff workspace</h1>
@@ -654,4 +700,29 @@ function revoke() {
 .workspace.staff-shell.guided { grid-template-columns: minmax(0, 1fr); background: var(--staff-canvas); }
 .workspace.staff-shell.guided .main-column { grid-column: 1; }
 .workspace.staff-shell.guided #content { max-width: 76rem; margin-inline: auto; }
+.account-workspace { align-items: stretch; gap: 1rem; }
+.account-preferences { align-content: start; }
+.account-workspace > .ui-card { min-width: 0; overflow-wrap: anywhere; }
+.account-workspace :is(h2, p) { margin: 0; }
+.account-workspace h2 { font-size: 1rem; }
+.account-preferences, .account-security section, .account-security form { display: grid; gap: 1rem; }
+.account-security :is(section, form) > button { justify-self: start; }
+.account-preferences h2:not(:first-child), .account-security section + section { border-top: 1px solid var(--staff-border); padding-top: 1.125rem; margin-top: .25rem; }
+.account-security section + section { margin-top: 1.125rem; }
+.account-preferences .account-identity { margin: 0; }
+.account-field { display: grid; gap: .375rem; }
+.account-field strong { font-weight: 500; background: var(--staff-canvas); padding: .75rem; border-radius: .5rem; }
+.account-workspace .account-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.75rem; }
+.account-workspace .account-verified { margin: 0; font-size: .8125rem; }
+.account-workspace .account-switch { appearance: none; width: 2.75rem; min-width: 2.75rem; height: 1.625rem; min-height: 0; margin: 0; padding: .1875rem; border: 0; border-radius: 2rem; background: var(--staff-muted); cursor: pointer; }
+.account-switch::before { content: ''; display: block; width: 1.25rem; height: 1.25rem; background: var(--staff-surface); border-radius: 50%; }
+.account-workspace .account-switch:checked { background: var(--staff-accent); }
+.account-switch:checked::before { transform: translateX(1.125rem); }
+@media (forced-colors: active) {
+  .account-workspace .account-switch { appearance: auto; }
+  .account-switch::before { display: none; }
+}
+@media (max-width: 719px) {
+  .account-workspace { grid-template-columns: minmax(0, 1fr); }
+}
 </style>
