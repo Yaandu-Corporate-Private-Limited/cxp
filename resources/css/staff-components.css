@@ -126,3 +126,7 @@
 .ui-table-selector input { display: block; margin: auto; cursor: pointer; }
 .ui-table-selector input:disabled { cursor: not-allowed; }
 .ui-table tr:focus-within { background: var(--staff-canvas); }
+
+.ui-table-scroll.directory-scroll { position: relative; contain: inline-size; max-block-size: none; }
+.directory-scroll .staff-table { min-width: 36rem; }
+.directory-scroll .workspace-table { min-width: 28rem; }

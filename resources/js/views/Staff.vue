@@ -526,26 +526,28 @@ function selectMember(member: Member) {
         <label><span class="sr-only">Filter by staff status</span><select v-model="statusFilter"><option value="">All statuses</option><option>Active</option><option>Invited</option><option>Inactive</option></select></label>
       </div>
       <p v-if="!visibleMembers.length" class="staff-empty">No staff match these filters.</p>
-      <table v-else class="staff-table">
-        <thead><tr><th scope="col">Staff member</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody>
-          <tr v-for="member in pageMembers" :class="{ 'staff-selected': current?.id === member.id }" :key="member.id">
-            <td>
-              <button class="staff-member" type="button" :aria-label="member.name" @click="selectMember(member)">
-                <span class="directory-avatar" aria-hidden="true">{{ member.name.trim().charAt(0).toUpperCase() }}</span>
-                <span><strong>{{ member.name }}</strong><small>{{ member.email }}</small></span>
-              </button>
-            </td>
-            <td>{{ accessLabel(member) }}</td>
-            <td><span class="queue-status" :class="'staff-status-' + memberStatus(member).toLowerCase()">{{ memberStatus(member) }}</span></td>
-            <td class="staff-row-action"><div class="button-row">
-              <button v-if="canEdit(member)" class="text-button" type="button" :aria-label="'Edit ' + member.name" @click="openProfileAction(member, 'edit')">Edit</button>
-              <button v-if="canReset(member)" class="text-button" type="button" :aria-label="'Reset password for ' + member.name" @click="openProfileAction(member, 'reset')">Reset password</button>
-              <button class="secondary" type="button" :aria-label="'Manage ' + member.name" @click="selectMember(member)">Manage</button>
-            </div></td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-else class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Staff directory">
+        <table class="staff-table">
+          <thead><tr><th scope="col">Staff member</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            <tr v-for="member in pageMembers" :class="{ 'staff-selected': current?.id === member.id }" :key="member.id">
+              <td>
+                <button class="staff-member" type="button" :aria-label="member.name" @click="selectMember(member)">
+                  <span class="directory-avatar" aria-hidden="true">{{ member.name.trim().charAt(0).toUpperCase() }}</span>
+                  <span><strong>{{ member.name }}</strong><small>{{ member.email }}</small></span>
+                </button>
+              </td>
+              <td>{{ accessLabel(member) }}</td>
+              <td><span class="queue-status" :class="'staff-status-' + memberStatus(member).toLowerCase()">{{ memberStatus(member) }}</span></td>
+              <td class="staff-row-action"><div class="button-row">
+                <button v-if="canEdit(member)" class="text-button" type="button" :aria-label="'Edit ' + member.name" @click="openProfileAction(member, 'edit')">Edit</button>
+                <button v-if="canReset(member)" class="text-button" type="button" :aria-label="'Reset password for ' + member.name" @click="openProfileAction(member, 'reset')">Reset password</button>
+                <button class="secondary" type="button" :aria-label="'Manage ' + member.name" @click="selectMember(member)">Manage</button>
+              </div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <div v-if="pageCount > 1" class="staff-pagination" aria-label="Staff directory pages">
         <span>Page {{ page }} of {{ pageCount }}</span>
         <button type="button" class="secondary" :disabled="page === 1" @click="page--">Previous</button>
@@ -844,7 +846,6 @@ function selectMember(member: Member) {
   .staff-toolbar > div { flex-basis: 100%; }
   .staff-toolbar label { flex: 1 1 8rem; }
   .staff-table th, .staff-table td { padding-inline: .5rem; }
-  .staff-table th:nth-child(2), .staff-table td:nth-child(2) { display: none; }
   .staff-member { gap: .375rem; }
   .staff-row-action .button-row { align-items: flex-end; flex-direction: column; gap: .3rem; }
   .staff-profile-header .button-row { margin-inline-start: 0; flex-basis: 100%; }

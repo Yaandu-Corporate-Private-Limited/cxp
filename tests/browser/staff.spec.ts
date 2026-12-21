@@ -172,10 +172,27 @@ test('staff shell navigation works at the viewport width', async ({ page }, test
   await expect(page.getByRole('heading', { name: 'Feedback detail' })).toBeVisible()
   await page.getByText('More filters', { exact: true }).click()
   await expect(page.getByRole('main').getByRole('combobox', { name: 'Branch', exact: true })).toHaveValue(branchId)
-  await page.screenshot({ path: testInfo.outputPath('staff-shell.png'), animations: 'disabled' })
+  await page.screenshot({
+    path: testInfo.outputPath('staff-shell.png'), animations: 'disabled',
+    mask: [page.locator('main, .account-menu, .staff-rail-profile')],
+  })
   await openStaffScreen(page, 'Reports and actions')
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveText('Reports and actions')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  for (const path of ['/staff', '/organisation']) {
+    await page.goto(path)
+    if (path === '/organisation') await page.getByRole('combobox', { name: 'Display', exact: true }).selectOption('list')
+    const directory = page.getByRole('region', { name: path === '/staff' ? 'Staff directory' : 'Departments', exact: true })
+      .filter({ has: page.getByRole('table') }).and(page.locator('[tabindex="0"]'))
+    await expect(directory).toBeVisible()
+    if (path === '/staff') await expect(directory.getByRole('columnheader', { name: 'Access' })).toBeVisible()
+    if (await directory.evaluate(el => el.scrollWidth > el.clientWidth)) {
+      await directory.press('ArrowRight')
+      await expect.poll(() => directory.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+    }
+    expect(await page.evaluate(() => window.scrollX === 0 && document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
 })
 
 test.describe.serial('verified administrator workflow', () => {

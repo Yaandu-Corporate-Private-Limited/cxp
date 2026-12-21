@@ -427,28 +427,32 @@ async function save() {
             <button v-if="mayEdit" class="secondary" @click="open('department', selected)">Edit department<span class="sr-only"> {{ selected.name }}</span></button>
           </aside>
         </div>
-        <table v-else-if="tab === 'departments'" class="workspace-table">
-          <caption class="sr-only">Departments</caption>
-          <thead><tr><th scope="col">Department</th><th scope="col">Status</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            <tr v-for="{ record, depth } in matchingDepartments.slice(offset, offset + pageSize)" :key="record.id">
-              <td><div :style="{ paddingInlineStart: Math.min(depth, 3) * .5 + 'rem' }"><strong>{{ record.name }}</strong><small>{{ record.code }}</small></div></td>
-              <td><span class="queue-status" :class="{ 'structure-active': record.active }">{{ record.active ? 'Active' : 'Inactive' }}</span></td>
-              <td v-if="mayEdit"><button class="text-button" @click="open('department', record)">Edit<span class="sr-only"> department {{ record.name }}</span></button></td>
-            </tr>
-          </tbody>
-        </table>
-        <table v-else class="workspace-table taxonomy">
-          <caption class="sr-only">Service categories</caption>
-          <thead><tr><th scope="col">Category</th><th scope="col">Department and service</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            <tr v-for="item in matchingCategories.slice(offset, offset + pageSize)" :key="item.id">
-              <td><strong>{{ item.category }}</strong></td>
-              <td>{{ departmentPaths.get(item.department_id) ?? '—' }}<small v-if="departmentNames.get(item.department_id) !== item.service">{{ item.service }}</small></td>
-              <td v-if="mayEdit"><button class="text-button" @click="open('category', item)">Edit<span class="sr-only"> category {{ item.category }}</span></button></td>
-            </tr>
-          </tbody>
-        </table>
+        <div v-else-if="tab === 'departments'" class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Departments">
+          <table class="workspace-table">
+            <caption class="sr-only">Departments</caption>
+            <thead><tr><th scope="col">Department</th><th scope="col">Status</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              <tr v-for="{ record, depth } in matchingDepartments.slice(offset, offset + pageSize)" :key="record.id">
+                <td><div :style="{ paddingInlineStart: Math.min(depth, 3) * .5 + 'rem' }"><strong>{{ record.name }}</strong><small>{{ record.code }}</small></div></td>
+                <td><span class="queue-status" :class="{ 'structure-active': record.active }">{{ record.active ? 'Active' : 'Inactive' }}</span></td>
+                <td v-if="mayEdit"><button class="text-button" @click="open('department', record)">Edit<span class="sr-only"> department {{ record.name }}</span></button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Service categories">
+          <table class="workspace-table taxonomy">
+            <caption class="sr-only">Service categories</caption>
+            <thead><tr><th scope="col">Category</th><th scope="col">Department and service</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              <tr v-for="item in matchingCategories.slice(offset, offset + pageSize)" :key="item.id">
+                <td><strong>{{ item.category }}</strong></td>
+                <td>{{ departmentPaths.get(item.department_id) ?? '—' }}<small v-if="departmentNames.get(item.department_id) !== item.service">{{ item.service }}</small></td>
+                <td v-if="mayEdit"><button class="text-button" @click="open('category', item)">Edit<span class="sr-only"> category {{ item.category }}</span></button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <footer v-if="total && !showTree" class="structure-pagination">
           <span aria-live="polite">{{ offset + 1 }}–{{ Math.min(offset + pageSize, total) }} of {{ total }}</span>
           <div v-if="pageCount > 1" class="button-row">
