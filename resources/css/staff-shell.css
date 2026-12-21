@@ -305,8 +305,8 @@
   .staff-shell #content .setup-steps a { border: 0; background: transparent; padding: 8px 12px; color: var(--staff-muted); }
   .staff-shell #content .setup-steps a[aria-current=step] { background: var(--staff-accent-soft); color: var(--staff-accent); }
   .staff-shell #content .setup-layout .ui-card { background: transparent; border: 0; padding: 0; box-shadow: none; }
-  .staff-shell #content .industry-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
-  .staff-shell #content .industry-options button { min-height: 64px; padding-inline: 16px; }
+  .staff-shell #content .industry-options { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+  .staff-shell #content .industry-options button { min-height: 48px; padding-inline: 16px; }
 }
 @media (max-width: 767px) {
   .staff-shell #content { padding: 14px; }

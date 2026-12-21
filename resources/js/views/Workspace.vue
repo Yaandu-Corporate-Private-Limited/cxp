@@ -62,6 +62,7 @@ function accentTheme(hex?: string | null) {
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
 const page = computed(() => route.path)
+const guided = computed(() => page.value === '/setup' && session.staff?.canManageOrganisation)
 const systemPages = ['/workflow-policies', '/operations', '/notification-templates', '/integration-connections']
 const ticketsSelected = computed(() => route.query.view === 'tickets' || route.query.view === 'kanban' || typeof route.query.ticket === 'string')
 const systemNavigationActive = computed(() => systemPages.includes(page.value))
@@ -85,7 +86,7 @@ const branchName = computed(() => permittedBranches.value.find(branch => branch.
 const branchStorageKey = computed(() => 'yaandu.staff.branch.' + session.staff?.id)
 const singleBranch = computed(() => branchName.value ?? (permittedBranches.value.length === 1 ? permittedBranches.value[0]?.name : undefined))
 
-watch([branchScope, () => session.staff?.verified && session.staff.canViewReports], ([branch, allowed], _, onCleanup) => {
+watch([branchScope, () => !guided.value && session.staff?.verified && session.staff.canViewReports], ([branch, allowed], _, onCleanup) => {
   performance.value = undefined
   if (!allowed) return
   const controller = new AbortController()
@@ -334,9 +335,9 @@ function revoke() {
 
 <template>
   <a class="skip" href="#content" :inert="isMobile && navigationOpen" @click.prevent="mainContent?.focus()">Skip to content</a>
-  <div class="workspace staff-shell" :data-staff-font="session.staff?.branding.font" :class="{ 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
+  <div class="workspace staff-shell" :data-staff-font="session.staff?.branding.font" :class="{ guided, 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
     <div v-if="isMobile && navigationOpen" class="staff-drawer-backdrop" aria-hidden="true" @click="toggleNavigation"></div>
-    <aside class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile && navigationOpen ? true : undefined"
+    <aside v-if="!guided" class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile && navigationOpen ? true : undefined"
       :aria-label="isMobile ? 'Navigation menu' : undefined" @keydown.esc.stop="isMobile && navigationOpen && toggleNavigation()"
       @keydown.tab="keepDrawerFocus" @click="expandRail">
       <div class="rail-heading">
@@ -413,7 +414,7 @@ function revoke() {
       </div>
     </aside>
     <div class="main-column" :inert="isMobile && navigationOpen" :aria-hidden="isMobile && navigationOpen ? true : undefined">
-      <header v-if="session.staff" class="workspace-header">
+      <header v-if="session.staff && !guided" class="workspace-header">
         <button ref="openNavigationButton" class="staff-rail-button" type="button" aria-controls="staff-navigation"
           :aria-expanded="navigationOpen" :aria-label="navigationOpen ? 'Hide navigation menu' : 'Show navigation menu'" @click="toggleNavigation">
           <Icon name="menu" />
@@ -619,8 +620,14 @@ function revoke() {
             </template>
           </template>
         </template>
-          <p v-if="loaded && session.staff?.verified" class="staff-record-meta">Time zone: {{ displayZone }}</p>
+          <p v-if="loaded && session.staff?.verified && !guided" class="staff-record-meta">Time zone: {{ displayZone }}</p>
       </main>
     </div>
   </div>
 </template>
+
+<style scoped>
+.workspace.staff-shell.guided { grid-template-columns: minmax(0, 1fr); background: var(--staff-canvas); }
+.workspace.staff-shell.guided .main-column { grid-column: 1; }
+.workspace.staff-shell.guided #content { max-width: 76rem; margin-inline: auto; }
+</style>

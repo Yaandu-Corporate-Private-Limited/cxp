@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import WorkflowDesigner from '../workflows/WorkflowDesigner.vue'
 import { api } from '../session'
 import { caseError, label, priorities } from '../casework/types'
@@ -13,7 +14,18 @@ type Catalogue = { policies: Policy[]; edges: Record<string, Permission>; milest
 const catalogue = ref<Catalogue>()
 const directory = ref<{ branches: { id: number; name: string }[]; departments: { id: number; branch_id: number; name: string; active: boolean }[] }>()
 const draft = ref<Draft>()
-const deadlines = ref(false)
+const deadlines = ref(useRoute().query.setup === 'deadlines')
+const policyId = ref<number>()
+const policy = computed(() => {
+  const policies = catalogue.value?.policies ?? []
+  return policies.find(item => item.id === policyId.value)
+    ?? policies.find(item => item.department_id === null && item.priority === null)
+    ?? policies[0]
+})
+
+function duration(minutes: number) {
+  return minutes >= 60 && minutes % 60 === 0 ? (minutes / 60) + ' h' : minutes + ' min'
+}
 const preview = ref<Policy>()
 const error = ref('')
 const notice = ref('')
@@ -94,7 +106,7 @@ async function validateDraft() {
 
 <template>
   <header class="queue-heading">
-    <div><h1>Workflow policies</h1><p class="staff-page-description">See how deadlines escalate and which policy each ticket follows.</p></div>
+    <div><h1>{{ deadlines ? 'Deadlines (SLA)' : 'Workflow policies' }}</h1><p class="staff-page-description">See how deadlines escalate and which policy each ticket follows.</p></div>
   </header>
   <nav class="configuration-tabs" aria-label="Policy views">
     <button :aria-pressed="!deadlines" @click="deadlines = false">Workflow policies</button>
@@ -106,20 +118,35 @@ async function validateDraft() {
   <template v-if="catalogue">
     <section v-if="deadlines && !draft" class="ui-card deadline-catalogue">
       <h2>Service-level deadlines</h2>
-      <article v-for="policy in catalogue.policies" :key="policy.id">
+      <p v-if="!policy">No policies published.</p>
+      <template v-else>
+        <div class="policy-options" role="group" aria-label="Published deadline policies">
+          <button v-for="item in catalogue.policies" :key="item.id" class="secondary" type="button"
+            :aria-pressed="item.id === policy.id" @click="policyId = item.id">
+            {{ item.name }} · v{{ item.version }}
+          </button>
+        </div>
         <header class="section-heading">
-          <strong>{{ policy.name }} · Version {{ policy.version }}</strong>
+          <div>
+            <strong>{{ policy.name }} · Version {{ policy.version }}</strong>
+            <p>{{ departmentName(policy.department_id) }} · {{ policy.priority ? label(policy.priority) : 'All priorities' }}</p>
+          </div>
           <button class="secondary" :disabled="busy" @click="copy(policy)">Copy as draft</button>
         </header>
-        <p>{{ departmentName(policy.department_id) }} · {{ policy.priority ? label(policy.priority) : 'All priorities' }}</p>
-        <table class="workspace-table">
-          <thead><tr><th>Milestone</th><th>Working minutes</th></tr></thead>
-          <tbody><tr v-for="(minutes, milestone) in policy.definition.sla_minutes" :key="milestone">
-            <td>{{ label(milestone) }}</td><td>{{ minutes }}</td>
-          </tr></tbody>
-        </table>
-        <p>Reminder {{ policy.definition.reminder_minutes }} minutes before the deadline · Escalation every {{ policy.definition.escalation_minutes }} working minutes</p>
-      </article>
+        <div class="target-scroll" role="region" aria-label="Published SLA targets" tabindex="0">
+          <table class="sla-table">
+            <thead><tr><th scope="col">Milestone</th><th scope="col">Working time</th><th scope="col">Reminder before due</th><th scope="col">Escalation interval</th></tr></thead>
+            <tbody><tr v-for="(minutes, milestone) in policy.definition.sla_minutes" :key="milestone">
+              <th scope="row">{{ label(milestone) }}</th><td>{{ duration(minutes) }}</td>
+              <td>{{ duration(policy.definition.reminder_minutes) }}</td><td>{{ duration(policy.definition.escalation_minutes) }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <div class="target-notes">
+          <p><strong>Business calendar</strong>Deadlines use the branch’s working hours and time zone.</p>
+          <p><strong>Policy versions</strong>Publishing a draft affects new tickets. Existing tickets keep their assigned version.</p>
+        </div>
+      </template>
     </section>
     <section v-if="!deadlines" class="panel structure-editor workflow-panel" aria-labelledby="escalation-matrix">
       <h2 id="escalation-matrix">Escalation matrix</h2>
@@ -208,4 +235,17 @@ async function validateDraft() {
 @media (min-width: 70rem) {
   .escalation-matrix { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+.deadline-catalogue { min-width: 0; }
+.policy-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: 1rem; }
+.policy-options .secondary { font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }
+.policy-options [aria-pressed=true] { background: var(--staff-accent-soft); color: var(--staff-accent); border-color: currentColor; }
+.target-scroll { overflow-x: auto; }
+.target-scroll table th:first-child { width: 32%; }
+.target-scroll table { width: 100%; min-width: 33rem; border-collapse: collapse; }
+.target-scroll :is(th, td) { padding: .625rem; text-align: start; border-bottom: 1px solid var(--staff-border); }
+.target-scroll thead th { font-size: .8125rem; color: var(--staff-muted); background: var(--staff-canvas); }
+.target-scroll tbody th { font-weight: 550; position: sticky; inset-inline-start: 0; background: var(--staff-surface); }
+.target-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .875rem; margin-top: 1rem; }
+.target-notes p { padding: .875rem; margin: 0; background: var(--staff-canvas); border-radius: .625rem; }
+.target-notes strong { display: block; margin-bottom: .25rem; }
 </style>
