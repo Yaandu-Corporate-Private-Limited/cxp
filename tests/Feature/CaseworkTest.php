@@ -264,6 +264,36 @@ class CaseworkTest extends TestCase
         $this->transition($ticket, 'in_progress')->assertNotFound();
     }
 
+    public function test_batch_is_atomic_and_escalations_are_scoped_before_paging(): void
+    {
+        [$branch, $one, $two] = $this->organisation();
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($admin);
+        $case = $this->createCase($branch, [$this->ticket($one), $this->ticket($two)]);
+        $tickets = DB::table('tickets')->orderBy('id')->get();
+        $target = User::factory()->create();
+        $this->grant($target, 'department_executive', $branch, $one);
+        $data = ['references' => $tickets->pluck('reference')->all(), 'department_id' => $one,
+            'assignee_id' => $target->id, 'reason' => 'Coverage'];
+        $this->putJson('/api/v1/tickets/bulk-assignment', $data)->assertConflict();
+        $this->assertDatabaseMissing('tickets', ['assignee_id' => $target->id]);
+        $data['references'] = [$tickets[0]->reference];
+        $this->putJson('/api/v1/tickets/bulk-assignment', $data)->assertOk()->assertJsonPath('assigned', 1);
+        $this->assertDatabaseHas('tickets', ['id' => $tickets[0]->id, 'assignee_id' => $target->id]);
+        DB::table('ticket_sla_timers')->update(['due_at' => now()->addDay()]);
+        $timer = DB::table('ticket_sla_timers')->where('ticket_id', $tickets[0]->id)->firstOrFail();
+        DB::table('ticket_sla_timers')->where('id', $timer->id)->update(['due_at' => now()->addHour()]);
+        $this->getJson('/api/v1/tickets?escalations=1&per_page=1')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.reference', $tickets[0]->reference);
+        $route = '/api/v1/tickets/'.$tickets[0]->reference.'/escalate';
+        User::factory()->create(['is_administrator' => true]);
+        $this->postJson($route, ['reason' => 'Review needed'])->assertOk();
+        $this->postJson($route, ['reason' => 'Review needed'])->assertConflict();
+        $this->signIn($target);
+        $this->postJson($route, ['reason' => 'Out of scope'])->assertForbidden();
+        $this->putJson('/api/v1/tickets/bulk-assignment', $data)->assertForbidden();
+    }
+
     private function organisation(): array
     {
         $branch = DB::table('branches')->insertGetId(['name' => 'North', 'code' => 'north', 'timezone' => 'UTC']);

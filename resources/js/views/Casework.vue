@@ -152,7 +152,56 @@ function departmentsFor(branch: number | null) {
   return directory.value.departments.filter(department => department.active && department.branch_id === branch)
 }
 
+const escalation = ref('')
+async function escalate() {
+  working.value = true
+  try {
+    await api.post('/api/v1/tickets/' + escalation.value + '/escalate', { reason: reason.value })
+    escalation.value = ''
+    batchNotice.value = 'Internal escalation recorded.'
+  } catch (failure) { batchError.value = caseError(failure, 'Could not escalate this deadline.') }
+  finally { working.value = false }
+}
+const checked = ref<string[]>([])
+const bulk = ref(false)
+const working = ref(false)
+const eligible = ref<Option[]>([])
+const assignee = ref<number>()
+const reason = ref('')
+const batchError = ref('')
+const batchNotice = ref('')
+const department = computed(() => ticketRows.value.find(row => checked.value.includes(row.reference))?.department_id)
+async function startBatch() {
+  const id = department.value
+  if (!id) return
+  eligible.value = []
+  assignee.value = undefined
+  reason.value = batchError.value = batchNotice.value = ''
+  bulk.value = true
+  try {
+    const { data } = await api.get('/api/v1/ticket-assignment/' + id)
+    if (department.value === id) eligible.value = data.staff
+  } catch { batchError.value = 'Could not load eligible staff.' }
+}
+async function assignBatch() {
+  if (working.value) return
+  working.value = true
+  try {
+    const { data } = await api.put('/api/v1/tickets/bulk-assignment', {
+      references: checked.value, department_id: department.value, assignee_id: assignee.value, reason: reason.value,
+    })
+    bulk.value = false
+    await load(page.value)
+    batchNotice.value = 'Tickets assigned: ' + data.assigned
+  } catch (failure) {
+    batchError.value = caseError(failure, 'Could not confirm assignment. Refresh the queue before retrying.')
+  } finally { working.value = false }
+}
+
 async function load(targetPage = 1) {
+  checked.value = []
+  bulk.value = false
+  batchNotice.value = ''
   const request = ++loadVersion
   loading.value = true
   fetchingDeadlines.value = false
@@ -168,7 +217,7 @@ async function load(targetPage = 1) {
       hasMore.value = data.has_more
     } else {
       const { data } = await api.get<{ data: TicketRow[]; has_more: boolean }>('/api/v1/tickets', {
-        params: { ...params, department_id: filter.value.department_id || undefined, mine: filter.value.mine ? 1 : undefined, active: filter.value.active ? 1 : undefined },
+        params: { ...params, escalations: ticketPreset.value === 'escalations' ? 1 : undefined, department_id: filter.value.department_id || undefined, mine: filter.value.mine ? 1 : undefined, active: filter.value.active ? 1 : undefined },
       })
       if (request !== loadVersion) return
       ticketRows.value = data.data
@@ -560,7 +609,7 @@ function closeTicket() {
   </section>
 
   <div v-if="!detail && !selectedTicket && !creating && !openingCase" class="case-queue staff-casework-stack">
-  <p v-if="view !== 'cases' && ticketPreset === 'escalations'" class="staff-page-description">This page only · Overdue now or due within 60 minutes, including the cutoff. Paused timers are excluded.</p>
+  <p v-if="view !== 'cases' && ticketPreset === 'escalations'" class="staff-page-description">Across matching tickets · Overdue now or due within 60 minutes, including the cutoff. Paused timers are excluded.</p>
   <p v-if="view !== 'cases' && unavailable" class="form-help" role="status">Some deadlines could not be checked. Those tickets are omitted from deadline filters.</p>
   <SegmentedTabs :model-value="view === 'cases' ? casePreset : ticketPreset" :tabs="queueTabs" :label="view === 'cases' ? 'Case queues' : 'Ticket queues'" @update:model-value="selectQueue">
   <form class="casework-queue-filters" @submit.prevent="applyQueueFilters">
@@ -573,6 +622,30 @@ function closeTicket() {
     <label v-if="view !== 'cases'" class="check-label"><input v-model="filter.active" type="checkbox"> Active tickets only</label>
     <button class="secondary" :disabled="loading">Apply filters</button>
   </form>
+  <ActionDialog v-if="escalation" title="Escalate ticket" :error="batchError" :busy="working" @dismiss="escalation = ''">
+    <form class="structure-editor" @submit.prevent="escalate">
+      <p>Request an internal review. The ticket deadline stays unchanged.</p>
+      <label>Reason for escalation<textarea v-model.trim="reason" maxlength="1000" required /></label>
+      <button class="primary" :disabled="working || !reason">Confirm escalation</button>
+    </form>
+  </ActionDialog>
+  <p v-if="batchNotice" role="status">{{ batchNotice }}</p>
+  <div v-if="view === 'tickets' && checked.length" class="batch-controls">
+    <strong>{{ checked.length }} selected</strong>
+    <button class="primary" @click="startBatch">Assign selected</button>
+    <button class="secondary" @click="checked = []">Clear</button>
+  </div>
+  <ActionDialog v-if="bulk" title="Assign selected tickets" :error="batchError" :busy="working" @dismiss="bulk = false">
+    <form class="structure-editor" @submit.prevent="assignBatch">
+      <p>All {{ checked.length }} tickets will be assigned together.</p>
+      <label>Assign to<select v-model="assignee" required>
+        <option :value="undefined" disabled>Choose staff</option>
+        <option v-for="person in eligible" :key="person.id" :value="person.id">{{ person.name }}</option>
+      </select></label>
+      <label>Assignment reason<textarea v-model.trim="reason" required maxlength="1000" /></label>
+      <button class="primary" :disabled="working || !assignee || !reason">Confirm assignment</button>
+    </form>
+  </ActionDialog>
   <DataTable v-if="view === 'cases'" class="ui-card staff-casework-table" label="Cases" :columns="caseColumns" :rows="caseRows"
     :row-key="item => item.reference" :row-label="item => item.title" :loading="loading" :error="error">
     <template #loading><span class="sr-only">Loading cases…</span><span class="staff-skeleton" aria-hidden="true"></span></template>
@@ -595,8 +668,12 @@ function closeTicket() {
     <template #cell="{ row, column }">
       <span v-if="column.key !== 'title'" class="casework-field-label" aria-hidden="true">{{ column.label }}</span>
       <div v-if="column.key === 'title'">
+        <label v-if="ticketPreset !== 'escalations' && row.can_assign && ['open','acknowledged','in_progress','action_in_progress'].includes(row.status)" class="ticket-select">
+          <input v-model="checked" type="checkbox" :value="row.reference" :disabled="!!department && department !== row.department_id" :aria-label="'Select ' + row.title">
+        </label>
         <button class="text-button" @click="openTicket(row.reference)">{{ row.title }}</button>
         <small class="staff-record-meta" :title="row.reference">{{ shortReference('TKT', row.reference) }}</small>
+        <button v-if="ticketPreset === 'escalations' && row.can_assign" class="secondary" @click="escalation = row.reference; reason = batchError = ''">Escalate</button>
       </div>
       <span v-else-if="column.key === 'department'">{{ row.department }}</span>
       <StatusBadge v-else-if="column.key === 'priority'" :label="label(row.priority)" :tone="priorityTone(row.priority)" />

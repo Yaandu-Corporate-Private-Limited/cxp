@@ -11,7 +11,7 @@ type Category = { id: number; category: string; service: string; department: str
 type Action = { id: number; kind: string; description: string; completion_note: string | null; completed_at: string | null }
 type Cohort = { from: string; until: string; matching: number; total: number; percentage: number | null }
 type Detail = Plan & {
-  root_cause: string; review_available_at: string | null; can_manage: boolean; can_review: boolean
+  whys: (string | null)[]; excerpts: string[]; root_cause: string; review_available_at: string | null; can_manage: boolean; can_review: boolean
   tickets: string[]; actions: Action[]
   cohort: { branch: string; department: string; category: string }
   review: { measurement: { before: Cohort; after: Cohort; outcome: string }; note: string } | null
@@ -28,9 +28,9 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const creating = ref(false)
-const revision = ref<{ title: string; root_cause: string; window_days: number }>()
+const revision = ref<{ title: string; root_cause: string; whys: string[]; window_days: number }>()
 const heading = ref<HTMLElement>()
-const draft = ref({ title: '', root_cause: '', category_id: null as number | null, window_days: 30 })
+const draft = ref({ title: '', root_cause: '', whys: Array<string>(5).fill(''), category_id: null as number | null, window_days: 30 })
 const references = ref('')
 const ticketReference = ref('')
 const actionKind = ref('corrective')
@@ -96,7 +96,7 @@ function create() {
       ticket_references: references.value.trim().split(/[\s,]+/),
     })
     creating.value = false
-    draft.value = { title: '', root_cause: '', category_id: null, window_days: 30 }
+    draft.value = { title: '', root_cause: '', whys: Array<string>(5).fill(''), category_id: null, window_days: 30 }
     references.value = ''
     await load()
     await show(data.reference, true)
@@ -143,6 +143,10 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
         </select>
       </label>
       <label>Root cause <textarea v-model="draft.root_cause" rows="3" maxlength="4000" required></textarea></label>
+            <details>
+              <summary>Five whys (optional)</summary>
+              <label v-for="n in 5" :key="n">Why {{ n }}<textarea v-model.trim="draft.whys[n-1]" rows="2" maxlength="800" /></label>
+            </details>
       <label>Related ticket references
         <textarea v-model="references" rows="2" required maxlength="700"></textarea>
       </label>
@@ -167,10 +171,21 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
         <section class="ui-card structure-editor cause">
           <h3>Root cause</h3>
           <p class="feedback-message">{{ selected.root_cause }}</p>
-          <button v-if="canEdit && !revision" class="secondary" @click="revision = { title: selected.title, root_cause: selected.root_cause, window_days: selected.window_days }">Edit root cause and plan</button>
+          <template v-for="(why,i) in selected.whys" :key="i">
+            <p v-if="why" class="feedback-message"><strong>Why {{ i+1 }}</strong> {{ why }}</p>
+          </template>
+          <details v-if="selected.excerpts?.length">
+            <summary>Related feedback ({{ selected.excerpts.length }})</summary>
+            <blockquote v-for="(excerpt,i) in selected.excerpts" :key="i" class="feedback-message">{{ excerpt }}</blockquote>
+          </details>
+          <button v-if="canEdit && !revision" class="secondary" @click="revision = { title: selected.title, root_cause: selected.root_cause, whys: Array.from({ length: 5 }, (_, i) => selected!.whys?.[i] ?? ''), window_days: selected.window_days }">Edit root cause and plan</button>
           <form v-if="canEdit && revision" class="structure-editor" @submit.prevent="update('', revision, 'Improvement plan updated.', 'put')">
             <label>Updated plan title <input v-model="revision.title" maxlength="140" required></label>
             <label>Updated root cause <textarea v-model="revision.root_cause" rows="3" maxlength="4000" required></textarea></label>
+            <details>
+              <summary>Five whys (optional)</summary>
+              <label v-for="n in 5" :key="n">Why {{ n }}<textarea v-model.trim="revision.whys[n-1]" rows="2" maxlength="800" /></label>
+            </details>
             <label>Updated window length in days <input v-model.number="revision.window_days" type="number" min="7" max="90" required></label>
             <div class="button-row">
               <button class="primary" :disabled="busy">Save revision</button>

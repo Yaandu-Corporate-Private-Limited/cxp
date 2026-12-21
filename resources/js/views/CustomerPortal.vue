@@ -5,6 +5,7 @@ import { api, errorMessage } from '../session'
 import FeedbackRating from '../components/FeedbackRating.vue'
 
 type CustomerCase = {
+  accepts_evidence?: boolean
   reference: string; status: string; progress: keyof typeof progressText
   messages: { version: number; message: string; published_at: string }[]
   replies: { id: number; message: string; created_at: string }[]
@@ -49,6 +50,7 @@ const reference = ref('')
 const method = ref<'tracking' | 'otp'>('tracking')
 const code = ref('')
 const message = ref('')
+const evidence = ref<HTMLInputElement>()
 const reason = ref('')
 const rating = ref<number | null>(null)
 const decision = ref<'confirmed' | 'partly_resolved' | 'rejected'>('confirmed')
@@ -177,11 +179,18 @@ function decide() {
   if (reopening.value && !reason.value.trim()) return
 
   return run(async () => {
-    await api.post(base + '/decision', {
+    const values = {
       validation: validation.value?.id,
       decision: validation.value?.state === 'unverified_closed' ? 'rejected' : decision.value,
       rating: rating.value, reason: reopening.value ? reason.value.trim() : null,
-    })
+    }
+    const file = reopening.value && evidence.value?.files?.[0]
+    if (file) {
+      const body = new FormData()
+      for (const [key,value] of Object.entries(values)) if (value != null) body.append(key, String(value))
+      body.append('attachment', file)
+      await api.post(base + '/decision', body)
+    } else await api.post(base + '/decision', values)
     await load()
     await showView('progress')
     reason.value = ''
@@ -307,6 +316,10 @@ function signOut() {
               <p>Tell the team what still needs attention so they can review your case.</p>
               <label for="reopen-reason">Reason for reopening</label>
               <textarea id="reopen-reason" v-model="reason" rows="6" maxlength="2000" required :readonly="busy"></textarea>
+              <label v-if="record.accepts_evidence">Add another attachment (optional)
+                <input ref="evidence" type="file" accept=".png,.jpg,.jpeg,.pdf" :disabled="busy">
+                PDF, PNG or JPEG up to 512 KB. Files are scanned before saving.
+              </label>
             </template>
             <FeedbackRating v-if="!reopening" v-model="rating" label="How satisfied are you? (optional)" clear-label="Clear rating" />
             <button class="primary" :disabled="busy || (reopening && !reason.trim())">

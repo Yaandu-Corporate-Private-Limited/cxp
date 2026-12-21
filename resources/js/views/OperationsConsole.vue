@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OperationReviews, { type Policies } from '../components/OperationReviews.vue'
 import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { useStaffDate } from '../staff-display'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -14,6 +15,7 @@ const titles = { ai: 'AI configuration', audit: 'Audit log', retention: 'Retenti
 const formatStaffDate = useStaffDate()
 
 type Status = {
+  policies: Policies
   database: boolean
   queue: boolean
   worker: 'not_configured' | 'unavailable' | 'inactive' | 'paused' | 'running'
@@ -22,8 +24,9 @@ type Status = {
   classification: { enabled: boolean; service_enabled: boolean; confidence_threshold: number }
 }
 type AuditRow = { id: number; actor_id: number; action: string; resource_id: string; occurred_at: string }
-type AuditPage = { data: AuditRow[]; next_before: number | null }
+type AuditPage = { can_export: boolean; data: AuditRow[]; next_before: number | null }
 type Retention = {
+  policies: Policies
   preview: { cutoff: string; eligible: number; deferred_evidence: number; case_links_detached: number }
   runs: { id: number; cutoff: string; deleted: number; deferred: number; completed_at: string | null }[]
 }
@@ -72,6 +75,20 @@ async function loadAudit(cursors: number[] = [], filter = activeAction.value) {
   }
 }
 
+async function exportAudit() {
+  busy.value.export = true
+  errors.value.audit = ''
+  try {
+    const { data } = await api.post('/api/v1/operations/audit/export', { action: activeAction.value || undefined }, { responseType: 'blob' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(data)
+    link.download = 'audit.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  } catch { errors.value.audit = 'Export failed. Check access and filter the log to 5,000 events or fewer.' }
+  finally { busy.value.export = false }
+}
+
 function filterAudit() {
   return loadAudit([], action.value)
 }
@@ -113,7 +130,8 @@ watch(focus, refresh)
       <aside class="ui-card">
         <h2>Safeguards</h2>
         <p>Review threshold <strong>{{ Number((status.classification.confidence_threshold * 100).toFixed(2)) }}%</strong></p>
-        <p>Staff can review classifications before acting on them.</p>
+        <OperationReviews v-if="status.policies?.available" :policies="status.policies" :threshold="status.classification.confidence_threshold" @refresh="refresh" />
+        <p>Flags and fallback results always require review. Changes never publish a response.</p>
         <RouterLink to="/feedback-analysis">Open classification review →</RouterLink>
       </aside>
     </template>
@@ -146,12 +164,13 @@ watch(focus, refresh)
     <p v-if="errors.retention" class="error" role="alert">{{ errors.retention }}</p>
     <p v-if="busy.retention" role="status">Checking retention…</p>
     <template v-if="retention">
-      <p><span class="queue-status">Read only</span> Preview as of {{ formatStaffDate(retention.preview.cutoff) }}</p>
+      <p><span class="queue-status">Preview</span> as of {{ formatStaffDate(retention.preview.cutoff) }}</p>
       <dl class="operations-metrics">
         <div><dt>Eligible for purge</dt><dd>{{ retention.preview.eligible }}</dd></div>
         <div><dt>Deferred with evidence</dt><dd>{{ retention.preview.deferred_evidence }}</dd></div>
         <div><dt>Case links that would detach</dt><dd>{{ retention.preview.case_links_detached }}</dd></div>
       </dl>
+      <OperationReviews v-if="focus === 'retention' && retention.policies?.available" :policies="retention.policies" @refresh="refresh" />
       <h3>Recent purge runs</h3>
       <p v-if="retention.runs.length === 0">No purge runs recorded.</p>
       <ul v-else class="operations-history">
@@ -176,6 +195,7 @@ watch(focus, refresh)
         </select>
       </label>
       <button type="submit" class="secondary" :disabled="busy.audit">Apply audit filter</button>
+      <button v-if="audit?.can_export" class="primary" type="button" :disabled="busy.export || busy.audit || action !== activeAction" @click="exportAudit">Export CSV</button>
     </form>
     <p v-if="errors.audit" class="error" role="alert">{{ errors.audit }}</p>
     <p v-if="busy.audit" role="status">Loading audit history…</p>

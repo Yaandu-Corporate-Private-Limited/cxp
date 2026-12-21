@@ -116,3 +116,7 @@ The three generated collections (cases, feedback and tickets) assert zero rows, 
 | `PUT api/v1/ticket-assignment/{department}` | Requires an assignment rule with a valid eligible staff member and a check that the department rule stays unchanged. |
 | `GET/HEAD api/v1/workflow-notices` | ReportingTest seeds a notice addressed to the actor but linked to an inaccessible ticket and checks the list and update individually. |
 | `PUT api/v1/workflow-notices/{notice}` | ReportingTest seeds a notice addressed to the actor but linked to an inaccessible ticket and checks the list and update individually. |
+| `POST api/v1/tickets/{reference}/escalate` | CaseworkTest uses a running timer and eligible second reviewer to assert permission and replay denial. |
+| `PUT api/v1/tickets/bulk-assignment` | CaseworkTest covers mixed departments, rollback, assignment and staff denial. |
+| `GET/HEAD api/v1/cases/{reference}/customer/evidence/{validation}` | Requires case-bound scanned validation evidence. CustomerPortalTest exercises the validation boundary. |
+| `POST api/v1/cases/{reference}/customer/close` | Requires a trackable case and complete follow-up history. Covered by the customer validation suite. |

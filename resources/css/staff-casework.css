@@ -252,3 +252,22 @@
   .response-grid > [aria-labelledby="response-heading"] > h3 { grid-column: 1 / -1; }
   .response-grid > [aria-labelledby="response-heading"] > .response-audiences { grid-column: 1; grid-row: 2 / span 4; }
 }
+
+.staff-shell #content .batch-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-radius: var(--staff-card-radius);
+  background: var(--staff-ink);
+  color: var(--staff-surface);
+  padding: var(--space-3);
+}
+.batch-controls strong { margin-inline-end: auto; }
+.staff-shell #content label.ticket-select { display: inline-flex; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; }
+.ticket-select input { width: 18px; height: 18px; accent-color: var(--staff-accent); }
+.validation-queue summary, .operations-layout summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
+.staff-shell #content .batch-controls .secondary { color: var(--staff-ink); background: var(--staff-surface); }
+.staff-shell #content .batch-controls { margin-bottom: var(--space-3); }
+.staff-shell #content label.ticket-select { vertical-align: middle; }
+.staff-shell #content .ticket-select + button { vertical-align: middle; }

@@ -240,6 +240,31 @@ class OperationsTest extends TestCase
         $this->assertDatabaseCount('integration_delivery_days', 0);
     }
 
+    public function test_review_versions_independent_approval_and_redacted_export(): void
+    {
+        $path = '/api/v1/operations/reviews';
+        $admin = User::factory()->create(['is_administrator' => true]);
+        $this->signIn($admin);
+        $input = ['kind' => 'classifier', 'reason' => 'Review threshold', 'value' => 84, 'version' => null];
+        $this->postJson($path, $input)->assertCreated();
+        $this->postJson($path, $input)->assertConflict();
+        $this->assertSame(0.84, \App\Modules\Operations\OperationReviews::threshold());
+        $this->postJson($path, [...$input, 'kind' => 'retention', 'value' => 7])->assertCreated();
+        $url = $path.'/'.DB::table('operation_reviews')->max('id');
+        $this->putJson($url, ['state' => 'approved'])->assertForbidden();
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->putJson($url, ['state' => 'approved'])->assertOk();
+        $this->putJson($url, ['state' => 'rejected'])->assertConflict();
+        $this->assertSame(7, (new \App\Modules\Feedback\FirstPartyFeedbackSource('staff', 'synthetic', 90))->retentionDays());
+        $csv = $this->postJson('/api/v1/operations/audit/export', ['action' => 'classifier.updated'])->assertOk()->streamedContent();
+        $this->assertStringContainsString('classifier.updated', $csv);
+        $this->assertStringNotContainsString('Review threshold', $csv);
+        $this->assertStringNotContainsString('retention', $csv);
+        $this->signIn(User::factory()->create());
+        $this->postJson($path, $input)->assertForbidden();
+        $this->postJson('/api/v1/operations/audit/export')->assertForbidden();
+    }
+
     private function signIn(User $user): void
     {
         $user->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();

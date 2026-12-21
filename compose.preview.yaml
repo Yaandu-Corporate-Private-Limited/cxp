@@ -1,6 +1,8 @@
 # Local-only overlay. Build the Vue bundle before starting these two services.
 services:
   app:
+    environment:
+      CUSTOMER_REOPENING_EVIDENCE: "true"
     volumes:
       - ./public/build:/app/public/build:ro
   edge:

@@ -3,6 +3,13 @@
 // Exact method sets and URI templates. Controller checks remain responsible for resource scope.
 return [
     'staff' => [
+        ['ability' => 'case.view + case.manage', 'scope' => 'case', 'routes' => [
+            'GET|HEAD api/v1/cases/{reference}/customer/evidence/{validation}',
+            'POST api/v1/cases/{reference}/customer/close',
+        ]],
+        ['ability' => 'organisation.manage + report.export', 'scope' => 'none', 'routes' => [
+            'POST api/v1/operations/audit/export',
+        ]],
         ['ability' => '(ticket.view | ticket.view_assigned) + (ticket.work | ticket.work_assigned | ticket.verify | case.manage)', 'scope' => 'department', 'routes' => [
             'POST api/v1/tickets/{reference}/transition',
         ]],
@@ -20,6 +27,8 @@ return [
             'DELETE api/v1/tickets/{reference}/dependencies/{required}',
         ]],
         ['ability' => '(ticket.view | ticket.view_assigned) + ticket.assign', 'scope' => 'department', 'routes' => [
+            'POST api/v1/tickets/{reference}/escalate',
+            'PUT api/v1/tickets/bulk-assignment',
             'PUT api/v1/tickets/{reference}/assignment',
         ]],
         ['ability' => '(ticket.view | ticket.view_assigned) + ticket.verify', 'scope' => 'department', 'routes' => [
@@ -122,6 +131,8 @@ return [
             'GET|HEAD api/v1/operations/retention',
             'GET|HEAD api/v1/operations/setup',
             'GET|HEAD api/v1/operations/status',
+            'POST api/v1/operations/reviews',
+            'PUT api/v1/operations/reviews/{review}',
             'GET|HEAD api/v1/organisation/settings',
             'PUT api/v1/organisation/settings',
             'GET|HEAD api/v1/organisation/templates',

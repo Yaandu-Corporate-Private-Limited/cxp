@@ -46,6 +46,8 @@ class ImprovementController
         $values = $request->validate([
             'title' => ['required', 'string', 'max:140'],
             'root_cause' => ['required', 'string', 'max:4000'],
+            'whys' => ['sometimes', 'array', 'list', 'max:5'],
+            'whys.*' => ['nullable', 'string', 'max:800'],
             'category_id' => ['required', 'integer'],
             'window_days' => ['required', 'integer', 'between:7,90'],
             'ticket_references' => ['required', 'list', 'min:1', 'max:25'],
@@ -62,6 +64,7 @@ class ImprovementController
                 'reference' => $reference, 'branch_id' => $category->branch_id, 'department_id' => $category->department_id,
                 'category_id' => $category->id, 'created_by' => $request->user()->id, 'created_at' => now(),
                 'title' => Crypt::encryptString($values['title']), 'root_cause' => Crypt::encryptString($values['root_cause']),
+                ...isset($values['whys']) ? ['why_answers' => Crypt::encryptString(json_encode($values['whys'], JSON_THROW_ON_ERROR))] : [],
                 'window_days' => $values['window_days'],
             ]);
             $this->recordLinks($id, $ids);
@@ -82,6 +85,14 @@ class ImprovementController
 
         return $this->json(['data' => [
             'reference' => $plan->reference, 'title' => Crypt::decryptString($plan->title),
+            'whys' => empty($plan->why_answers) ? [] : json_decode(Crypt::decryptString($plan->why_answers), true, flags: JSON_THROW_ON_ERROR),
+            'excerpts' => app(\App\Modules\Feedback\InboxController::class)->records($request)
+                ->whereIn('feedback.id', $this->tickets->scope($request)
+                    ->join('improvement_tickets as link', 'link.ticket_id', '=', 'ticket.id')
+                    ->join('cases', 'cases.id', '=', 'ticket.case_id')
+                    ->where('link.improvement_plan_id', $plan->id)->select('cases.feedback_id'))
+                ->orderByDesc('feedback.id')->limit(5)->pluck('feedback.message')
+                ->map(fn ($message) => Str::limit(Crypt::decryptString($message), 140)),
             'root_cause' => Crypt::decryptString($plan->root_cause), 'state' => $plan->state,
             'effective_date' => $plan->effective_date, 'window_days' => $plan->window_days, 'cohort' => $cohort,
             'review_available_at' => $plan->effective_date === null ? null : Carbon::parse($plan->effective_date, 'UTC')->addDays($plan->window_days)->toDateString(),
@@ -105,12 +116,15 @@ class ImprovementController
     {
         $values = $request->validate([
             'title' => ['required', 'string', 'max:140'], 'root_cause' => ['required', 'string', 'max:4000'],
+            'whys' => ['sometimes', 'array', 'list', 'max:5'],
+            'whys.*' => ['nullable', 'string', 'max:800'],
             'window_days' => ['required', 'integer', 'between:7,90'],
         ]);
         DB::transaction(function () use ($request, $reference, $values): void {
             $plan = $this->managed($request, $reference);
             DB::table('improvement_plans')->where('id', $plan->id)->update([
                 'title' => Crypt::encryptString($values['title']), 'root_cause' => Crypt::encryptString($values['root_cause']),
+                ...isset($values['whys']) ? ['why_answers' => Crypt::encryptString(json_encode($values['whys'], JSON_THROW_ON_ERROR))] : [],
                 'window_days' => $values['window_days'],
             ]);
         });

@@ -303,3 +303,7 @@ Review the current build against the original 62 references. Distinguish the scr
 - `node /tmp/c19/qa/a11y.cjs` measured 4.95:1 for sidebar labels, visible directory focus at each width and 40 px local ArrowRight movement on phones. The shell tests covered keyboard navigation. No external requests were observed in instrumented captures or the local login smoke test. Review masks exclude sensitive fields. Browser sessions used disposable synthetic accounts.
 - For subsequent local builds run `node scripts/check-local-ui.mjs` from the repository root with the preview on port 8080. The check reads the manifest and login, compares SHA-256 hashes for served assets and checks five lazy entry routes. All 78 assets matched. Node gzip measured 42,777 bytes against 158,286 allowed. The manifest contained 28 dynamic entries. This measures bundle size, not load under concurrency.
 - `node /tmp/yaandu-c1/live.cjs` passed local login focus, layout and request checks at all three widths. The disposable services stopped. HTTP GET for /login, /staff, /organisation, /feedback and /track returned 200 on the existing preview. No external release was made.
+
+## Post-C19 workflow review
+
+21 December 2026 · Eight post-C19 workflows deployed locally and reviewed at three widths. See [workflow checks and operating limits](../qa/backend-screen-gaps.md).

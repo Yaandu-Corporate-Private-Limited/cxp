@@ -148,6 +148,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::prefix('operations')->middleware(['can:manage-organisation', 'throttle:30,1'])->group(function (): void {
         Route::get('/status', [OperationsConsoleController::class, 'status']);
         Route::get('/setup', [OperationsConsoleController::class, 'setup']);
+        Route::post('/reviews', [OperationsConsoleController::class, 'submitPolicy']);
+        Route::put('/reviews/{review}', [OperationsConsoleController::class, 'decidePolicy'])->whereNumber('review');
+        Route::post('/audit/export', [OperationsConsoleController::class, 'export'])->middleware('throttle:5,1,audit-export');
         Route::get('/audit', [OperationsConsoleController::class, 'audit']);
         Route::get('/retention', [OperationsConsoleController::class, 'retention']);
     });
@@ -178,6 +181,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/cases/{reference}', [CaseController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/cases/{reference}/routing-decision', [CaseController::class, 'routingDecision'])->whereUlid('reference');
     Route::put('/cases/{reference}', [CaseController::class, 'update'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/cases/{reference}/customer/close', [CustomerCaseController::class, 'close'])->whereUlid('reference');
+    Route::post('/tickets/{reference}/escalate', [TicketController::class, 'escalate'])->whereUlid('reference')->middleware('throttle:10,1,manual-escalation');
+    Route::get('/cases/{reference}/customer/evidence/{validation}', [CustomerCaseController::class, 'evidence'])->whereUlid('reference')->whereNumber('validation');
     Route::get('/cases/{reference}/customer', [CustomerCaseController::class, 'staff'])->whereUlid('reference');
     Route::get('/cases/{reference}/response-suggestion', [CaseResponseController::class, 'suggest'])
         ->whereUlid('reference')->middleware('throttle:20,1');
@@ -190,6 +196,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/tickets/{reference}', [TicketController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/tickets/{reference}/routing-decision', [TicketController::class, 'routingDecision'])->whereUlid('reference');
     Route::post('/tickets/{reference}/assignment/reject', [TicketController::class, 'rejectAssignment'])->where('reference', '[0-9A-Z]{26}');
+    Route::put('/tickets/bulk-assignment', [TicketController::class, 'bulkAssignment'])->middleware('throttle:10,1,bulk-assignment');
     Route::put('/tickets/{reference}/assignment', [TicketController::class, 'assignment'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/tickets/{reference}/investigation', [TicketController::class, 'investigation'])->where('reference', '[0-9A-Z]{26}');
     Route::post('/tickets/{reference}/comments', [TicketController::class, 'comment'])->where('reference', '[0-9A-Z]{26}');

@@ -65,6 +65,8 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 
 19 December 2026 · C10 assignment, creation and confirmation dialogs deployed locally. See [scope, visual differences and checks](ui-redesign-2.md#c10--19-december-2026).
 
+21 December 2026 · Eight post-C19 workflows deployed locally and reviewed at three widths. See [workflow checks and operating limits](../qa/backend-screen-gaps.md).
+
 21 December 2026 · C19 local release review completed at `fe41268`. See [current decisions and all 62 screens](../qa/c19-release-review.md). External release remains on hold.
 
 21 December 2026 · C18 responsive review and keyboard scrolling deployed locally. See the [comparison register](../qa/c18-responsive-review.md). See C19 above for the current review.

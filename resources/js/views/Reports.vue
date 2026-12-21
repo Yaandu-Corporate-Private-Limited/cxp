@@ -4,6 +4,7 @@ import axios from 'axios'
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, useSession } from '../session'
+import CustomerConversation from '../casework/CustomerConversation.vue'
 import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 import Icon from '../components/Icon.vue'
 import { caseError, label } from '../casework/types'
@@ -26,6 +27,7 @@ type Summary = {
   branches: { id: number; name: string }[]
   departments: { id: number; name: string; branch_id: number }[]
 }
+const openValidation = ref('')
 type Row = {
   reference: string; branch: string; department: string | null; status: string; event_time: string; rating: number | null
   destination: { path: string; query: Record<string, string> } | null
@@ -487,7 +489,7 @@ async function exportRows() {
           <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
         </div>
         <p>{{ active.definition }}</p>
-        <p v-if="validationQueue" class="form-help">Open a case to review customer replies and follow-ups under Resolution.</p>
+        <p v-if="validationQueue" class="form-help">Expand follow-up history to review recorded attempts and available actions.</p>
         <p v-if="detailFilters && (detailContext || detailFilters.from !== summary.filters.from || detailFilters.to !== summary.filters.to)" class="record-scope">
           <strong v-if="detailContext">{{ detailContext }} · </strong>{{ staffReportPeriod(detailFilters.from, detailFilters.to) }}
         </p>
@@ -522,6 +524,10 @@ async function exportRows() {
                   ? { ...row.destination, query: { ...row.destination.query, section: 'resolution' } }
                   : row.destination">{{ row.reference }}</RouterLink>
                 <code v-else>{{ row.reference }}</code>
+                <details v-if="validationQueue && row.destination?.query.case" @toggle="event => (event.currentTarget as HTMLDetailsElement).open ? openValidation = row.reference : openValidation === row.reference && (openValidation = '')" name="validation-history">
+                  <summary>Follow-up history</summary>
+                  <CustomerConversation v-if="openValidation === row.reference" :reference="row.destination.query.case" @closed="syncReport" />
+                </details>
                 <p>{{ row.branch }}<template v-if="row.department"> · {{ row.department }}</template></p>
               </div>
               <div>

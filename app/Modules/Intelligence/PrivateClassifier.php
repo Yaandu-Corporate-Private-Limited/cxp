@@ -40,7 +40,7 @@ class PrivateClassifier
             return [
                 ...$result,
                 'rule_version' => $ruleVersion ?: $result['provider_version'],
-                'requires_review' => $result['confidence'] < config('feedback_ai.confidence_threshold')
+                'requires_review' => $result['confidence'] < \App\Modules\Operations\OperationReviews::threshold()
                     || $result['flags'] !== [] || $result['provider'] === 'rules_fallback',
             ];
         } catch (Throwable) {

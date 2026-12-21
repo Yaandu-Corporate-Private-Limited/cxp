@@ -51,7 +51,25 @@ class CustomerPortalTest extends TestCase
         $decision = ['validation' => $validation, 'decision' => 'rejected', 'reason' => 'Still unresolved', 'rating' => 2];
         $this->postJson(self::API.'/decision', [...$decision, 'validation' => $otherValidation])->assertConflict();
         $this->assertDatabaseHas('customer_validations', ['id' => $otherValidation, 'state' => 'pending']);
-        $this->postJson(self::API.'/decision', $decision)->assertOk();
+        config(['customer.reopening_evidence' => true, 'casework.evidence_scanner_enabled' => true]);
+        $scanner = new class implements \App\Modules\Cases\EvidenceScanner
+        {
+            public bool $allow = false;
+
+            public function clean(string $contents): bool
+            {
+                return $this->allow;
+            }
+        };
+        $this->app->instance(\App\Modules\Cases\EvidenceScanner::class, $scanner);
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('evidence.pdf', '%PDF-1.4 synthetic');
+        $this->postJson(self::API.'/decision', [...$decision, 'attachment' => $file])->assertUnprocessable();
+        $this->assertDatabaseHas('customer_validations', ['id' => $validation, 'state' => 'pending']);
+        $this->travel(61)->seconds();
+        $scanner->allow = true;
+        $this->postJson(self::API.'/decision', [...$decision, 'attachment' => $file])->assertOk();
+        $this->assertDatabaseHas('validation_evidence', ['validation_id' => $validation]);
+        $this->assertStringNotContainsString('synthetic', DB::table('validation_evidence')->value('contents'));
         $this->postJson(self::API.'/decision', $decision)->assertConflict();
         $this->assertDatabaseHas('cases', ['id' => $case, 'status' => 'open', 'owner_id' => $otherOwner]);
         $this->assertDatabaseHas('customer_validations', ['id' => $validation, 'state' => 'rejected', 'rating' => 2, 'previous_owner_id' => $owner]);
@@ -238,6 +256,38 @@ class CustomerPortalTest extends TestCase
     private function login(string $reference, string $code, string $method = 'tracking')
     {
         return $this->postJson(self::API.'/session', compact('reference', 'code', 'method'));
+    }
+
+    public function test_staff_closure_observes_scope_and_the_existing_wait_period(): void
+    {
+        [$case] = $this->fixture();
+        $id = $this->release($case, 'Synthetic resolution');
+        $ref = DB::table('cases')->where('id', $case)->value('reference');
+        $url = '/api/v1/cases/'.$ref.'/customer';
+        $payload = ['validation' => $id, 'reason' => 'No confirmation received'];
+        $this->signIn(User::factory()->create());
+        $this->postJson($url.'/close', $payload)->assertNotFound();
+        $this->getJson($url.'/evidence/'.$id)->assertNotFound();
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        $this->postJson($url.'/close', $payload)->assertConflict();
+        for ($i = 0; $i < 2; $i++) {
+            DB::table('customer_validations')->where('id', $id)->update(['next_action_at' => now()->subMinute()]);
+            app(CustomerValidation::class)->tick();
+        }
+        $this->getJson($url)->assertOk()->assertJsonCount(2, 'validation.attempts')->assertJsonPath('validation.can_close', false);
+        DB::table('customer_validations')->where('id', $id)->update(['next_action_at' => now()->subMinute()]);
+        $this->postJson($url.'/close', $payload)->assertOk();
+        $this->assertDatabaseHas('customer_validations', ['id' => $id, 'state' => 'unverified_closed']);
+        $this->postJson($url.'/close', $payload)->assertConflict();
+    }
+
+    private function signIn(User $user): void
+    {
+        $user->forceFill(['two_factor_secret' => encrypt('synthetic'), 'two_factor_confirmed_at' => now()])->save();
+        config(['sanctum.stateful' => ['localhost']]);
+        app('auth')->forgetGuards();
+        $this->actingAs($user, 'web')->withHeader('Origin', 'http://localhost')
+            ->withSession(['staff.mfa_fingerprint' => $user->mfaFingerprint()]);
     }
 
     protected function setUp(): void

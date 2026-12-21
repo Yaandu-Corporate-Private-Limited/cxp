@@ -18,6 +18,9 @@ final readonly class FirstPartyFeedbackSource implements FeedbackSource
 
     public function retentionDays(): int
     {
-        return $this->days ?? config('feedback.retention_days.'.$this->source);
+        $days = $this->days ?? config('feedback.retention_days.'.$this->source);
+        $cap = \App\Modules\Operations\OperationReviews::active('retention')?->value;
+
+        return $cap === null ? $days : min($days, $cap);
     }
 }

@@ -13,14 +13,14 @@ class FeedbackAttachment
 {
     public function __construct(private EvidenceScanner $scanner) {}
 
-    public function acceptsUploads(): bool
+    public function acceptsUploads(bool $reopening = false): bool
     {
-        return config('feedback.attachments_enabled') && config('casework.evidence_scanner_enabled');
+        return config($reopening ? 'customer.reopening_evidence' : 'feedback.attachments_enabled') && config('casework.evidence_scanner_enabled');
     }
 
-    public function prepare(UploadedFile $file): array
+    public function prepare(UploadedFile $file, bool $reopening = false): array
     {
-        abort_unless($this->acceptsUploads(), 503, 'Feedback attachments are unavailable.');
+        abort_unless($this->acceptsUploads($reopening), 503, 'Feedback attachments are unavailable.');
         $contents = $file->get();
         abort_if($contents === '', 422, 'Select a non-empty attachment.');
 
@@ -28,7 +28,7 @@ class FeedbackAttachment
             'contents' => base64_encode($contents)];
     }
 
-    public function save(int $feedback, array $attachment): void
+    public function scan(array $attachment): void
     {
         try {
             $clean = $this->scanner->clean(base64_decode($attachment['contents'], true));
@@ -36,7 +36,11 @@ class FeedbackAttachment
             abort(503, 'The attachment scanner is unavailable. Try again later or send the feedback without a file.');
         }
         abort_unless($clean, 422, 'The file did not pass the security scan.');
+    }
 
+    public function save(int $feedback, array $attachment): void
+    {
+        $this->scan($attachment);
         DB::table('feedback_attachments')->insert([
             'feedback_id' => $feedback,
             'name' => Crypt::encryptString($attachment['name']),

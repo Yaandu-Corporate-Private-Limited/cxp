@@ -19,6 +19,51 @@ paths:
         '200': {description: Verified account status, organisation configuration, active structure and channel counts, service settings and default workflow}
         '401': {description: Staff authentication required}
         '403': {description: Organisation administration or MFA verification required}
+  /api/v1/operations/reviews:
+    post:
+      summary: Save a classifier review version or request a retention or deletion decision
+      description: Verified installation manager only. Version is the last active version ID or null. Deletion requires an independently scoped feedback reference. Approval never purges a record.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, version, reason]
+              properties:
+                kind: {enum: [classifier, retention, deletion]}
+                version: {type: [integer, 'null']}
+                value: {type: integer, minimum: 1, maximum: 365, description: Classifier percent up to 100 or retention cap in days}
+                reference: {type: string, format: ulid}
+                reason: {type: string, maxLength: 500}
+      responses:
+        '201': {description: Version recorded}
+        '409': {description: Stale version or duplicate pending request}
+  /api/v1/operations/reviews/{review}:
+    put:
+      summary: Decide a pending request as a different verified installation manager
+      parameters: [{name: review, in: path, required: true, schema: {type: integer}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [state], properties: {state: {enum: [approved, rejected]}}}
+      responses:
+        '200': {description: Decision recorded}
+        '403': {description: Self-approval or insufficient access}
+        '409': {description: Already decided}
+  /api/v1/operations/audit/export:
+    post:
+      summary: Export up to 5000 redacted event IDs, action codes and UTC timestamps
+      description: Requires installation-wide organisation.manage and report.export. Each export is audited.
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {action: {type: string, maxLength: 80}}}
+      responses:
+        '200': {description: UTF-8 CSV, content: {text/csv: {schema: {type: string}}}}
+        '403': {description: Missing grant}
+        '422': {description: Invalid action or result exceeds cap}
   /api/v1/operations/audit:
     get:
       summary: View a page of redacted audit events
