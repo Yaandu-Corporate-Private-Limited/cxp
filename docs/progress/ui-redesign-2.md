@@ -277,3 +277,15 @@ Implementation `71cf96d` deployed locally. No API, migration or operational conf
 - `node /tmp/c17/check.cjs` verified no page overflow, drawer inertness and Escape, visible keyboard focus, long branch, active Tickets and Add note focus. Measured header, shortcut and main button/link targets at 320, 390 and 650 px. Simulated 32 px bottom inset. Department check via `node /tmp/c17/role.cjs` matched Reports access in the rail. Both tested users had reporting permission.
 - `playwright test --config=/tmp/c17/qa.config.ts feedback-redesign.spec.ts --project=mobile` passed. `python3 /tmp/c17/view.py` verified both archive originals and built the local comparison.
 - `bash /tmp/cxvalidate`, `bash -e /tmp/cxassets` and `node /tmp/yaandu-c1/live.cjs` confirmed local PostgreSQL and session configuration, 65 matching assets and login at three widths. Workspace and ticket URLs returned HTTP 200 at localhost:8080. Disposable services stopped.
+
+## C18 · Responsive review
+
+Consolidate the masked C3–C17 evidence by screen and width, replacing affected views with new captures. Reuse the table scroll region pattern for staff, departments and categories. Keep Access available on phones. No changes to permissions, endpoints or data.
+
+Implementation `be75bf0` deployed locally on 21 December 2026. [C18 comparison register](../qa/c18-responsive-review.md) records the 186 primary and 63 additional pairs, screen IDs, source revisions and limitations. These include earlier captures. Users can tab to a directory and use the arrow keys to see offscreen columns.
+
+- `bash /tmp/c18/publish`, `npm run typecheck`, `npm test` passed with 29 unit tests. Initial table changes exposed 90 px staff and 63 px department page overflow on phones. Containing the scroll region fixed both.
+- `node /tmp/c18/check.cjs` measured four directory views. After throttling on the wider sweep, `node /tmp/c18/routes.cjs` repeated 29 routes at a slower pace without HTTP errors. Zero page overflow across 99 checks.
+- `python3 /tmp/c18/view.py`, `node /tmp/c18/gallery.cjs` and `node /tmp/c18/sheet.cjs` checked the archive originals, rendered pairs and produced visual review sheets.
+- `vendor/bin/phpunit tests/Feature/{Casework,Workflow,OrganisationAccess,CustomerPortal}Test.php` passed 39 tests and 628 assertions. Playwright `department-scope.spec.ts` passed three projects. The first `staff.spec.ts -g 'staff shell navigation'` run timed out on Display. Corrected the selector to use the combobox role and accessible name. All three projects passed with fresh disposable fixtures.
+- `bash /tmp/cxvalidate`, `bash -e /tmp/cxassets` and `node /tmp/yaandu-c1/live.cjs` verified PostgreSQL, sessions, 65 assets and login at three widths. Staff, organisation and category URLs returned HTTP 200. Both private test installations stopped. Local login still returned 200.
