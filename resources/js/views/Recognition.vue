@@ -20,11 +20,16 @@ type Detail = {
 }
 const base = '/api/v1/recognition'
 const rows = ref<Row[]>([])
-const stages = ['All', 'Suggested', 'Nominated', 'Verified', 'Approved', 'Rejected']
+const stages = ['All', 'Awaiting review', 'Decided']
 const stage = ref('All')
-const filteredRows = computed(() => rows.value.filter(row =>
-  stage.value === 'All' || (row.state ?? 'suggested') === stage.value.toLowerCase()
-))
+const exactStage = ref('')
+const states = ['Suggested', 'Nominated', 'Verified', 'Approved', 'Rejected']
+const filteredRows = computed(() => rows.value.filter(row => {
+  const status = row.state ?? 'suggested'
+  if (exactStage.value) return status === exactStage.value.toLowerCase()
+  const decided = status === 'approved' || status === 'rejected'
+  return stage.value === 'All' || (stage.value === 'Decided' ? decided : !decided)
+}))
 const mine = ref<{ topic: string; created_at: string }[]>([])
 const detail = ref<Detail>()
 const heading = ref<HTMLElement>()
@@ -43,6 +48,10 @@ async function load(target = 1) {
   rows.value = data.data
   mine.value = data.mine
   hasMore.value = data.has_more
+  if (target !== page.value) {
+    stage.value = 'All'
+    exactStage.value = ''
+  }
   page.value = target
 }
 
@@ -114,7 +123,7 @@ function decide(action: 'verify' | 'approve' | 'reject') {
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="loading" role="status">Loading recognition…</p>
-  <div class="workspace-columns recognition-layout">
+  <div class="workspace-columns recognition-layout" :class="{ reviewing: detail }">
   <section v-if="detail" class="panel workspace-surface recognition-detail workspace-reveal" aria-labelledby="recognition-detail">
     <div class="section-heading">
       <h2 id="recognition-detail" ref="heading" tabindex="-1">{{ label(detail.topic) }} recognition</h2>
@@ -161,9 +170,18 @@ function decide(action: 'verify' | 'approve' | 'reject') {
 
   <section v-if="!loading" class="panel workspace-surface" aria-labelledby="recognition-queue">
     <h2 id="recognition-queue">Recognition recommendations</h2>
-    <div v-if="rows.length" class="view-switch recognition-stages" role="group" aria-label="Filter this page by stage">
-      <button v-for="item in stages" :key="item" :aria-pressed="stage === item" @click="stage = item">{{ item }}</button>
+    <div v-if="rows.length" class="recognition-controls">
+    <div class="view-switch recognition-stages" role="group" aria-label="Filter this page by stage">
+      <button v-for="item in stages" :key="item" :aria-pressed="stage === item" @click="stage = item; exactStage = ''">{{ item }}</button>
     </div>
+    <label><span class="sr-only">Specific stage on this page</span>
+      <select v-model="exactStage" @change="stage = 'All'">
+        <option value="">Filter by stage</option>
+        <option v-for="item in states" :key="item">{{ item }}</option>
+      </select>
+    </label>
+    </div>
+    <p v-if="rows.length" class="staff-record-meta" role="status">Page {{ page }} · {{ filteredRows.length }} of {{ rows.length }} recommendations on this page</p>
     <p v-if="!rows.length">No recommendations in your scope.</p>
     <p v-else-if="!filteredRows.length" role="status">No matching recommendations on this page.</p>
     <ul v-else class="record-list">
@@ -172,6 +190,7 @@ function decide(action: 'verify' | 'approve' | 'reject') {
           <button class="text-button" :disabled="busy" @click="open(row.id)">{{ label(row.topic) }} recognition</button>
           <p>{{ row.branch }}<template v-if="row.department"> · {{ row.department }}</template></p>
         </div>
+        <button type="button" class="secondary review-action" :disabled="busy" :aria-label="'Review ' + label(row.topic) + ' recommendation'" @click="open(row.id)">Review</button>
         <StatusBadge :label="row.state ? label(row.state) : 'Suggested'"
           :tone="row.state === 'approved' ? 'success' : row.state === 'verified' ? 'warning' : row.state === 'rejected' ? 'danger' : 'accent'" />
       </li>
@@ -194,3 +213,16 @@ function decide(action: 'verify' | 'approve' | 'reject') {
 
   </div>
 </template>
+
+<style scoped>
+.recognition-layout:not(.reviewing) { grid-template-columns: minmax(0, 1fr); }
+.recognition-layout > section { min-width: 0; }
+.recognition-layout [aria-labelledby=my-recognition] { grid-column: 1 / -1; }
+.recognition-controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+.recognition-stages { width: fit-content; margin-block: .875rem; }
+.recognition-stages button { min-height: 2.75rem; }
+[aria-labelledby=recognition-queue] .record-list li { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+[aria-labelledby=recognition-queue] .record-list li > div { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+[aria-labelledby=recognition-queue] .record-list p { margin: .25rem 0 0; color: var(--staff-muted); }
+.review-action { order: 1; }
+</style>

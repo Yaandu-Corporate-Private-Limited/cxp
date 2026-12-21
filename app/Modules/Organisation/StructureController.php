@@ -151,7 +151,18 @@ class StructureController
 
     public function templates(): JsonResponse
     {
-        return response()->json(['templates' => array_keys(config('industry_templates'))]);
+        $templates = config('industry_templates');
+
+        return response()->json([
+            'templates' => array_keys($templates),
+            'previews' => array_map(static fn (array $departments): array => array_values(array_map(
+                static fn (array $department): array => [
+                    'name' => $department['name'],
+                    'categories' => $department['categories'],
+                ],
+                $departments,
+            )), $templates),
+        ]);
     }
 
     public function applyTemplate(Request $request, int $branch): JsonResponse

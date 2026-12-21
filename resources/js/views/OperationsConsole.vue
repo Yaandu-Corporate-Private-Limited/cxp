@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { useStaffDate } from '../staff-display'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
 
-const section = useRoute().query.section
-const focus = section === 'ai' || section === 'audit' || section === 'retention' ? section : undefined
+const route = useRoute()
+const focus = computed(() => {
+  const section = route.query.section
+  return section === 'ai' || section === 'audit' || section === 'retention' ? section : undefined
+})
 const titles = { ai: 'AI configuration', audit: 'Audit log', retention: 'Retention and consent' }
 const formatStaffDate = useStaffDate()
 
@@ -29,6 +32,7 @@ const status = ref<Status>()
 const retention = ref<Retention>()
 const audit = ref<AuditPage>()
 const action = ref('')
+const history = ref<number[]>([])
 const activeAction = ref('')
 const errors = ref<Record<string, string>>({})
 const busy = ref<Record<string, boolean>>({})
@@ -59,30 +63,35 @@ async function load<T>(key: string, target: { value: T | undefined }, params?: o
   }
 }
 
-function loadAudit(before?: number) {
-  return load('audit', audit, { action: activeAction.value || undefined, before })
+async function loadAudit(cursors: number[] = [], filter = activeAction.value) {
+  if (busy.value.audit) return
+  await load('audit', audit, { action: filter || undefined, before: cursors.at(-1) })
+  if (!errors.value.audit) {
+    history.value = cursors
+    activeAction.value = filter
+  }
 }
 
 function filterAudit() {
-  activeAction.value = action.value
-  return loadAudit()
+  return loadAudit([], action.value)
 }
 
 function refresh() {
-  if (focus === 'ai') return load('status', status)
-  if (focus === 'retention') return load('retention', retention)
-  if (focus === 'audit') return loadAudit()
+  if (focus.value === 'ai') return load('status', status)
+  if (focus.value === 'retention') return load('retention', retention)
+  if (focus.value === 'audit') return loadAudit()
   return Promise.all([load('status', status), load('retention', retention), loadAudit()])
 }
 
 onMounted(refresh)
+watch(focus, refresh)
 </script>
 
 <template>
   <header class="queue-heading">
     <div><h1>{{ focus ? titles[focus] : 'Operations' }}</h1><p v-if="!focus" class="staff-page-description">System health, retention and audit history.</p></div>
     <div class="button-row">
-      <RouterLink class="secondary workspace-action" to="/notification-templates">Notification templates</RouterLink>
+      <RouterLink v-if="!focus" class="secondary workspace-action" to="/notification-templates">Notification templates</RouterLink>
       <button type="button" class="secondary" :disabled="Object.values(busy).some(Boolean)" @click="refresh">Refresh operations</button>
     </div>
   </header>
@@ -95,6 +104,7 @@ onMounted(refresh)
       <section class="ui-card">
         <h2>Classification engine</h2>
         <ul class="record-list">
+          <li><strong>Classification mode</strong><span class="queue-status">{{ !status.classification.enabled ? 'Disabled' : status.classification.service_enabled ? 'Classifier service' : 'Local rules' }}</span></li>
           <li><strong>Feedback classification</strong><span>{{ status.classification.enabled ? 'Enabled' : 'Disabled' }}</span></li>
           <li><strong>Classifier service</strong><span>{{ status.classification.service_enabled ? 'Configured' : 'Disabled' }}</span></li>
         </ul>
@@ -102,14 +112,16 @@ onMounted(refresh)
       </section>
       <aside class="ui-card">
         <h2>Safeguards</h2>
-        <p>Review threshold <strong>{{ Math.round(status.classification.confidence_threshold * 100) }}%</strong></p>
+        <p>Review threshold <strong>{{ Number((status.classification.confidence_threshold * 100).toFixed(2)) }}%</strong></p>
+        <p>Staff can review classifications before acting on them.</p>
         <RouterLink to="/feedback-analysis">Open classification review →</RouterLink>
       </aside>
     </template>
   </template>
   <aside v-if="focus === 'retention'" class="ui-card">
     <h2>Consent and deletion</h2>
-    <p>The public form collects consent before submission. The retention preview shows eligible records and deferrals.</p>
+    <p>The public form collects consent before submission. QR and website channels accept retention periods of 1 to 365 days.</p>
+    <p>Expired feedback linked to retained evidence is deferred. This preview does not delete records.</p>
     <p class="staff-record-meta">Deletion runs are managed by the deployment operator.</p>
   </aside>
 
@@ -125,7 +137,7 @@ onMounted(refresh)
       <div><dt>Release</dt><dd>{{ status.release || 'Unspecified' }}</dd></div>
       <div><dt>Feedback classification</dt><dd>{{ status.classification.enabled ? 'Enabled' : 'Disabled' }}</dd></div>
       <div><dt>Classifier service</dt><dd>{{ status.classification.service_enabled ? 'Enabled' : 'Disabled' }}</dd></div>
-      <div><dt>Review confidence threshold</dt><dd>{{ Math.round(status.classification.confidence_threshold * 100) }}%</dd></div>
+      <div><dt>Review confidence threshold</dt><dd>{{ Number((status.classification.confidence_threshold * 100).toFixed(2)) }}%</dd></div>
     </dl>
   </section>
 
@@ -134,7 +146,7 @@ onMounted(refresh)
     <p v-if="errors.retention" class="error" role="alert">{{ errors.retention }}</p>
     <p v-if="busy.retention" role="status">Checking retention…</p>
     <template v-if="retention">
-      <p>Preview as of {{ formatStaffDate(retention.preview.cutoff) }}</p>
+      <p><span class="queue-status">Read only</span> Preview as of {{ formatStaffDate(retention.preview.cutoff) }}</p>
       <dl class="operations-metrics">
         <div><dt>Eligible for purge</dt><dd>{{ retention.preview.eligible }}</dd></div>
         <div><dt>Deferred with evidence</dt><dd>{{ retention.preview.deferred_evidence }}</dd></div>
@@ -152,13 +164,15 @@ onMounted(refresh)
   </section>
 
   <section v-if="!focus || focus === 'audit'" class="panel workspace-surface" aria-labelledby="operations-audit">
-    <h2 id="operations-audit">Audit history</h2>
+    <div class="section-heading"><h2 id="operations-audit">Audit history</h2><span v-if="audit" class="staff-record-meta">{{ audit.data.length }} events on this page</span></div>
     <form class="operations-filter" @submit.prevent="filterAudit">
       <label>Audit action
         <select v-model="action">
           <option value="">All actions</option>
           <option value="feedback.contact.viewed">Feedback contact access</option>
           <option value="report.exported">Report exports</option>
+          <option value="organisation.settings.updated">Organisation settings</option>
+          <option value="branch.template.applied">Branch templates</option>
         </select>
       </label>
       <button type="submit" class="secondary" :disabled="busy.audit">Apply audit filter</button>
@@ -173,16 +187,24 @@ onMounted(refresh)
           <tbody>
             <tr v-for="event in audit.data" :key="event.id">
               <td><strong>{{ auditLabel(event.action) }}</strong><br><code class="staff-record-meta">{{ event.action }}</code></td>
-              <td>{{ formatStaffDate(event.occurred_at) }}</td>
+              <td><time :datetime="event.occurred_at">{{ formatStaffDate(event.occurred_at) }}</time></td>
               <td>{{ event.actor_id == null ? 'System' : 'Staff #' + event.actor_id }}</td>
-              <td>{{ event.resource_id == null ? '—' : 'Resource #' + event.resource_id }}</td>
+              <td>
+                <RouterLink v-if="event.action === 'organisation.settings.updated' && String(event.resource_id) === '1'" to="/settings">Organisation settings</RouterLink>
+                <RouterLink v-else-if="['branch.created', 'branch.updated', 'branch.template.applied'].includes(event.action) && /^[1-9][0-9]*$/.test(event.resource_id)" :to="{ path: '/organisation', query: { branch: event.resource_id } }">Branch #{{ event.resource_id }}</RouterLink>
+                <span v-else>{{ event.resource_id == null ? '—' : 'Resource #' + event.resource_id }}</span>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <button v-if="audit.next_before !== null" type="button" class="secondary" :disabled="busy.audit" @click="loadAudit(audit.next_before)">
-        Older events
-      </button>
+      <div v-if="history.length || audit.next_before !== null" class="button-row">
+        <button v-if="history.length" class="secondary" :disabled="busy.audit" @click="loadAudit(history.slice(0, -1))">Newer events</button>
+        <span>Page {{ history.length + 1 }}</span>
+        <button v-if="audit.next_before !== null" type="button" class="secondary" :disabled="busy.audit" @click="loadAudit([...history, audit.next_before])">
+          Older events
+        </button>
+      </div>
     </template>
   </section>
   </div>
@@ -221,4 +243,11 @@ onMounted(refresh)
 .audit-table table { border-collapse: collapse; min-width: 36rem; }
 .audit-table th { background: var(--staff-canvas); }
 .audit-table td { vertical-align: top; overflow-wrap: anywhere; }
+.operations-layout.single-operation { grid-template-columns: minmax(0, 1fr); }
+.operations-layout > :is(section, aside) { min-width: 0; }
+.operations-layout .record-list li { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.operations-filter { margin-block: .875rem; }
+.audit-table { max-height: 62vh; margin-block: .75rem; }
+.audit-table th { position: sticky; top: 0; }
+.audit-table td { font-size: .875rem; }
 </style>

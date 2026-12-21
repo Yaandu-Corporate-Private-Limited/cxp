@@ -92,13 +92,25 @@ paths:
       summary: List configured industry templates
       responses:
         '200':
-          description: Configured template names
+          description: Configured template names and read-only contents for organisation managers
           content:
             application/json:
               schema:
                 type: object
-                required: [templates]
+                required: [templates, previews]
                 properties:
+                  previews:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: object
+                        required: [name, categories]
+                        properties:
+                          name: {type: string}
+                          categories:
+                            type: array
+                            items: {type: string}
                   templates:
                     type: array
                     items: {type: string}

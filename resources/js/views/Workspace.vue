@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { feedbackCopy } from '../feedback-copy'
 import EmptyState from '../components/staff-ui/EmptyState.vue'
 import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
@@ -42,6 +43,9 @@ const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
+const savedSettings = ref<Settings | null>(null)
+const invalidAccent = computed(() => !!settings.value?.accent_colour && !/^#[0-9a-f]{6}$/i.test(settings.value.accent_colour))
+const portalCopy = computed(() => feedbackCopy[settings.value?.locale === 'ta' ? 'ta' : 'en'])
 const previewAccent = computed(() => {
   const colour = settings.value?.accent_colour
   return colour && /^#[0-9a-f]{6}$/i.test(colour) ? colour : getComputedStyle(document.documentElement).getPropertyValue('--staff-accent').trim()
@@ -209,6 +213,7 @@ onMounted(async () => {
     }
     if (session.staff?.verified && session.staff.canManageOrganisation) {
       const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
+        savedSettings.value = { ...data.data }
         settings.value = data.data
         settingsOptions.value = data.options
         const industry = route.query.industry
@@ -263,18 +268,29 @@ function selectLogo(event: Event) {
     error.value = 'Choose a PNG, JPEG or WebP up to 256 KB.'
     return
   }
+  const draft = settings.value
   const reader = new FileReader()
   reader.onload = () => {
-    if (settings.value && typeof reader.result === 'string') settings.value.logo = reader.result
+    if (settings.value !== draft) return
+    if (typeof reader.result === 'string') draft.logo = reader.result
     error.value = ''
   }
   reader.onerror = () => { error.value = 'The logo could not be read.' }
   reader.readAsDataURL(file)
 }
 
+function discardSettings() {
+  if (!savedSettings.value) return
+  settings.value = { ...savedSettings.value }
+  error.value = ''
+  notice.value = 'Saved settings restored.'
+}
+
 function saveSettings() {
+  if (invalidAccent.value) return
   return perform(async () => {
     const { data } = await api.put<SettingsResponse>('/api/v1/organisation/settings', settings.value)
+    savedSettings.value = { ...data.data }
     settings.value = data.data
     settingsOptions.value = data.options
     await session.load()
@@ -499,11 +515,14 @@ function revoke() {
           <template v-else-if="page === '/settings'">
             <header class="ui-page-header">
               <div><h1>Organisation settings</h1><p>Identity, local time and customer-facing branding.</p></div>
-              <button v-if="settings && settingsOptions" form="organisation-profile" class="primary" :disabled="busy">Save settings</button>
+              <div v-if="settings && settingsOptions" class="button-row">
+                <button type="button" class="secondary" :disabled="busy" @click="discardSettings">Discard changes</button>
+                <button form="organisation-profile" class="primary" :disabled="busy || invalidAccent">Save settings</button>
+              </div>
             </header>
             <OrganisationTabs v-if="session.staff.canManageOrganisation" />
             <div v-if="settings && settingsOptions" class="profile-layout">
-              <form id="organisation-profile" class="ui-card settings-fields" @submit.prevent="saveSettings">
+              <form id="organisation-profile" class="ui-card settings-fields" :inert="busy" @submit.prevent="saveSettings">
                 <h2>Organisation profile</h2>
                 <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
                 <label>Industry
@@ -518,14 +537,11 @@ function revoke() {
                     </option>
                   </select>
                 </label>
+                <h2>Customer portal</h2>
                 <label>Default locale
                   <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
                 </label>
-                <h2>Contact details</h2>
-                <label>Address <textarea v-model="settings.address" rows="3" maxlength="500"></textarea></label>
-                <label>Website <input v-model="settings.website" type="url" maxlength="255" placeholder="https://example.org"></label>
-                <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
-                <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
+                <p class="form-help">Default language for customer feedback.</p>
                 <h2>Branding</h2>
                 <label>Staff interface font
                   <select v-model="settings.font"><option :value="null">Inter (default)</option><option value="montserrat">Montserrat</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
@@ -537,17 +553,24 @@ function revoke() {
                   <button v-if="settings.logo" type="button" class="secondary" @click="settings.logo = null">Remove logo</button>
                 </div>
                 <label>Brand display name <input v-model="settings.display_name" maxlength="120"></label>
-                <label>Brand accent colour
-                  <input v-model="settings.accent_colour" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">
-                </label>
+                <div class="accent-field">
+                  <label for="brand-accent">Brand accent colour</label>
+                  <input id="brand-accent" v-model="settings.accent_colour" :aria-invalid="invalidAccent" :aria-describedby="invalidAccent ? 'accent-help' : undefined" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">
+                  <span v-if="invalidAccent" id="accent-help" class="error" role="alert">Use # followed by six hexadecimal digits.</span>
+                </div>
+                <h2>Contact details</h2>
+                <label>Address <textarea v-model="settings.address" rows="3" maxlength="500"></textarea></label>
+                <label>Website <input v-model="settings.website" type="url" maxlength="255" placeholder="https://example.org"></label>
+                <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
+                <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
               </form>
               <aside class="ui-card brand-preview" :style="accentTheme(previewAccent)" aria-label="Brand preview">
                 <h2>Brand preview</h2>
-                <div>
+                <div :lang="settings.locale">
                   <strong><img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="">{{ settings.display_name || settings.name }}</strong>
-                  <p>Tell us about your visit</p>
-                  <span class="preview-field">Your feedback</span>
-                  <span class="preview-submit">Send feedback</span>
+                  <p>{{ portalCopy.title }}</p>
+                  <span class="preview-field">{{ portalCopy.message }}</span>
+                  <span class="preview-submit">{{ portalCopy.submit }}</span>
                 </div>
                 <p>Accent colour <code>{{ previewAccent }}</code></p>
               </aside>
@@ -627,6 +650,7 @@ function revoke() {
 </template>
 
 <style scoped>
+.accent-field { display: grid; gap: .375rem; align-content: start; }
 .workspace.staff-shell.guided { grid-template-columns: minmax(0, 1fr); background: var(--staff-canvas); }
 .workspace.staff-shell.guided .main-column { grid-column: 1; }
 .workspace.staff-shell.guided #content { max-width: 76rem; margin-inline: auto; }

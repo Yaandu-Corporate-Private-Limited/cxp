@@ -46,6 +46,7 @@ class OrganisationAccessTest extends TestCase
         $custom = DB::table('departments')->insertGetId(['branch_id' => $retail, 'code' => 'returns', 'name' => 'Custom returns']);
 
         $this->getJson('/api/v1/organisation/templates')->assertOk()
+            ->assertJsonPath('previews.Healthcare', array_values(config('industry_templates.Healthcare')))
             ->assertJsonPath('templates', ['Healthcare', 'Hospitality', 'Retail', 'Education', 'Financial services']);
 
         foreach ([[$retail, 'Retail'], [$education, 'Education'], [$finance, 'Financial services']] as [$branch, $template]) {
@@ -79,6 +80,8 @@ class OrganisationAccessTest extends TestCase
         $this->getJson('/api/v1/organisation/structure')
             ->assertJsonCount(1, 'branches')->assertJsonCount(1, 'departments')
             ->assertJsonPath('departments.0.id', $allowed);
+        $this->getJson('/api/v1/organisation/templates')->assertForbidden();
+        $this->putJson('/api/v1/organisation/settings', [])->assertForbidden();
         $this->getJson('/api/v1/departments/'.$allowed)->assertOk();
         $this->getJson('/api/v1/departments/'.$sibling)->assertNotFound();
         $this->getJson('/api/v1/departments/'.$foreign)->assertNotFound();
