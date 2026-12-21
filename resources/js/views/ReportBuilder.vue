@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { staffReportPeriod } from '../staff-display'
 import axios from 'axios'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api, errorMessage } from '../session'
 
 type Definition = { days: number; metrics: string[]; branch_id: number | null; department_id: number | null }
@@ -26,6 +26,11 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const deleting = ref(false)
+const resultHeading = ref<HTMLElement>()
+const conflict = ref(false)
+const valid = computed(() => name.value && draft.value.metrics.length > 0 &&
+  Number.isInteger(draft.value.days) && draft.value.days >= 1 && draft.value.days <= 366)
+watch(draft, () => { preview.value = undefined }, { deep: true })
 const departments = computed(() => catalogue.value?.departments.filter(
   department => !draft.value.branch_id || department.branch_id === draft.value.branch_id,
 ) ?? [])
@@ -42,7 +47,8 @@ async function perform(operation: () => Promise<void>) {
   try {
     await operation()
   } catch (failure) {
-    error.value = axios.isAxiosError(failure) && failure.response?.status === 409
+    conflict.value = axios.isAxiosError(failure) && failure.response?.status === 409
+    error.value = conflict.value
       ? 'This report changed. Reload the saved reports before editing.'
       : errorMessage(failure, 'The report request could not be completed.')
   } finally {
@@ -53,6 +59,7 @@ async function perform(operation: () => Promise<void>) {
 onMounted(() => perform(load))
 
 function select(report?: Saved) {
+  conflict.value = false
   current.value = report
   draft.value = report ? { ...report.definition, metrics: [...report.definition.metrics] }
     : { days: 30, metrics: [], branch_id: null, department_id: null }
@@ -63,7 +70,18 @@ function select(report?: Saved) {
   error.value = ''
 }
 
+function reloadSaved() {
+  const reference = current.value?.reference
+  return perform(async () => {
+    await load(catalogue.value?.page ?? 1)
+    const saved = catalogue.value?.data.find(item => item.reference === reference)
+    select(saved)
+    if (!saved) notice.value = 'This report is no longer on this page. Select a saved report to continue.'
+  })
+}
+
 function save() {
+  if (!valid.value || conflict.value) return
   return perform(async () => {
     const input = { ...draft.value, name: name.value }
     const existing = current.value
@@ -77,7 +95,12 @@ function save() {
 }
 
 function run() {
-  return perform(async () => { preview.value = (await api.post<Preview>(endpoint + '/preview', draft.value)).data })
+  if (!valid.value) return
+  return perform(async () => {
+    preview.value = (await api.post<Preview>(endpoint + '/preview', draft.value)).data
+    await nextTick()
+    resultHeading.value?.focus()
+  })
 }
 
 function remove() {
@@ -93,10 +116,15 @@ function remove() {
 
 <template>
   <header class="queue-heading">
-    <h1>Report builder</h1>
+    <div>
+      <h1>Report builder</h1>
+      <p class="builder-counter">Choose up to 12 metrics and preview the current UTC reporting window.</p>
+    </div>
     <RouterLink class="secondary workspace-action" to="/reports">Back to reports and actions</RouterLink>
   </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
+  <button v-if="conflict" class="secondary" type="button" :disabled="busy"
+    @click="reloadSaved">Discard edits and reload</button>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="busy" role="status">Working on report…</p>
   <button v-if="!catalogue && error" type="button" class="secondary" :disabled="busy" @click="perform(load)">Reload report builder</button>
@@ -139,7 +167,7 @@ function remove() {
       </div>
       <fieldset :disabled="busy">
         <legend>Metrics</legend>
-        <p class="builder-counter">{{ draft.metrics.length }} of {{ catalogue.metrics.length }} selected</p>
+        <p class="builder-counter">{{ draft.metrics.length }} of 12 selected</p>
         <div class="builder-metrics">
           <label v-for="metric in catalogue.metrics" :key="metric.key" class="check-label">
             <input v-model="draft.metrics" type="checkbox" :value="metric.key" :disabled="draft.metrics.length >= 12 && !draft.metrics.includes(metric.key)">
@@ -148,8 +176,8 @@ function remove() {
         </div>
       </fieldset>
       <div class="button-row">
-        <button type="button" class="secondary" :disabled="busy || !draft.metrics.length || !name" @click="run">Run report</button>
-        <button class="primary" :disabled="busy || !draft.metrics.length || !name">Save report</button>
+        <button type="button" class="secondary" :disabled="busy || !valid" @click="run">Run report</button>
+        <button class="primary" :disabled="busy || !valid || conflict">Save report</button>
         <button v-if="current && !deleting" type="button" class="secondary" :disabled="busy" @click="deleting = true">Remove saved report</button>
       </div>
       <div v-if="deleting" class="button-row">
@@ -160,12 +188,12 @@ function remove() {
     </form>
 
     <section v-if="preview" class="panel workspace-surface report-output workspace-reveal" aria-labelledby="report-output">
-      <h2 id="report-output">Report results</h2>
+      <h2 id="report-output" ref="resultHeading" tabindex="-1">Report results</h2>
       <p>{{ staffReportPeriod(preview.filters.from, preview.filters.to) }}</p>
       <ul class="record-list">
         <li v-for="metric in preview.metrics" :key="metric.key">
           <div>
-            <RouterLink :to="{ path: '/reports', query: { ...preview.filters, metric: metric.key } }">{{ metric.label }}</RouterLink>
+            <RouterLink :to="{ path: '/reports', query: { ...preview.filters, branch_id: preview.filters.branch_id ?? 'all', metric: metric.key } }">{{ metric.label }}</RouterLink>
             <p>{{ metric.description }}</p>
           </div>
           <strong>{{ metric.count }}</strong>
@@ -177,7 +205,18 @@ function remove() {
 
 <style scoped>
 fieldset { min-width: 0; }
-.builder-fields { display: grid; gap: .625rem; }
+.builder-layout > * { min-width: 0; }
+.builder-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .625rem; }
+.builder-fields label { min-width: 0; }
+.builder-metrics label:has(:checked) { background: var(--staff-accent-soft); border-color: var(--staff-accent); }
+.builder-layout .button-row { margin-top: var(--space-3); }
+@media (min-width: 768px) {
+  .builder-metrics { max-height: 35vh; overflow: auto; }
+}
+@media (max-width: 767px) {
+  .builder-metrics { max-height: 42vh; overflow: auto; }
+  .builder-layout .button-row > button { min-height: 44px; }
+}
 .builder-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));

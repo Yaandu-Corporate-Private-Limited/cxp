@@ -38,15 +38,15 @@ const plotWidth = 640
 const plotTop = 18
 const plotHeight = 140
 const baseline = plotTop + plotHeight
-const plotLeft = 45
-const slotWidth = computed(() => (plotWidth - plotLeft) / Math.max(1, chart.value?.entries.length ?? 0))
+const plotLeft = computed(() => Math.max(45, String(scale.value).length * 11 + 12))
+const slotWidth = computed(() => (plotWidth - plotLeft.value) / Math.max(1, chart.value?.entries.length ?? 0))
 const measured = computed(() => chart.value?.entries.filter(entry => entry.value !== null) ?? [])
 
 const showAllDays = ref(false)
 const daily = computed(() => Boolean(chart.value?.entries.length && chart.value.entries.every(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.label))))
 const shownEntries = computed(() => chart.value?.entries.filter(entry => !daily.value || showAllDays.value || (entry.value !== null && entry.value !== 0)) ?? [])
 function barHeight(value: number | null) {
-  return value === 0 ? 4 : (value ?? 0) / scale.value * plotHeight
+  return value === 0 ? 1 : (value ?? 0) / scale.value * plotHeight
 }
 
 watch(() => [selected.value, props.filters] as const, async ([key, filters], _, onCleanup) => {
@@ -96,7 +96,7 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
             </rect>
             <template v-if="daily">
               <text :x="plotLeft" :y="baseline + 22">{{ staffReportDay(chart.entries[0]!.label) }}</text>
-              <text :x="plotWidth - 1" :y="baseline + 22" text-anchor="end">{{ staffReportDay(chart.entries.at(-1)!.label) }}</text>
+              <text v-if="chart.entries.length > 1" :x="plotWidth - 1" :y="baseline + 22" text-anchor="end">{{ staffReportDay(chart.entries.at(-1)!.label) }}</text>
             </template>
           </svg>
           <figcaption :id="chartId + '-summary'">{{ measured.length }} of {{ chart.entries.length }} entries measured. Values and links are in the table below.</figcaption>
@@ -106,7 +106,7 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
           {{ showAllDays ? 'Show non-zero days' : 'Show all days' }}
         </button>
         <p v-if="!shownEntries.length">No non-zero days in this period.</p>
-        <div :id="chartId + '-days'" class="trend-table">
+        <div :id="chartId + '-days'" class="trend-table" role="region" aria-label="Chart data" tabindex="0">
           <table>
             <caption>{{ selections[selected] }} data</caption>
             <thead><tr><th scope="col">Period or group</th><th scope="col">Value</th><th scope="col">Records</th></tr></thead>
@@ -130,13 +130,14 @@ watch(() => [selected.value, props.filters] as const, async ([key, filters], _, 
 
 <style scoped>
 .chart-heading label { width: min(100%, 17rem); }
-.trend-figure { margin: 1rem 0; }
+.trend-figure { margin: var(--space-3) 0; }
 .trend-figure svg { display: block; width: 100%; max-height: 13rem; fill: var(--accent); }
 .trend-baseline { stroke: var(--border); }
 .trend-zero { fill: var(--border); }
 .trend-figure text { fill: var(--muted); font-size: 17px; }
 .trend-figure figcaption { margin-block: .5rem; color: var(--muted); }
-.trend-table { max-height: 24rem; overflow: auto; }
+.trend-table thead th { position: sticky; top: 0; background: var(--staff-canvas); }
+.trend-table { max-height: 16rem; overflow: auto; }
 .trend-table table { width: 100%; border-collapse: collapse; }
 .trend-table caption, .trend-table :is(th, td) { text-align: start; padding: .5rem; border-bottom: 1px solid var(--border); }
 </style>

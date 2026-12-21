@@ -13,6 +13,30 @@ class ScheduledReportsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_schedule_states_and_scope_without_delivery(): void
+    {
+        [$branch, $owner, $reviewer] = $this->fixture('North');
+        [, $other] = $this->fixture('South');
+        $path = '/api/v1/report-schedules';
+        $this->signIn($owner);
+        $id = $this->postJson($path, [
+            'branch_id' => $branch, 'metric' => 'cases_open', 'frequency' => 'weekly', 'channel' => 'in_app',
+        ])->assertCreated()->json('id');
+        $this->getJson($path)->assertJsonPath('schedules.0.state', 'pending');
+        $this->putJson($path.'/'.$id, ['action' => 'approve'])->assertForbidden();
+
+        $this->signIn($other);
+        $this->getJson($path)->assertJsonCount(0, 'schedules');
+        $this->putJson($path.'/'.$id, ['action' => 'disable'])->assertNotFound();
+
+        $this->signIn($reviewer);
+        $this->putJson($path.'/'.$id, ['action' => 'approve'])->assertOk();
+        $this->getJson($path)->assertJsonPath('schedules.0.state', 'approved');
+        $this->putJson($path.'/'.$id, ['action' => 'disable'])->assertOk();
+        $this->assertDatabaseHas('report_schedules', ['id' => $id, 'state' => 'disabled', 'next_at' => null]);
+        $this->assertDatabaseCount('scheduled_report_runs', 0);
+    }
+
     public function test_a02_approved_schedule_matches_branch_counts_and_loses_visibility_after_revocation(): void
     {
         $this->travelTo(now('UTC')->startOfDay()->addHours(12));

@@ -83,10 +83,13 @@ function decide(id: number, action: 'approve' | 'disable') {
 
 <template>
   <div class="section-heading">
-    <h1>Scheduled reports</h1>
+    <div>
+      <h1>Scheduled reports</h1>
+      <p class="schedule-caption">Review requests, active schedules and previous runs.</p>
+    </div>
     <div class="button-row">
       <RouterLink to="/reports">Reports and actions</RouterLink>
-      <Button v-if="data?.branches.length" :variant="!requestOpen && !visibleSchedules.length && scheduleView === 'pending' ? 'secondary' : 'primary'"
+      <Button v-if="data?.branches.length" :variant="requestOpen ? 'secondary' : 'primary'" :disabled="busy"
         :aria-expanded="requestOpen" @click="toggleRequest">{{ requestOpen ? 'Cancel schedule' : 'New schedule' }}</Button>
     </div>
   </div>
@@ -122,8 +125,8 @@ function decide(id: number, action: 'approve' | 'disable') {
     </form>
     <SegmentedTabs variant="underline" label="Scheduled report views" :model-value="scheduleView" :tabs="scheduleTabs" @update:model-value="selectSchedule">
     <section v-if="scheduleView !== 'runs'" class="panel structure-editor schedule-results" aria-labelledby="report-schedule-heading">
-      <h2 id="report-schedule-heading">Report schedules</h2>
-      <EmptyState v-if="!visibleSchedules.length" title="No schedules in this view." icon="chart"
+      <h2 id="report-schedule-heading" :class="{ 'sr-only': !visibleSchedules.length }">Report schedules</h2>
+      <EmptyState v-if="!visibleSchedules.length" :title="!data.schedules.length ? 'No scheduled reports yet' : 'No schedules in this view.'" icon="chart"
         :description="scheduleView === 'pending' ? 'New schedules appear here until an independent reviewer approves them.' : 'Select another tab to see schedules in other stages.'">
         <template v-if="data.branches.length && !requestOpen && scheduleView === 'pending'" #actions>
           <Button icon="plus" @click="toggleRequest">Request a schedule</Button>
@@ -135,7 +138,7 @@ function decide(id: number, action: 'approve' | 'disable') {
             <strong>{{ data.metrics[schedule.metric] }}</strong>
             <p>{{ schedule.branch }} · {{ schedule.owner }}</p>
             <p>{{ label(schedule.frequency) }} · {{ label(schedule.channel) }} · {{ label(schedule.state) }}</p>
-            <p v-if="schedule.next_at">Next run {{ formatDate(schedule.next_at) }}</p>
+            <p v-if="schedule.state === 'approved' && schedule.next_at">Next run {{ formatDate(schedule.next_at) }}</p>
           </div>
           <div class="button-row">
             <button v-if="schedule.state === 'pending' && schedule.can_approve" class="primary" :disabled="busy" @click="decide(schedule.id, 'approve')">Approve schedule</button>
@@ -162,5 +165,9 @@ function decide(id: number, action: 'approve' | 'disable') {
 </template>
 
 <style scoped>
+.schedule-caption { color: var(--staff-muted); margin: var(--space-1) 0 0; }
 .schedule-results { max-width: none; }
+.schedule-results :deep(.ui-empty) { align-content: center; gap: var(--space-3); min-height: 17rem; }
+.schedule-results :deep(.ui-empty .ui-icon-tile) { height: 48px; width: 48px; background: var(--staff-accent-soft); }
+.schedule-results .record-list li { flex-wrap: wrap; overflow-wrap: anywhere; }
 </style>
