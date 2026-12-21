@@ -3,6 +3,7 @@
 namespace App\Modules\Customer;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Cases\CaseActivity;
 use App\Modules\Resolution\CaseResponses;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +63,7 @@ class CustomerValidation
         abort_if($this->blocked($case->id), 409, 'Resolve outstanding work before closure.');
         DB::table('cases')->where('id', $case->id)->update(['status' => 'closed', 'closed_at' => $case->closed_at ?? now(), 'updated_at' => now()]);
         DB::table('customer_validations')->where('id', $id)->update(['state' => 'unverified_closed', 'decided_at' => now(), 'next_action_at' => null]);
-        app(\App\Modules\Cases\CaseActivity::class)->record($case->id, null, $actor, 'closed_unconfirmed', ['reason' => $reason]);
+        app(CaseActivity::class)->record($case->id, null, $actor, 'closed_unconfirmed', ['reason' => $reason]);
     }
 
     private function blocked(int $case): bool

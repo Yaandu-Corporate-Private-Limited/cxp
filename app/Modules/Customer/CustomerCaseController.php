@@ -4,15 +4,15 @@ namespace App\Modules\Customer;
 
 use App\Modules\Access\StaffAccess;
 use App\Modules\Feedback\FeedbackAttachment;
-use Illuminate\Support\Facades\Schema;
-use Symfony\Component\HttpFoundation\Response;
 use App\Modules\Resolution\CaseResponses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class CustomerCaseController
 {

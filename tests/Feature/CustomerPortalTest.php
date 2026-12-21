@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Cases\EvidenceScanner;
 use App\Modules\Customer\CustomerAccess;
 use App\Modules\Customer\CustomerValidation;
 use App\Modules\Feedback\SendIntakeCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +54,7 @@ class CustomerPortalTest extends TestCase
         $this->postJson(self::API.'/decision', [...$decision, 'validation' => $otherValidation])->assertConflict();
         $this->assertDatabaseHas('customer_validations', ['id' => $otherValidation, 'state' => 'pending']);
         config(['customer.reopening_evidence' => true, 'casework.evidence_scanner_enabled' => true]);
-        $scanner = new class implements \App\Modules\Cases\EvidenceScanner
+        $scanner = new class implements EvidenceScanner
         {
             public bool $allow = false;
 
@@ -61,8 +63,8 @@ class CustomerPortalTest extends TestCase
                 return $this->allow;
             }
         };
-        $this->app->instance(\App\Modules\Cases\EvidenceScanner::class, $scanner);
-        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('evidence.pdf', '%PDF-1.4 synthetic');
+        $this->app->instance(EvidenceScanner::class, $scanner);
+        $file = UploadedFile::fake()->createWithContent('evidence.pdf', '%PDF-1.4 synthetic');
         $this->postJson(self::API.'/decision', [...$decision, 'attachment' => $file])->assertUnprocessable();
         $this->assertDatabaseHas('customer_validations', ['id' => $validation, 'state' => 'pending']);
         $this->travel(61)->seconds();

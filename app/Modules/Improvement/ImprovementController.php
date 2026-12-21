@@ -4,6 +4,7 @@ namespace App\Modules\Improvement;
 
 use App\Modules\Access\StaffAccess;
 use App\Modules\Cases\TicketController;
+use App\Modules\Feedback\InboxController;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,7 +87,7 @@ class ImprovementController
         return $this->json(['data' => [
             'reference' => $plan->reference, 'title' => Crypt::decryptString($plan->title),
             'whys' => empty($plan->why_answers) ? [] : json_decode(Crypt::decryptString($plan->why_answers), true, flags: JSON_THROW_ON_ERROR),
-            'excerpts' => app(\App\Modules\Feedback\InboxController::class)->records($request)
+            'excerpts' => app(InboxController::class)->records($request)
                 ->whereIn('feedback.id', $this->tickets->scope($request)
                     ->join('improvement_tickets as link', 'link.ticket_id', '=', 'ticket.id')
                     ->join('cases', 'cases.id', '=', 'ticket.case_id')
