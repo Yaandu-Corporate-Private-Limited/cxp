@@ -183,8 +183,8 @@ test('staff shell navigation works at the viewport width', async ({ page }, test
   for (const path of ['/staff', '/organisation']) {
     await page.goto(path)
     if (path === '/organisation') await page.getByRole('combobox', { name: 'Display', exact: true }).selectOption('list')
-    const directory = page.getByRole('region', { name: path === '/staff' ? 'Staff directory' : 'Departments', exact: true })
-      .filter({ has: page.getByRole('table') }).and(page.locator('[tabindex="0"]'))
+    const directory = page.getByRole('region', { name: path === '/staff' ? 'Staff access and status' : 'Departments', exact: true })
+    await expect(directory).toHaveAttribute('tabindex', '0')
     await expect(directory).toBeVisible()
     if (path === '/staff') await expect(directory.getByRole('columnheader', { name: 'Access' })).toBeVisible()
     if (await directory.evaluate(el => el.scrollWidth > el.clientWidth)) {

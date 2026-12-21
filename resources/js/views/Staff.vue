@@ -526,7 +526,7 @@ function selectMember(member: Member) {
         <label><span class="sr-only">Filter by staff status</span><select v-model="statusFilter"><option value="">All statuses</option><option>Active</option><option>Invited</option><option>Inactive</option></select></label>
       </div>
       <p v-if="!visibleMembers.length" class="staff-empty">No staff match these filters.</p>
-      <div v-else class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Staff directory">
+      <div v-else class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Staff access and status">
         <table class="staff-table">
           <thead><tr><th scope="col">Staff member</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
