@@ -18,6 +18,16 @@ class ReportController
     public function index(Request $request): JsonResponse
     {
         $filters = $this->filters($request);
+        if ($request->boolean('workspace')) {
+            $metrics = [];
+            foreach (['feedback_new', 'tickets_overdue', 'tickets_unassigned', 'cases_open', 'tickets_open'] as $key) {
+                $label = config('reporting.metrics')[$key][0];
+                $count = $this->reports->rows($request, $filters, $key)->count();
+                $metrics[] = compact('key', 'label', 'count');
+            }
+
+            return $this->json(compact('filters', 'metrics'));
+        }
         $metrics = [];
         $sentimentMetrics = config('reporting.sentiment_metrics');
         $sentimentCounts = $this->reports->sentimentCounts($request, $filters);

@@ -8,6 +8,14 @@ class StaffRoleCatalogue
 {
     public function definitions(): array
     {
+        // Reuse only within one read request. Writes must see role changes immediately.
+        $request = request();
+        $key = self::class;
+        $read = $request->isMethod('GET') && $request->route() !== null;
+        if ($read && $request->attributes->has($key)) {
+            return $request->attributes->get($key);
+        }
+
         $definitions = config('staff_roles');
         foreach (DB::table('custom_staff_roles')->orderBy('name')->get() as $role) {
             if ($role->retired_at !== null) {
@@ -20,6 +28,10 @@ class StaffRoleCatalogue
                 'permissions' => json_decode($role->permissions, true, flags: JSON_THROW_ON_ERROR),
                 'name' => $role->name,
             ];
+        }
+
+        if ($read) {
+            $request->attributes->set($key, $definitions);
         }
 
         return $definitions;

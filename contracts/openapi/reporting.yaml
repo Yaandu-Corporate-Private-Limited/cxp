@@ -8,6 +8,7 @@ paths:
     get:
       summary: Read a role-specific dashboard using live reporting scope
       parameters:
+        - {name: navigation, in: query, schema: {type: integer, enum: [0, 1]}, description: Only sidebar counts permitted by the current role}
         - {name: branch_id, in: query, schema: {type: integer, minimum: 1}, description: Narrow the permitted reporting scope to one branch}
         - {name: role, in: query, schema: {type: string}, description: Role preset key returned in roles}
       responses:
@@ -54,6 +55,8 @@ paths:
       - $ref: '#/components/parameters/Branch'
       - $ref: '#/components/parameters/Department'
     get:
+      parameters:
+        - {name: workspace, in: query, schema: {type: integer, enum: [0, 1]}, description: Return only the reporting period and five workspace metrics}
       summary: Read scoped counts, sentiment distribution, response coverage, satisfaction, outcome measures and action queues
       responses:
         '200': {description: Applied filters, metric counts and definitions including operational grievance and improvement metrics, scope choices, sentiment distribution metrics and total, and outcome percentages or averages with their measured records}

@@ -62,7 +62,7 @@ async function load() {
 
 onMounted(async () => {
   try {
-    const [, structure] = await Promise.all([load(), api.get('/api/v1/organisation/structure')])
+    const [, structure] = await Promise.all([load(), api.get('/api/v1/organisation/structure', { params: { options: 'departments' } })])
     directory.value = structure.data
   } catch (failure) {
     error.value = caseError(failure, 'Workflow policies could not be loaded.')

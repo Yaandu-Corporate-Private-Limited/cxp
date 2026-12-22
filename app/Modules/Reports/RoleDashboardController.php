@@ -29,14 +29,18 @@ class RoleDashboardController
         }
 
         $filters = $reports->period(array_intersect_key($input, ['branch_id' => true]));
+        $navigation = $request->boolean('navigation');
         $metrics = [];
         foreach ($layouts[$role][1] ?? [] as $key) {
+            if ($navigation && ! in_array($key, ['feedback_new', 'cases_open', 'tickets_overdue'], true)) {
+                continue;
+            }
             [$label, , $definition] = config('reporting.metrics')[$key];
             $count = $reports->rows($request, $filters, $key)->count();
             $metrics[] = compact('key', 'label', 'definition', 'count');
         }
 
-        $decisions = in_array('validation_confirmed', $layouts[$role][1] ?? [], true)
+        $decisions = ! $navigation && in_array('validation_confirmed', $layouts[$role][1] ?? [], true)
             ? $reports->rows($request, $filters, 'validation_decided')->count()
             : null;
 

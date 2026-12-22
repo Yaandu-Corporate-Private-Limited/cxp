@@ -7,6 +7,8 @@ security:
 paths:
   /api/v1/organisation/structure:
     get:
+      parameters:
+        - {name: options, in: query, schema: {type: string, enum: [branches, departments, categories]}, description: Return only scoped selection fields through this level of the hierarchy}
       summary: Read the scoped branch, department and taxonomy directory
       responses:
         '200': {description: Scoped record lists and editor capabilities}
@@ -132,6 +134,26 @@ paths:
       responses:
         '200': {description: Template applied}
         '422': {description: Template name is missing or unavailable}
+  /api/v1/staff/directory:
+    post:
+      summary: Search the administrator staff directory without putting personal information in URLs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [page]
+              properties:
+                page: {type: integer, minimum: 1}
+                search: {type: string, maxLength: 254}
+                status: {type: string, enum: [Active, Inactive, Invited]}
+                selected: {type: integer, minimum: 1}
+                metadata: {type: boolean, description: Include role definitions and active grant counts}
+                delegates: {type: boolean, description: Return only active delegate IDs and names}
+      responses:
+        '200': {description: Ten matching users per page with total and grants for the page and selected user, or delegate options}
+        '403': {description: Organisation management required}
   /api/v1/staff:
     get:
       summary: List staff, role definitions and grants for organisation administrators

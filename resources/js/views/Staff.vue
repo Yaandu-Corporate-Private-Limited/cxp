@@ -2,7 +2,7 @@
 import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
 import { useStaffDate } from '../staff-display'
 import { isAxiosError } from 'axios'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import StaffRoleOptions from '../components/StaffRoleOptions.vue'
 import BulkStaffCreate from './BulkStaffCreate.vue'
 import { api, errorMessage, useSession } from '../session'
@@ -78,19 +78,40 @@ function roleLabel(value: string) {
   return roleNames.value[value] ?? customRoles.value[value]?.name ?? builtInRoleLabels[value] ?? value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
 }
 
-async function load() {
-  const [staff, structure] = await Promise.all([api.get('/api/v1/staff'), api.get('/api/v1/organisation/structure')])
+const directoryPath = '/api/v1/staff/directory'
+const total = ref(0)
+const roleCounts = ref<Record<string, number>>({})
+const delegates = ref<Pick<Member, 'id' | 'name'>[]>([])
+let pendingDirectory: AbortController | undefined
+let debounce: number | undefined
+
+async function load(metadata = true) {
+  window.clearTimeout(debounce)
+  pendingDirectory?.abort()
+  const controller = pendingDirectory = new AbortController()
+  const signal = controller.signal
+  const [staff, structure] = await Promise.all([
+    api.post(directoryPath, {
+      page: page.value, status: statusFilter.value, search: staffSearch.value.trim(),
+      metadata, selected: current.value?.id ?? createdId.value,
+    }, { signal }),
+    metadata ? api.get('/api/v1/organisation/structure', { signal, params: { options: 'departments' } }) : undefined,
+  ])
+  if (signal.aborted) return
+  total.value = staff.data.total
   members.value = staff.data.data
+  grants.value = staff.data.grants
+  if (createdId.value || current.value?.id === staff.data.selected?.id) current.value = staff.data.selected
+  if (!structure) return
+  roleCounts.value = staff.data.role_counts
   roles.value = staff.data.roles
   permissions.value = staff.data.permissions
-  grants.value = staff.data.grants
   customRoles.value = staff.data.custom_roles
   roleNames.value = staff.data.role_names ?? {}
   editablePermissions.value = staff.data.editable_permissions ?? {}
   assignablePermissions.value = staff.data.assignable_permissions
   branches.value = structure.data.branches
   departments.value = structure.data.departments
-  current.value = members.value.find(item => item.id === current.value?.id) ?? null
 }
 
 onMounted(async () => {
@@ -132,7 +153,8 @@ async function createStaff() {
     createdId.value = data.id
     closeCreate()
   }, 'Staff account created.')
-  const member = members.value.find(item => item.id === createdId.value)
+  const member = current.value?.id === createdId.value ? current.value : null
+  createdId.value = null
   if (member) {
     staffSearch.value = ''
     statusFilter.value = ''
@@ -197,8 +219,19 @@ function saveRole() {
 
 const bulkOpen = ref(false)
 const deletingRole = ref('')
-const activeRoleGrants = computed(() => grants.value.filter(grant => grant.role === activeRole.value &&
-  (!grant.expires_at || new Date(grant.expires_at).getTime() > Date.now())).length)
+const activeRoleGrants = computed(() => roleCounts.value[activeRole.value] ?? 0)
+
+async function openDelegation(grant: Grant) {
+  const member = current.value
+  try {
+    const { data } = await api.post(directoryPath, { page: 1, delegates: true })
+    if (current.value !== member) return
+    delegates.value = data.data
+    delegating.value = grant
+  } catch (failure) {
+    error.value = errorMessage(failure, 'Delegate choices could not be loaded.')
+  }
+}
 
 async function bulkCreated(count: number) {
   bulkOpen.value = false
@@ -275,14 +308,27 @@ const modules: Record<string, string> = {
   report: 'Reports', response: 'Responses', sla: 'Service deadlines', structure: 'Organisation structure', ticket: 'Tickets',
 }
 const memberStatus = (member: Member) => member.invitation_pending ? 'Invited' : member.active ? 'Active' : 'Inactive'
-const visibleMembers = computed(() => {
-  const search = staffSearch.value.trim().toLocaleLowerCase()
-  return members.value.filter(member => (!statusFilter.value || memberStatus(member) === statusFilter.value)
-    && (member.name + ' ' + member.email).toLocaleLowerCase().includes(search))
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+const pageMembers = members
+function scheduleDirectory(delay: number) {
+  window.clearTimeout(debounce)
+  pendingDirectory?.abort()
+  debounce = window.setTimeout(async () => {
+    try { await load(false) } catch (failure) {
+      if (!isAxiosError(failure) || failure.code !== 'ERR_CANCELED') error.value = errorMessage(failure, 'Directory could not be loaded.')
+    }
+  }, delay)
+}
+watch([staffSearch, statusFilter], () => {
+  page.value = 1
+  if (busy.value) return
+  scheduleDirectory(250)
 })
-const pageCount = computed(() => Math.max(1, Math.ceil(visibleMembers.value.length / pageSize)))
-const pageMembers = computed(() => visibleMembers.value.slice((page.value - 1) * pageSize, page.value * pageSize))
-watch([staffSearch, statusFilter], () => { page.value = 1 })
+watch(page, () => { if (!busy.value) scheduleDirectory(0) })
+onUnmounted(() => {
+  window.clearTimeout(debounce)
+  pendingDirectory?.abort()
+})
 watch(pageCount, count => { page.value = Math.min(page.value, count) })
 
 const activeRole = computed(() => roles.value[selectedRole.value] ? selectedRole.value : Object.keys(customRoles.value)[0] ?? Object.keys(roles.value)[0])
@@ -521,11 +567,11 @@ function selectMember(member: Member) {
   <div v-else-if="!loading && workspace === 'staff'" class="staff-workspace" :class="{ managing: current }">
     <section class="staff-surface directory-list workspace-reveal" aria-labelledby="staff-directory">
       <div class="staff-toolbar">
-        <div><h2 id="staff-directory" ref="directoryHeading" tabindex="-1">Staff directory</h2><span class="staff-meta">{{ visibleMembers.length }} {{ visibleMembers.length === 1 ? 'person' : 'people' }}</span></div>
-        <label><span class="sr-only">Search staff</span><input v-model="staffSearch" type="search" placeholder="Name or email"></label>
-        <label><span class="sr-only">Filter by staff status</span><select v-model="statusFilter"><option value="">All statuses</option><option>Active</option><option>Invited</option><option>Inactive</option></select></label>
+        <div><h2 id="staff-directory" ref="directoryHeading" tabindex="-1">Staff directory</h2><span class="staff-meta">{{ total }} {{ total === 1 ? 'person' : 'people' }}</span></div>
+        <label><span class="sr-only">Search staff</span><input v-model="staffSearch" :disabled="busy" maxlength="254" type="search" placeholder="Name or email"></label>
+        <label><span class="sr-only">Filter by staff status</span><select v-model="statusFilter" :disabled="busy"><option value="">All statuses</option><option>Active</option><option>Invited</option><option>Inactive</option></select></label>
       </div>
-      <p v-if="!visibleMembers.length" class="staff-empty">No staff match these filters.</p>
+      <p v-if="!total" class="staff-empty">No staff match these filters.</p>
       <div v-else class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Staff access and status">
         <table class="staff-table">
           <thead><tr><th scope="col">Staff member</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -550,8 +596,8 @@ function selectMember(member: Member) {
       </div>
       <div v-if="pageCount > 1" class="staff-pagination" aria-label="Staff directory pages">
         <span>Page {{ page }} of {{ pageCount }}</span>
-        <button type="button" class="secondary" :disabled="page === 1" @click="page--">Previous</button>
-        <button type="button" class="secondary" :disabled="page === pageCount" @click="page++">Next</button>
+        <button type="button" class="secondary" :disabled="busy || page === 1" @click="page--">Previous</button>
+        <button type="button" class="secondary" :disabled="busy || page === pageCount" @click="page++">Next</button>
       </div>
     </section>
     <section v-if="current" class="staff-surface staff-detail workspace-reveal" aria-labelledby="staff-profile-heading">
@@ -622,7 +668,7 @@ function selectMember(member: Member) {
           <template v-if="grant.expires_at"> · Expires {{ formatStaffDate(grant.expires_at) }}</template>
         </span>
         <div class="button-row">
-          <button v-if="grant.branch_id && !grant.delegated_from_id && (!grant.expires_at || new Date(grant.expires_at) > new Date())" class="text-button" type="button" @click="delegating = grant">Delegate</button>
+          <button v-if="grant.branch_id && !grant.delegated_from_id && (!grant.expires_at || new Date(grant.expires_at) > new Date())" class="text-button" type="button" @click="openDelegation(grant)">Delegate</button>
           <button class="text-button" type="button" :disabled="busy" @click="revoke(grant)">Revoke</button>
         </div>
       </li>
@@ -633,7 +679,7 @@ function selectMember(member: Member) {
       <label>Delegate to
         <select v-model="delegateId" required>
           <option :value="null" disabled>Select an active staff member</option>
-          <option v-for="member in members.filter(item => item.active && item.id !== current?.id)" :key="member.id" :value="member.id">{{ member.name }}</option>
+          <option v-for="member in delegates.filter(item => item.id !== current?.id)" :key="member.id" :value="member.id">{{ member.name }}</option>
         </select>
       </label>
       <label>Expires at <input v-model="expiresAt" type="datetime-local" required></label>

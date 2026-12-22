@@ -107,11 +107,29 @@ paths:
       responses:
         '201': {description: Ticket reference}
         '409': {description: The case is closed}
+  /api/v1/tickets/deadline-summary:
+    post:
+      summary: Return overdue milestone counts and highest escalation for visible unresolved tickets in their current cycle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [references]
+              properties:
+                references: {type: array, minItems: 1, maxItems: 50, items: {type: string, format: ulid}}
+                branch_id: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Matching ticket summaries within staff scope and has_more set to false}
+        '422': {description: Invalid selection}
   /api/v1/tickets:
     get:
-      description: Each row includes can_assign. Escalation scope is evaluated before pagination. Only unresolved tickets with a running timer due by the inclusive one-hour cutoff qualify.
+      description: Each row includes can_assign and deadline (earliest running current-cycle deadline in UTC or null). Queue filters apply before pagination. Only unresolved tickets with a running timer due by the inclusive one-hour cutoff qualify.
       summary: List tickets in the current staff scope
       parameters:
+        - {name: unassigned, in: query, schema: {type: integer, enum: [0, 1]}}
+        - {name: overdue, in: query, schema: {type: integer, enum: [0, 1]}}
         - {name: q, in: query, schema: {type: string, minLength: 3, maxLength: 120}, description: Title or reference search within the current permissions}
         - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 30}}
         - {name: page, in: query, schema: {type: integer, minimum: 1}}

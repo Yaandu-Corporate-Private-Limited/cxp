@@ -389,7 +389,7 @@ class ReportingTest extends TestCase
             ->assertJsonPath('total', 0)->assertJsonPath('exportable_count', 0)->assertJsonCount(0, 'data');
         $this->getJson("/api/v1/reports/tickets_open/export?branch_id=$south")->assertForbidden()
             ->assertHeaderMissing('Content-Disposition')->assertDontSee('South restricted');
-        $this->getJson('/api/v1/workflow-notices')->assertExactJson(['data' => []]);
+        $this->getJson('/api/v1/workflow-notices')->assertExactJson(['data' => [], 'has_more' => false]);
         $this->putJson("/api/v1/workflow-notices/$notice")->assertNotFound()->assertDontSee('Synthetic restricted notice');
         $this->getJson('/api/v1/report-builder')->assertJsonCount(0, 'data')->assertDontSee($report);
         $this->putJson("/api/v1/report-builder/$report", [...$definition, 'revision' => 1])->assertNotFound();

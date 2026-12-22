@@ -31,6 +31,9 @@ class ScheduledReportsTest extends TestCase
 
         $this->signIn($reviewer);
         $this->putJson($path.'/'.$id, ['action' => 'approve'])->assertOk();
+        $this->getJson($path.'?view=pending')->assertJsonCount(0, 'schedules');
+        $this->getJson($path.'?view=approved&page=1')->assertJsonPath('has_more', false)->assertJsonPath('schedules.0.id', $id);
+        $this->getJson($path.'?view=approved&page=2')->assertJsonCount(0, 'schedules');
         $this->getJson($path)->assertJsonPath('schedules.0.state', 'approved');
         $this->putJson($path.'/'.$id, ['action' => 'disable'])->assertOk();
         $this->assertDatabaseHas('report_schedules', ['id' => $id, 'state' => 'disabled', 'next_at' => null]);

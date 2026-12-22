@@ -138,6 +138,12 @@ class WorkflowTest extends TestCase
         $ticket = $this->createTicket($branch, $department);
         $timer = DB::table('ticket_sla_timers')->where('milestone', 'acknowledgement')->value('id');
         DB::table('ticket_sla_timers')->where('id', $timer)->update(['due_at' => now()->subMinute(), 'next_escalation_at' => now()->subMinute()]);
+        $this->postJson('/api/v1/tickets/deadline-summary', ['references' => [basename($ticket)]])
+            ->assertOk()->assertJsonPath('data.0.reference', basename($ticket))->assertJsonPath('data.0.milestones', 1);
+        $this->getJson('/api/v1/tickets?overdue=1&per_page=1')->assertOk()
+            ->assertJsonPath('data.0.reference', basename($ticket))
+            ->assertJsonMissingPath('data.0.id')->assertJsonPath('has_more', false)
+            ->assertJsonPath('data.0.deadline', fn ($due) => is_string($due) && str_ends_with($due, 'Z'));
         $this->artisan('workflow:tick')->assertSuccessful();
         $this->artisan('workflow:tick')->assertSuccessful();
         $this->assertDatabaseCount('ticket_sla_events', 1);
@@ -147,6 +153,7 @@ class WorkflowTest extends TestCase
         $this->putJson('/api/v1/workflow-notices/'.$id)->assertNotFound();
 
         $this->signIn($reviewer);
+        $this->getJson('/api/v1/workflow-notices?page=2')->assertJsonCount(0, 'data')->assertJsonPath('has_more', false);
         $this->getJson('/api/v1/workflow-notices')->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.ticket_reference', basename($ticket))
             ->assertJsonPath('data.0.ticket.status', 'open')

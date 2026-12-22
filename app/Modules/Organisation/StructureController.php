@@ -20,6 +20,22 @@ class StructureController
     {
         $user = $request->user();
 
+        if (in_array($request->query('options'), ['branches', 'departments', 'categories'], true)) {
+            $options = $request->query('options');
+            $data = ['branches' => $this->access->scope($user, DB::table('branches'), 'id', null, 'structure.view')
+                ->orderBy('name')->get(['id', 'name', 'active'])];
+            if ($options !== 'branches') {
+                $data['departments'] = $this->access->scope($user, DB::table('departments'), 'branch_id', 'id', 'structure.view')
+                    ->orderBy('name')->get(['id', 'branch_id', 'name', 'active']);
+            }
+            if ($options === 'categories') {
+                $data['categories'] = $this->access->scope($user, DB::table('service_categories'), 'branch_id', 'department_id', 'structure.view')
+                    ->orderBy('service')->orderBy('category')->get(['id', 'branch_id', 'department_id', 'service', 'category']);
+            }
+
+            return response()->json($data);
+        }
+
         return response()->json([
             'editable_branches' => $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'branch.edit')->pluck('id'),
             'timezones' => DateTimeZone::listIdentifiers(),

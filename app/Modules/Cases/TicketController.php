@@ -7,6 +7,7 @@ use App\Modules\Workflow\TicketWorkflow;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -22,10 +23,55 @@ class TicketController
         private TicketWorkflow $workflow,
     ) {}
 
+    private function runningTimers(): Builder
+    {
+        return DB::table('ticket_sla_timers as timer')
+            ->join('ticket_workflows as wf', function ($join): void {
+                $join->on('wf.ticket_id', '=', 'timer.ticket_id')->on('wf.cycle', '=', 'timer.cycle');
+            })->where('timer.state', 'running');
+    }
+
+    public function deadlineSummary(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'references' => ['required', 'array', 'max:50'],
+            'references.*' => ['required', 'ulid'],
+            'branch_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $query = $this->scope($request)->whereIn('ticket.reference', $input['references'])
+            ->where('ticket.status', '<>', 'resolved');
+        if (isset($input['branch_id'])) {
+            $query->where('ticket.branch_id', $input['branch_id']);
+        }
+        $tickets = $query->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')
+            ->get(['ticket.id', 'ticket.reference', 'ticket.title', 'ticket.branch_id', 'ticket.department_id', 'ticket.status', 'assignee.name as assignee'])
+            ->keyBy('id');
+        $rows = $tickets->isEmpty() ? collect() : $this->runningTimers()
+            ->whereIn('timer.ticket_id', $tickets->keys())->where('timer.due_at', '<=', now())
+            ->groupBy('timer.ticket_id')
+            ->selectRaw('timer.ticket_id, MAX(timer.escalation_level) as peak, COUNT(*) as milestones')->get();
+        $result = [];
+        $permissions = [];
+        foreach ($rows as $row) {
+            $ticket = $tickets[$row->ticket_id];
+            $result[] = [
+                'reference' => $ticket->reference, 'title' => $ticket->title, 'status' => $ticket->status,
+                'assignee' => $ticket->assignee, 'level' => (int) $row->peak, 'milestones' => (int) $row->milestones,
+                'can_assign' => $permissions[$ticket->department_id] ??= $this->access->allows(
+                    $request->user(), 'ticket.assign', $ticket->branch_id, $ticket->department_id
+                ),
+            ];
+        }
+
+        return response()->json(['data' => $result, 'has_more' => false]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'min:3', 'max:120'],
+            'unassigned' => ['sometimes', 'boolean'],
+            'overdue' => ['sometimes', 'boolean'],
             'escalations' => ['sometimes', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:30'],
             'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer'],
@@ -47,19 +93,30 @@ class TicketController
         if ($filters['active'] ?? false) {
             $query->where('ticket.status', '<>', 'resolved');
         }
-        if ($filters['escalations'] ?? false) {
+        if ($filters['unassigned'] ?? false) {
+            $query->whereNull('ticket.assignee_id');
+        }
+        $running = $this->runningTimers();
+        if (($filters['escalations'] ?? false) || ($filters['overdue'] ?? false)) {
+            $cutoff = ($filters['overdue'] ?? false) ? now() : now()->addHour();
             $query->where('ticket.status', '<>', 'resolved')
-                ->whereExists(fn (Builder $timers) => $timers->from('ticket_sla_timers')
-                    ->whereColumn('ticket_id', 'ticket.id')->where('state', 'running')
-                    ->where('due_at', '<=', now()->addHour()));
+                ->whereExists((clone $running)->selectRaw('1')->whereColumn('timer.ticket_id', 'ticket.id')
+                    ->where('timer.due_at', '<=', $cutoff));
         }
         $page = $query->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')->orderByDesc('ticket.id')
-            ->simplePaginate($filters['per_page'] ?? 30, ['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.assignee_id',
+            ->simplePaginate($filters['per_page'] ?? 30, ['ticket.id', 'ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.assignee_id',
                 'ticket.branch_id', 'ticket.department_id', 'departments.name as department', 'assignee.name as assignee']);
 
+        $ids = $page->getCollection()->where('status', '!=', 'resolved')->pluck('id');
+        $deadlines = $ids->isEmpty() ? collect() : $running->whereIn('timer.ticket_id', $ids)
+            ->groupBy('timer.ticket_id')->selectRaw('timer.ticket_id, MIN(timer.due_at) as deadline')
+            ->pluck('deadline', 'ticket_id');
         $permissions = [];
         foreach ($page as $item) {
+            $due = $deadlines->get($item->id);
+            $item->deadline = $due ? Carbon::parse($due, 'UTC')->toISOString() : null;
+            unset($item->id);
             $item->can_assign = $permissions[$item->department_id] ??= $this->access->allows(
                 $request->user(), 'ticket.assign', $item->branch_id, $item->department_id
             );

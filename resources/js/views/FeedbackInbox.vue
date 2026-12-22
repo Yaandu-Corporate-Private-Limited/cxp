@@ -198,10 +198,10 @@ function removeFilter(key: FilterKey) {
 
 onMounted(async () => {
   try {
-    directory.value = (await api.get('/api/v1/organisation/structure')).data
+    const directoryRequest = api.get('/api/v1/organisation/structure', { params: { options: 'categories' } }).then(({ data }) => { directory.value = data })
     filters.value.branch_id = props.defaultBranch ? String(props.defaultBranch) : ''
     if (typeof route.query.status === 'string' && statuses.includes(route.query.status)) filters.value.status = route.query.status
-    await load()
+    await Promise.all([directoryRequest, load()])
     if (route.query.record_new === '1' && intakeBranches.value.length) intakeForm.value = true
     if (typeof route.query.record === 'string' && /^[0-9A-Z]{26}$/.test(route.query.record)) await open(route.query.record)
   } catch (failure) {

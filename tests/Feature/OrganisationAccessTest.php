@@ -99,6 +99,20 @@ class OrganisationAccessTest extends TestCase
         $this->assertStringNotContainsString('South', $csv);
     }
 
+    public function test_directory_pages_and_search_are_admin_only(): void
+    {
+        $path = '/api/v1/staff/directory';
+        $this->signIn(User::factory()->create());
+        $this->postJson($path, ['page' => 1])->assertForbidden();
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        User::factory()->count(11)->create(['name' => 'Directory Test', 'active' => true]);
+        $filters = ['status' => 'Active', 'search' => 'directory test'];
+        $this->postJson($path, $filters + ['page' => 1])->assertOk()->assertJsonCount(10, 'data')
+            ->assertJsonPath('total', 11)->assertJsonMissingPath('permissions');
+        $this->postJson($path, $filters + ['page' => 2])->assertOk()->assertJsonCount(1, 'data');
+        $this->postJson($path, ['page' => 1, 'search' => '%'])->assertJsonPath('total', 0);
+    }
+
     public function test_direct_staff_creation_requires_authority_and_valid_role_scope(): void
     {
         $admin = User::factory()->create(['is_administrator' => true]);

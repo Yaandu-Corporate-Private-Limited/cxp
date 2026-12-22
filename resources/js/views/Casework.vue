@@ -17,7 +17,7 @@ import CaseResponses from '../casework/CaseResponses.vue'
 import CustomerConversation from '../casework/CustomerConversation.vue'
 import FeedbackContext from '../casework/FeedbackContext.vue'
 import RoutingDecision from '../casework/RoutingDecision.vue'
-import { deadlineState, earliestDeadline, type DeadlineTimer } from '../casework/deadlines'
+import { deadlineState } from '../casework/deadlines'
 import TicketDetail from '../casework/TicketDetail.vue'
 import TicketFields from '../casework/TicketFields.vue'
 import { caseError, label, newTicket, priorities, ticketStates, type Activity, type Category, type Department, type Option, type TicketInput, type TicketRow } from '../casework/types'
@@ -40,10 +40,7 @@ const ticketColumns = [
 ]
 const now = ref(Date.now())
 let clock: number | undefined
-const unavailable = computed(() => !loading.value && !error.value && !fetchingDeadlines.value && ticketRows.value.some(ticket =>
-  ticket.status !== 'resolved' && deadlines.value[ticket.reference] === undefined))
 const deadlines = ref<Record<string, string | null>>({})
-const fetchingDeadlines = ref(false)
 const ticketPreset = ref(route.query.queue === 'escalations' ? 'escalations' : 'active')
 let loadVersion = 0
 
@@ -53,15 +50,7 @@ function timing(reference: string) {
 const directory = ref<{ branches: Option[]; departments: Department[]; categories: Category[] }>({ branches: [], departments: [], categories: [] })
 const caseRows = ref<CaseRow[]>([])
 const ticketRows = ref<TicketRow[]>([])
-const visibleTickets = computed(() => ticketRows.value.filter(ticket => {
-  if (ticketPreset.value === 'escalations') {
-    const state = timing(ticket.reference)
-    return state === 'overdue' || state === 'due-soon'
-  }
-  if (ticketPreset.value === 'unassigned') return ticket.assignee_id === null
-  if (ticketPreset.value === 'overdue') return timing(ticket.reference) === 'overdue'
-  return true
-}))
+const visibleTickets = ticketRows
 const ticketLanes = computed(() => ticketStates.map(status => ({ status, rows: visibleTickets.value.filter(ticket => ticket.status === status) })))
 const createBranches = ref<number[]>([])
 const detail = ref<Detail>()
@@ -103,12 +92,12 @@ const queueTabs = computed(() => {
   const isCases = view.value === 'cases'
   const tabs = isCases
     ? [{ id: 'all', label: 'All' }, { id: 'mine', label: 'My cases' }, { id: 'review', label: 'Responses I can review' }]
-    : [{ id: 'active', label: filter.value.active ? 'All active' : 'All tickets' }, { id: 'mine', label: 'Mine' }, { id: 'unassigned', label: 'Unassigned on this page' }, { id: 'overdue', label: 'Overdue on this page' }, { id: 'escalations', label: 'Escalations' }]
+    : [{ id: 'active', label: filter.value.active ? 'All active' : 'All tickets' }, { id: 'mine', label: 'Mine' }, { id: 'unassigned', label: 'Unassigned' }, { id: 'overdue', label: 'Overdue' }, { id: 'escalations', label: 'Escalations' }]
   const current = isCases ? casePreset.value : ticketPreset.value
   const complete = !loading.value && !error.value && page.value === 1 && !hasMore.value
   return tabs.map(tab => ({
     ...tab,
-    count: complete && tab.id === current && !fetchingDeadlines.value && !['overdue', 'escalations'].includes(tab.id) && (isCases || filter.value.active)
+    count: complete && tab.id === current && (isCases || filter.value.active)
       ? (isCases ? caseRows.value.length : visibleTickets.value.length) : undefined,
   }))
 })
@@ -131,21 +120,6 @@ function applyQueueFilters() {
     if (!['overdue', 'escalations'].includes(ticketPreset.value)) ticketPreset.value = filter.value.mine ? 'mine' : 'active'
   }
   void load()
-}
-
-async function loadDeadlines(rows: TicketRow[], request: number) {
-  const active = rows.filter(row => row.status !== 'resolved')
-  for (let offset = 0; offset < active.length && request === loadVersion; offset += 6) {
-    await Promise.all(active.slice(offset, offset + 6).map(async row => {
-      try {
-        const { data } = await api.get<{ timers: DeadlineTimer[] }>('/api/v1/tickets/' + row.reference + '/sla')
-        if (request === loadVersion) deadlines.value[row.reference] = earliestDeadline(data.timers)
-      } catch {
-        // An unavailable workflow is not evidence that a ticket is on time.
-      }
-    }))
-  }
-  if (request === loadVersion) fetchingDeadlines.value = false
 }
 
 function departmentsFor(branch: number | null) {
@@ -204,7 +178,6 @@ async function load(targetPage = 1) {
   batchNotice.value = ''
   const request = ++loadVersion
   loading.value = true
-  fetchingDeadlines.value = false
   deadlines.value = {}
   error.value = ''
   try {
@@ -216,15 +189,17 @@ async function load(targetPage = 1) {
       createBranches.value = data.create_branches
       hasMore.value = data.has_more
     } else {
-      const { data } = await api.get<{ data: TicketRow[]; has_more: boolean }>('/api/v1/tickets', {
-        params: { ...params, escalations: ticketPreset.value === 'escalations' ? 1 : undefined, department_id: filter.value.department_id || undefined, mine: filter.value.mine ? 1 : undefined, active: filter.value.active ? 1 : undefined },
+      const { data } = await api.get<{ data: (TicketRow & { deadline: string | null })[]; has_more: boolean }>('/api/v1/tickets', {
+        params: { ...params,
+          overdue: ticketPreset.value === 'overdue' ? 1 : undefined,
+          unassigned: ticketPreset.value === 'unassigned' ? 1 : undefined,
+          escalations: ticketPreset.value === 'escalations' ? 1 : undefined, department_id: filter.value.department_id || undefined, mine: filter.value.mine ? 1 : undefined, active: filter.value.active ? 1 : undefined },
       })
       if (request !== loadVersion) return
       ticketRows.value = data.data
       hasMore.value = data.has_more
       now.value = Date.now()
-      fetchingDeadlines.value = true
-      void loadDeadlines(data.data, request)
+      deadlines.value = Object.fromEntries(data.data.map(row => [row.reference, row.deadline]))
     }
     page.value = targetPage
   } catch (failure) {
@@ -345,17 +320,16 @@ onUnmounted(() => {
 onMounted(async () => {
   clock = window.setInterval(() => { now.value = Date.now() }, 15_000)
   try {
-    directory.value = (await api.get('/api/v1/organisation/structure')).data
+    const directoryRequest = api.get('/api/v1/organisation/structure', { params: { options: 'categories' } }).then(({ data }) => { directory.value = data })
     filter.value.branch_id = props.defaultBranch ? String(props.defaultBranch) : ''
     filter.value.mine = route.query.mine === '1'
     filter.value.responseReview = route.query.response_review === '1'
     filter.value.active = route.query.active === '1' || route.query.view === 'tickets' || route.query.view === 'kanban'
     if (filter.value.mine) ticketPreset.value = 'mine'
     if (route.query.status === 'open') filter.value.status = 'open'
-    await load()
-    if (route.query.view === 'tickets' || route.query.view === 'kanban') {
-      await setView(route.query.view)
-    } else if (route.query.view !== 'cases' && !createBranches.value.length && !caseRows.value.length) {
+    if (route.query.view === 'tickets' || route.query.view === 'kanban') view.value = route.query.view
+    await Promise.all([directoryRequest, load()])
+    if (view.value === 'cases' && route.query.view !== 'cases' && !createBranches.value.length && !caseRows.value.length) {
       await setView('tickets')
     }
     if (typeof route.query.ticket === 'string' && /^[0-9A-Z]{26}$/.test(route.query.ticket)) {
@@ -610,7 +584,7 @@ function closeTicket() {
 
   <div v-if="!detail && !selectedTicket && !creating && !openingCase" class="case-queue staff-casework-stack">
   <p v-if="view !== 'cases' && ticketPreset === 'escalations'" class="staff-page-description">Across matching tickets · Overdue now or due within 60 minutes, including the cutoff. Paused timers are excluded.</p>
-  <p v-if="view !== 'cases' && unavailable" class="form-help" role="status">Some deadlines could not be checked. Those tickets are omitted from deadline filters.</p>
+
   <SegmentedTabs :model-value="view === 'cases' ? casePreset : ticketPreset" :tabs="queueTabs" :label="view === 'cases' ? 'Case queues' : 'Ticket queues'" @update:model-value="selectQueue">
   <form class="casework-queue-filters" @submit.prevent="applyQueueFilters">
     <label><span class="sr-only">Filter by branch</span><select v-model="filter.branch_id" @change="filter.department_id = ''"><option value="">All branches</option><option v-for="branch in directory.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option></select></label>
@@ -662,7 +636,7 @@ function closeTicket() {
     </template>
   </DataTable>
   <DataTable v-else-if="view === 'tickets'" class="ui-card staff-casework-table" label="Tickets" :columns="ticketColumns" :rows="visibleTickets"
-    :row-key="item => item.reference" :row-label="item => item.title" :loading="loading || (['overdue', 'escalations'].includes(ticketPreset) && fetchingDeadlines)" :error="error">
+    :row-key="item => item.reference" :row-label="item => item.title" :loading="loading" :error="error">
     <template #loading><span class="sr-only">Loading tickets…</span><span class="staff-skeleton" aria-hidden="true"></span></template>
     <template #empty><EmptyState title="No tickets match the current filters on this page." icon="ticket" /></template>
     <template #cell="{ row, column }">
@@ -678,8 +652,8 @@ function closeTicket() {
       <span v-else-if="column.key === 'department'">{{ row.department }}</span>
       <StatusBadge v-else-if="column.key === 'priority'" :label="label(row.priority)" :tone="priorityTone(row.priority)" />
       <template v-else-if="column.key === 'deadline'">
-        <small v-if="fetchingDeadlines && row.status !== 'resolved' && deadlines[row.reference] === undefined">Checking deadlines…</small>
-        <template v-else-if="deadlines[row.reference]">
+
+        <template v-if="deadlines[row.reference]">
           <StatusBadge :label="timing(row.reference) === 'overdue' ? 'Overdue' : timing(row.reference) === 'due-soon' ? 'Due soon' : 'Scheduled'" :tone="timing(row.reference) === 'overdue' ? 'danger' : timing(row.reference) === 'due-soon' ? 'warning' : 'neutral'" />
           <time v-if="formatDate(deadlines[row.reference]!)" class="staff-record-meta" :datetime="deadlines[row.reference]!">{{ formatDate(deadlines[row.reference]!) }}</time>
         </template>
@@ -690,7 +664,7 @@ function closeTicket() {
     </template>
   </DataTable>
   <template v-else>
-    <p v-if="loading || (['overdue', 'escalations'].includes(ticketPreset) && fetchingDeadlines)" role="status">Loading cases and tickets…</p>
+    <p v-if="loading" role="status">Loading cases and tickets…</p>
     <EmptyState v-else-if="!visibleTickets.length && !error" title="No tickets match the current filters on this page." icon="ticket" />
     <div v-else class="casework-board">
       <section v-for="lane in ticketLanes" :key="lane.status" class="panel board-lane">
@@ -702,8 +676,8 @@ function closeTicket() {
             <small class="staff-record-meta">{{ shortReference('TKT', ticket.reference) }} · {{ ticket.department }}</small>
             <StatusBadge :label="label(ticket.priority)" :tone="priorityTone(ticket.priority)" />
             <span class="staff-assignment"><Avatar :name="ticket.assignee" />{{ ticket.assignee ?? 'Unassigned' }}</span>
-            <small v-if="fetchingDeadlines && ticket.status !== 'resolved' && deadlines[ticket.reference] === undefined">Checking deadlines…</small>
-            <time v-else-if="deadlines[ticket.reference]" :datetime="deadlines[ticket.reference]!" :class="{ error: timing(ticket.reference) === 'overdue' }">
+
+            <time v-if="deadlines[ticket.reference]" :datetime="deadlines[ticket.reference]!" :class="{ error: timing(ticket.reference) === 'overdue' }">
               {{ timing(ticket.reference) === 'overdue' ? 'Overdue' : timing(ticket.reference) === 'due-soon' ? 'Due soon' : 'Due' }} · {{ formatDate(deadlines[ticket.reference]!) }}
             </time>
           </li>
@@ -711,9 +685,6 @@ function closeTicket() {
       </section>
     </div>
   </template>
-  <p v-if="view !== 'cases' && (ticketPreset === 'unassigned' || ticketPreset === 'overdue') && (page > 1 || hasMore)" class="staff-record-meta">
-    This filter applies to the current page. Use the page controls to view more.
-  </p>
   <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Cases and tickets pages"><button class="secondary" :disabled="page === 1 || loading" @click="load(page - 1)">Previous</button><span>Page {{ page }}</span><button class="secondary" :disabled="!hasMore || loading" @click="load(page + 1)">Next</button></nav>
   </SegmentedTabs>
   </div>

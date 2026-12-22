@@ -14,7 +14,7 @@ type Schedule = {
 type Run = {
   id: number; metric: string; branch: string; period_from: string; period_to: string; record_count: number; email_state: string
 }
-type Data = { schedules: Schedule[]; runs: Run[]; branches: { id: number; name: string }[]; metrics: Record<string, string>; email_available: boolean }
+type Data = { has_more: boolean; schedules: Schedule[]; runs: Run[]; branches: { id: number; name: string }[]; metrics: Record<string, string>; email_available: boolean }
 const path = '/api/v1/report-schedules'
 const data = ref<Data>()
 const draft = ref({ branch_id: undefined as number | undefined, metric: '', frequency: 'weekly', channel: 'in_app' })
@@ -33,13 +33,27 @@ const scheduleViews = [{ key: 'pending', title: 'Pending approval' }, { key: 'ap
 const scheduleTabs = scheduleViews.map(view => ({ id: view.key, label: view.title }))
 function selectSchedule(id: string) {
   const view = scheduleViews.find(item => item.key === id)
-  if (view) scheduleView.value = view.key
+  if (view && !busy.value) void browse(view.key, 1)
 }
 const scheduleView = ref<(typeof scheduleViews)[number]['key']>('pending')
 const visibleSchedules = computed(() => data.value?.schedules.filter(schedule => schedule.state === scheduleView.value) ?? [])
 
-async function load() {
-  data.value = (await api.get<Data>(path)).data
+const page = ref(1)
+async function load(view = scheduleView.value, target = 1) {
+  const result = await api.get<Data>(path, { params: { view, page: target } })
+  data.value = result.data
+  scheduleView.value = view
+  page.value = target
+}
+
+async function browse(view: typeof scheduleView.value, target: number) {
+  busy.value = true
+  error.value = ''
+  try { await load(view, target) } catch (failure) {
+    error.value = caseError(failure, 'Report schedules could not be loaded.')
+  } finally {
+    busy.value = false
+  }
 }
 
 async function perform(task: () => Promise<unknown>, message = '') {
@@ -56,14 +70,7 @@ async function perform(task: () => Promise<unknown>, message = '') {
     busy.value = false
   }
 }
-onMounted(async () => {
-  busy.value = true
-  try { await load() } catch (failure) {
-    error.value = caseError(failure, 'Report schedules could not be loaded.')
-  } finally {
-    busy.value = false
-  }
-})
+onMounted(() => browse(scheduleView.value, 1))
 
 function create() {
   return perform(async () => {
@@ -126,7 +133,7 @@ function decide(id: number, action: 'approve' | 'disable') {
     <SegmentedTabs variant="underline" label="Scheduled report views" :model-value="scheduleView" :tabs="scheduleTabs" @update:model-value="selectSchedule">
     <section v-if="scheduleView !== 'runs'" class="panel structure-editor schedule-results" aria-labelledby="report-schedule-heading">
       <h2 id="report-schedule-heading" :class="{ 'sr-only': !visibleSchedules.length }">Report schedules</h2>
-      <EmptyState v-if="!visibleSchedules.length" :title="!data.schedules.length ? 'No scheduled reports yet' : 'No schedules in this view.'" icon="chart"
+      <EmptyState v-if="!visibleSchedules.length" :title="'No schedules in this view.'" icon="chart"
         :description="scheduleView === 'pending' ? 'New schedules appear here until an independent reviewer approves them.' : 'Select another tab to see schedules in other stages.'">
         <template v-if="data.branches.length && !requestOpen && scheduleView === 'pending'" #actions>
           <Button icon="plus" @click="toggleRequest">Request a schedule</Button>
@@ -161,6 +168,11 @@ function decide(id: number, action: 'approve' | 'disable') {
       </ul>
     </section>
     </SegmentedTabs>
+    <nav v-if="page > 1 || data.has_more" class="button-row" aria-label="Scheduled report pages">
+      <button class="secondary" :disabled="busy || page === 1" @click="browse(scheduleView, page - 1)">Previous</button>
+      <span role="status">Page {{ page }}</span>
+      <button class="secondary" :disabled="busy || !data.has_more" @click="browse(scheduleView, page + 1)">Next</button>
+    </nav>
   </template>
 </template>
 

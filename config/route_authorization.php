@@ -137,6 +137,7 @@ return [
             'PUT api/v1/organisation/settings',
             'GET|HEAD api/v1/organisation/templates',
             'GET|HEAD api/v1/staff',
+            'POST api/v1/staff/directory',
             'POST api/v1/staff',
             'POST api/v1/staff/bulk',
             'DELETE api/v1/staff/grants/{grant}',
@@ -228,6 +229,7 @@ return [
         ]],
         ['ability' => 'ticket.view | ticket.view_assigned', 'scope' => 'department', 'routes' => [
             'GET|HEAD api/v1/tickets',
+            'POST api/v1/tickets/deadline-summary',
             'GET|HEAD api/v1/tickets/{reference}',
             'GET|HEAD api/v1/tickets/{reference}/attachments',
             'GET|HEAD api/v1/tickets/{reference}/attachments/{attachment}/download',
