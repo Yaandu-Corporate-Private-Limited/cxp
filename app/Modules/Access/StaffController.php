@@ -20,12 +20,67 @@ class StaffController
 {
     public function index(Request $request, StaffRoleCatalogue $catalogue): JsonResponse
     {
+        return $this->listing($request, $catalogue, null);
+    }
+
+    public function directory(Request $request, StaffRoleCatalogue $catalogue): JsonResponse
+    {
+        $filters = $request->validate([
+            'page' => ['required', 'integer', 'min:1'],
+            'search' => ['nullable', 'string', 'max:254'],
+            'status' => ['nullable', Rule::in(['Active', 'Inactive', 'Invited'])],
+            'selected' => ['nullable', 'integer', 'min:1'],
+            'metadata' => ['sometimes', 'boolean'],
+            'delegates' => ['sometimes', 'boolean'],
+        ]);
+        if ($filters['delegates'] ?? false) {
+            return response()->json(['data' => User::query()->where('active', true)->orderBy('name')->get(['id', 'name'])]);
+        }
+
+        return $this->listing($request, $catalogue, $filters);
+    }
+
+    private function listing(Request $request, StaffRoleCatalogue $catalogue, ?array $filters): JsonResponse
+    {
+        $invite = 'exists (select 1 from staff_invitations where staff_invitations.user_id = users.id)';
+        $users = User::query()->select(['id', 'name', 'email', 'active', 'is_administrator'])
+            ->selectRaw($invite.' as invitation_pending')->withCasts(['invitation_pending' => 'boolean']);
+        $query = (clone $users)->orderBy('name')->orderBy('id');
+        $grants = DB::table('staff_grants')->whereNull('revoked_at');
+        $extra = [];
+        if ($filters !== null) {
+            if ($filters['status'] ?? null) {
+                if ($filters['status'] === 'Invited') {
+                    $query->whereRaw($invite);
+                } else {
+                    $query->whereRaw('not '.$invite)->where('active', $filters['status'] === 'Active');
+                }
+            }
+            if (($filters['search'] ?? '') !== '') {
+                $term = '%'.strtr(Str::lower($filters['search']), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+                $query->where(fn ($where) => $where->whereRaw("lower(name) like ? escape '!'", [$term])
+                    ->orWhereRaw("lower(email) like ? escape '!'", [$term]));
+            }
+            $page = $query->paginate(10, ['*'], 'page', $filters['page']);
+            $data = $page->items();
+            $ids = $page->getCollection()->pluck('id');
+            $selected = isset($filters['selected']) ? $users->find($filters['selected']) : null;
+            $extra = ['total' => $page->total(), 'selected' => $selected];
+            if ($filters['metadata'] ?? false) {
+                $extra['role_counts'] = (clone $grants)->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                    ->groupBy('role')->selectRaw('role, count(*) as total')->pluck('total', 'role');
+            }
+            $grants->whereIn('user_id', $selected ? $ids->push($selected->id) : $ids);
+        } else {
+            $data = $query->get();
+        }
+        $payload = $extra + ['data' => $data, 'grants' => $grants->orderBy('id')->get()];
+        if ($filters !== null && ! ($filters['metadata'] ?? false)) {
+            return response()->json($payload);
+        }
         $roles = collect($catalogue->definitions());
 
-        return response()->json([
-            'data' => User::query()->select(['id', 'name', 'email', 'active', 'is_administrator'])
-                ->selectRaw('exists (select 1 from staff_invitations where staff_invitations.user_id = users.id) as invitation_pending')
-                ->withCasts(['invitation_pending' => 'boolean'])->orderBy('name')->get(),
+        return response()->json($payload + [
             'roles' => $roles->map(fn (array $role) => $role['scope']),
             'permissions' => $roles->map(fn (array $role) => $role['permissions']),
             'custom_roles' => $roles->filter(fn (array $role, string $key): bool => isset($role['name']) && ! array_key_exists($key, config('staff_roles'))),
@@ -36,7 +91,6 @@ class StaffController
             'editable_permissions' => $request->user()->is_administrator
                 ? $roles->map(fn (array $role, string $key): array => $catalogue->editablePermissions($key, $role['scope']))
                 : [],
-            'grants' => DB::table('staff_grants')->whereNull('revoked_at')->orderBy('id')->get(),
         ]);
     }
 

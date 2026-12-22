@@ -22,8 +22,7 @@ const props = defineProps<{ name: string; mobile: boolean; branch?: string; bran
 type Metric = { key: string; label: string; count: number }
 type WorkCase = { reference: string; title: string; priority: string }
 type Feedback = { reference: string; preview: string; priority: string; source: string; created_at: string }
-type TicketBrief = { branch_id: number; title: string; assignee: string | null; can_assign: boolean; status: string }
-type Timer = { state: string; due_at: string | null; escalation_level: number }
+type TicketBrief = { reference: string; title: string; assignee: string | null; can_assign: boolean; status: string; level: number; milestones: number }
 type Deadline = { reference: string; title: string; department: string; assignee: string | null; canAssign: boolean; level: number; milestones: number }
 
 const scope = { branch_id: props.branchId }
@@ -92,25 +91,23 @@ async function deadlineCandidates() {
 
 async function loadDeadlines() {
   const candidates = await deadlineCandidates()
-  const visible: Deadline[] = []
-  for (let start = 0; start < candidates.length && visible.length < 4; start += 4) {
-    const rows = await Promise.allSettled(candidates.slice(start, start + 4).map(async ({ reference, department }) => {
-      const [{ data: detail }, { data: workflow }] = await Promise.all([
-        api.get<{ data: TicketBrief }>('/api/v1/tickets/' + reference),
-        api.get<{ timers: Timer[] }>('/api/v1/tickets/' + reference + '/sla'),
-      ])
-      const breached = workflow.timers.filter(timer => timer.state === 'running' && timer.due_at && Date.parse(timer.due_at) <= Date.now())
-      const ticket = detail.data
-      if ((props.branchId && ticket.branch_id !== props.branchId) || !breached.length || ticket.status === 'resolved') return null
-      return {
-        reference, title: ticket.title, department, assignee: ticket.assignee,
-        canAssign: ticket.can_assign && !ticket.assignee && isAssignable(ticket.status),
-        level: Math.max(...breached.map(timer => timer.escalation_level)), milestones: breached.length,
-      }
-    }))
-    if (rows.some(row => row.status === 'rejected')) errors.value.push('deadline-details')
-    for (const row of rows) if (row.status === 'fulfilled' && row.value) visible.push(row.value)
+  if (!candidates.length) {
+    deadlines.value = []
+    return
   }
+  const { data } = await api.post<{ data: TicketBrief[] }>('/api/v1/tickets/deadline-summary', {
+    ...scope, references: candidates.map(row => row.reference),
+  })
+  const byReference = new Map(data.data.map(row => [row.reference, row]))
+  const visible = candidates.flatMap(({ reference, department }) => {
+    const ticket = byReference.get(reference)
+    if (!ticket) return []
+    return [{
+      reference, title: ticket.title, department, assignee: ticket.assignee,
+      canAssign: ticket.can_assign && !ticket.assignee && isAssignable(ticket.status),
+      level: ticket.level, milestones: ticket.milestones,
+    }]
+  })
   deadlines.value = visible.slice(0, 4)
     .sort((a, b) => b.level - a.level || b.milestones - a.milestones)
 }
@@ -124,14 +121,14 @@ watch(() => props.mobile, mobile => {
 }, { immediate: true })
 
 onMounted(() => {
-  void api.get<{ data: Feedback[]; intake_branches: number[] }>('/api/v1/feedback', { params: scope })
+  void api.get<{ data: Feedback[]; intake_branches: number[] }>('/api/v1/feedback', { params: { ...scope, per_page: 4 } })
     .then(({ data }) => { feedback.value = data.data.slice(0, 4); canIntake.value = data.intake_branches.length > 0 })
     .catch(() => errors.value.push('feedback'))
-  void api.get<{ data: WorkCase[]; create_branches: number[] }>('/api/v1/cases', { params: { ...scope, mine: 1, status: 'open' } })
+  void api.get<{ data: WorkCase[]; create_branches: number[] }>('/api/v1/cases', { params: { ...scope, mine: 1, status: 'open', per_page: 4 } })
     .then(({ data }) => { cases.value = data.data.slice(0, 4); canCreate.value = data.create_branches.length > 0 })
     .catch(() => errors.value.push('cases'))
   void loadDeadlines().catch(() => errors.value.push('deadlines'))
-  if (props.canViewReports) void api.get<{ filters: { from: string; to: string }; metrics: Metric[] }>('/api/v1/reports', { params: scope })
+  if (props.canViewReports) void api.get<{ filters: { from: string; to: string }; metrics: Metric[] }>('/api/v1/reports', { params: { ...scope, workspace: 1 } })
     .then(({ data }) => { period.value = data.filters; metrics.value = data.metrics })
     .catch(() => errors.value.push('reports'))
 })
@@ -186,7 +183,7 @@ onMounted(() => {
           </CardHeader>
           <DataTable label="Tickets with breached deadlines" :columns="columns" :rows="deadlines ?? []" :row-key="row => row.reference"
             :row-label="row => row.title" :loading="!deadlines && !errors.includes('deadlines')"
-            :error="errors.includes('deadlines') ? 'Notices could not be loaded.' : undefined">
+            :error="errors.includes('deadlines') ? 'Ticket deadlines could not be loaded.' : undefined">
             <template #loading><span class="sr-only">Loading notices…</span><span class="staff-skeleton" aria-hidden="true"></span></template>
             <template #empty><EmptyState title="No breached tickets to display" icon="check" /></template>
             <template #cell="{ row, column }">
@@ -202,7 +199,7 @@ onMounted(() => {
               <RouterLink v-else-if="row.canAssign" class="ui-button ui-button--primary" :to="{ path: '/casework', query: { ticket: row.reference, section: 'assignment' } }">Assign</RouterLink>
             </template>
           </DataTable>
-          <p v-if="errors.includes('deadline-details')" role="alert">Some ticket deadlines could not be loaded.</p>
+
           <footer class="staff-workday-footer">
             <RouterLink :to="{ path: '/casework', query: { view: 'tickets', mine: '1', active: '1' } }">View my tickets →</RouterLink>
           </footer>

@@ -78,7 +78,7 @@ class ScopedRouteDenyMatrixTest extends TestCase
         $values = ['collection' => null, 'feedback' => $feedbackReference, 'case' => $caseReference, 'ticket' => $ticketReference, 'branch' => (string) $branch, 'department' => (string) $department];
         [$resource, $payload] = $entry;
         $payload = array_replace($payload, array_intersect_key([
-            'owner_id' => $owner->id, 'department_id' => $department, 'depends_on' => $requiredReference,
+            'references' => [$ticketReference], 'owner_id' => $owner->id, 'department_id' => $department, 'depends_on' => $requiredReference,
         ], $payload));
         $url = self::path(strtr($template, ['{attachment}' => $attachment, '{required}' => $requiredReference]), $values[$resource]);
         $neighbor = DB::table('departments')->insertGetId(['branch_id' => $branch, 'name' => 'Synthetic neighbor', 'code' => 'neighbor']);
@@ -194,6 +194,7 @@ class ScopedRouteDenyMatrixTest extends TestCase
         return [
             'GET api/v1/cases' => ['collection', []],
             'GET api/v1/tickets' => ['collection', []],
+            'POST api/v1/tickets/deadline-summary' => ['collection', ['references' => []]],
             'GET api/v1/feedback' => ['collection', []],
             'GET api/v1/feedback/{reference}' => ['feedback', []],
             'GET api/v1/feedback/{reference}/attachment/download' => ['feedback', []],

@@ -110,7 +110,7 @@ async function load(targetPage = 1) {
 
 onMounted(async () => {
   try {
-    branches.value = (await api.get('/api/v1/organisation/structure')).data.branches
+    branches.value = (await api.get('/api/v1/organisation/structure', { params: { options: 'branches' } })).data.branches
     await load()
     if (typeof route.query.record === 'string' && /^[0-9A-Z]{26}$/.test(route.query.record)) await open(route.query.record)
   } catch (failure) {

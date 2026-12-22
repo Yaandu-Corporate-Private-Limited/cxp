@@ -19,8 +19,10 @@ class NoticeController
     public function index(Request $request, StaffAccess $access, TicketController $tickets, CaseController $cases, InboxController $inbox): JsonResponse
     {
         abort_unless($access->verified($request->user()), 403);
-        $rows = $this->visible($request, $tickets, $access)->orderByDesc('id')->limit(50)
-            ->get(['id', 'ticket_id', 'message', 'template', 'created_at', 'read_at', 'event_key']);
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
+        $page = $this->visible($request, $tickets, $access)->orderByDesc('id')
+            ->simplePaginate(50, ['id', 'ticket_id', 'message', 'template', 'created_at', 'read_at', 'event_key']);
+        $rows = $page->getCollection();
         $work = $tickets->scope($request)->whereIn('ticket.id', $rows->pluck('ticket_id'))
             ->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->join('cases', 'cases.id', '=', 'ticket.case_id')
@@ -66,7 +68,7 @@ class NoticeController
             return $row;
         });
 
-        return response()->json(['data' => $rows]);
+        return response()->json(['data' => $rows, 'has_more' => $page->hasMorePages()]);
     }
 
     public function read(Request $request, int $notice, StaffAccess $access, TicketController $tickets): JsonResponse

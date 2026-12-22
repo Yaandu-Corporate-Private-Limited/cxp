@@ -16,6 +16,8 @@ paths:
         '503': {description: Dependencies unavailable}
   /api/v1/staff/me:
     get:
+      parameters:
+        - {name: navigation, in: query, schema: {type: integer, enum: [0, 1]}, description: Include active structure-visible branches for verified staff}
       summary: Read the current staff identity and session capabilities
       security: [{staffSession: []}]
       responses:

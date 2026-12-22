@@ -6,6 +6,9 @@ security: [{staffSession: []}]
 paths:
   /api/v1/report-schedules:
     get:
+      parameters:
+        - {name: view, in: query, schema: {type: string, enum: [pending, approved, disabled, runs]}, description: Limit the result to one schedule state or owned run history}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}, description: Each selected view returns 25 rows and has_more}
       summary: Read scoped schedules and the signed-in owner's recent report runs
       responses:
         '200': {description: Schedule metadata, eligible branches, metrics, email availability and personal aggregate snapshots}

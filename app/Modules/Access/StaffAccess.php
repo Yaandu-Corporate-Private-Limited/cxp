@@ -104,7 +104,19 @@ class StaffAccess
 
     private function grants(User $user, string $permission): Collection
     {
-        return $this->grantQuery($permission)->where('grant.user_id', $user->id)->get(['grant.branch_id', 'grant.department_id']);
+        $request = request();
+        $key = self::class.'.'.$user->id.'.'.$permission;
+        $read = $request->isMethod('GET') && $request->route() !== null;
+        if ($read && $request->attributes->has($key)) {
+            return $request->attributes->get($key);
+        }
+
+        $grants = $this->grantQuery($permission)->where('grant.user_id', $user->id)->get(['grant.branch_id', 'grant.department_id']);
+        if ($read) {
+            $request->attributes->set($key, $grants);
+        }
+
+        return $grants;
     }
 
     private function grantQuery(string|array $permission): Builder

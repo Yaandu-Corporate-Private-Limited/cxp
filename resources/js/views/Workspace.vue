@@ -52,7 +52,7 @@ const previewAccent = computed(() => {
   return colour && /^#[0-9a-f]{6}$/i.test(colour) ? colour : getComputedStyle(document.documentElement).getPropertyValue('--staff-accent').trim()
 })
 const settingsOptions = ref<SettingsOptions | null>(null)
-const timezone = computed(() => settings.value?.timezone)
+const timezone = computed(() => settings.value?.timezone ?? session.staff?.branding.timezone)
 const displayZone = computed(() => timezone.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
 provide(staffTimezone, timezone)
 const theme = computed(() => accentTheme(session.staff?.branding.accent_colour))
@@ -74,6 +74,7 @@ const systemNavigationActive = computed(() => systemPages.includes(page.value))
 const error = ref('')
 const notice = ref('')
 const loaded = ref(false)
+const workspaceRequest = new AbortController()
 const busy = ref(false)
 const mainContent = ref<HTMLElement>()
 const staffNavigation = ref<HTMLElement>()
@@ -91,13 +92,13 @@ const branchName = computed(() => permittedBranches.value.find(branch => branch.
 const branchStorageKey = computed(() => 'yaandu.staff.branch.' + session.staff?.id)
 const singleBranch = computed(() => branchName.value ?? (permittedBranches.value.length === 1 ? permittedBranches.value[0]?.name : undefined))
 
-watch([branchScope, () => !guided.value && session.staff?.verified && session.staff.canViewReports], ([branch, allowed], _, onCleanup) => {
+watch([branchScope, () => loaded.value && !guided.value && session.staff?.verified && session.staff.canViewReports], ([branch, allowed], _, onCleanup) => {
   performance.value = undefined
   if (!allowed) return
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   void api.get<WorkdayPerformance>('/api/v1/role-dashboards', {
-    params: { branch_id: branch }, signal: controller.signal,
+    params: { branch_id: branch, navigation: 1 }, signal: controller.signal,
   }).then(({ data }) => {
     if (!controller.signal.aborted) performance.value = data
   }).catch(() => { /* Optional navigation counts remain hidden when unavailable. */ })
@@ -125,7 +126,7 @@ const breadcrumbs: Record<string, string> = {
 }
 const breadcrumb = computed(() => page.value === '/casework' ? (ticketsSelected.value ? 'Tickets' : 'Cases') : breadcrumbs[page.value])
 const noticeFeed = provideWorkflowNotices()
-const unreadIds = computed(() => noticeFeed.notices.value.filter(item => !item.read_at).map(item => item.id))
+const unreadIds = computed(() => noticeFeed.recent.value.filter(item => !item.read_at).map(item => item.id))
 const hasUnread = computed(() => unreadIds.value.length > 0)
 const recentNotices = ref<HTMLElement>()
 function closeNotices() {
@@ -200,20 +201,18 @@ onMounted(async () => {
   mobile.addEventListener('change', syncNavigation)
   document.addEventListener('visibilitychange', refreshUnread)
   try {
-    await session.load()
+    await session.load(workspaceRequest.signal)
+    if (workspaceRequest.signal.aborted) return
     if (session.staff?.verified) {
       void refreshUnread()
       noticePoll = window.setInterval(refreshUnread, 60_000)
-      void api.get<{ branches: { id: number; name: string; active: boolean }[] }>('/api/v1/organisation/structure')
-        .then(({ data }) => {
-          branches.value = data.branches
-          const saved = Number(sessionStorage.getItem(branchStorageKey.value))
-          if (permittedBranches.value.some(branch => branch.id === saved)) branchScope.value = saved
-        })
-        .catch(() => { branches.value = [] })
+      branches.value = session.staff.branches ?? []
+      const saved = Number(sessionStorage.getItem(branchStorageKey.value))
+      if (permittedBranches.value.some(branch => branch.id === saved)) branchScope.value = saved
     }
-    if (session.staff?.verified && session.staff.canManageOrganisation) {
-      const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
+    loaded.value = true
+    if (page.value === '/settings' && session.staff?.verified && session.staff.canManageOrganisation) {
+      await api.get<SettingsResponse>('/api/v1/organisation/settings', { signal: workspaceRequest.signal }).then(({ data }) => {
         savedSettings.value = { ...data.data }
         settings.value = data.data
         settingsOptions.value = data.options
@@ -222,21 +221,19 @@ onMounted(async () => {
           settings.value.industry = industry
         }
       })
-      if (page.value === '/settings') await loadSettings
-      else void loadSettings.catch(() => undefined)
     }
   } catch (failure) {
+    if (workspaceRequest.signal.aborted) return
     if ((failure as { response?: { status?: number } }).response?.status === 401) {
       await router.replace('/login')
     } else {
       error.value = 'The workspace could not be loaded. Refresh to try again.'
     }
-  } finally {
-    loaded.value = true
   }
 })
 
 onUnmounted(() => {
+  workspaceRequest.abort()
   desktop.removeEventListener('change', syncNavigation)
   mobile.removeEventListener('change', syncNavigation)
   document.removeEventListener('visibilitychange', refreshUnread)
@@ -479,9 +476,9 @@ function revoke() {
               <button type="button" @click="noticeFeed.refresh(true)">Try again</button>
             </p>
             <p v-else-if="!noticeFeed.loaded.value" role="status">Loading notices…</p>
-            <p v-else-if="!noticeFeed.notices.value.length" role="status">No workflow notices.</p>
+            <p v-else-if="!noticeFeed.recent.value.length" role="status">No workflow notices.</p>
             <ul v-else class="record-list">
-              <li v-for="item in noticeFeed.notices.value.slice(0, 4)" :key="item.id">
+              <li v-for="item in noticeFeed.recent.value.slice(0, 4)" :key="item.id">
                 <RouterLink :to="item.ticket_reference ? { path: '/casework', query: { ticket: item.ticket_reference } } : '/workflow-notices'" @click="closeNotices">
                   <Icon :class="{ breached: item.template === 'sla_breached' }" :name="item.template === 'sla_breached' ? 'alert' : 'clock'" />
                   <span><strong v-if="!item.read_at" class="sr-only">Unread</strong>{{ item.message }}
@@ -504,10 +501,10 @@ function revoke() {
         </details>
       </header>
       <main id="content" ref="mainContent" tabindex="-1" :style="theme">
-        <p v-if="!loaded" role="status">Loading workspace…</p>
+        <p v-if="!loaded && !error" role="status">Loading workspace…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
-        <template v-if="session.staff">
+        <template v-if="loaded && session.staff">
           <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
             <RouterLink :to="{ path: '/setup', query: { mode: 'guided', step: route.query.setup } }">Return to guided setup</RouterLink>
           </p>

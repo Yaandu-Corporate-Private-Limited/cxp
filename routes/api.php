@@ -70,7 +70,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/staff/me', function (Request $request): array {
         $user = $request->user();
 
-        $branding = DB::table('organisation_settings')->where('id', 1)->first(['display_name', 'accent_colour', 'logo', 'font']);
+        $access = app(StaffAccess::class);
+        $verified = $access->verified($user);
+        $branding = DB::table('organisation_settings')->where('id', 1)->first(['display_name', 'accent_colour', 'logo', 'font', 'timezone']);
 
         return ['data' => [
             'id' => $user->id,
@@ -84,7 +86,11 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
             'canViewCapa' => app(StaffAccess::class)->allows($user, 'capa.view')
                 || app(StaffAccess::class)->scope($user, DB::table('departments'), 'branch_id', 'id', 'capa.view')->exists(),
             'canViewReports' => app(ReportQueries::class)->allowed($request),
-            'verified' => app(StaffAccess::class)->verified($user),
+            'verified' => $verified,
+            'branches' => $verified && $request->boolean('navigation')
+                ? $access->scope($user, DB::table('branches'), 'id', null, 'structure.view')
+                    ->where('active', true)->orderBy('name')->get(['id', 'name', 'active'])
+                : [],
             'preferred_locale' => $user->preferred_locale,
             'email_notifications' => $user->email_notifications,
             'mfaEnabled' => $user->hasEnabledTwoFactorAuthentication(),
@@ -193,6 +199,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::put('/cases/{reference}/responses/{response}', [CaseResponseController::class, 'transition'])->whereUlid('reference')->whereNumber('response');
     Route::get('/cases/{reference}/resolution-preview', [CaseResponseController::class, 'preview'])->whereUlid('reference');
     Route::post('/cases/{reference}/tickets', [TicketController::class, 'create'])->where('reference', '[0-9A-Z]{26}');
+    Route::post('/tickets/deadline-summary', [TicketController::class, 'deadlineSummary']);
     Route::get('/tickets', [TicketController::class, 'index']);
     Route::get('/tickets/{reference}', [TicketController::class, 'show'])->where('reference', '[0-9A-Z]{26}');
     Route::put('/tickets/{reference}/routing-decision', [TicketController::class, 'routingDecision'])->whereUlid('reference');
@@ -236,6 +243,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::put('/staff/preferences', [StaffController::class, 'preferences']);
     Route::middleware('can:manage-organisation')->group(function (): void {
         Route::get('/staff', [StaffController::class, 'index']);
+        Route::post('/staff/directory', [StaffController::class, 'directory']);
         Route::post('/staff', [StaffController::class, 'create'])->middleware('throttle:20,1');
         Route::post('/staff/bulk', [StaffController::class, 'bulkCreate'])->middleware('throttle:5,1');
         Route::delete('/staff/roles/{role}', [StaffController::class, 'deleteRole'])->where('role', '[a-z][a-z0-9_]{0,47}');

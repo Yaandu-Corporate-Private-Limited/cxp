@@ -13,7 +13,7 @@ import { useWorkflowNotices } from '../workflow-notices'
 
 const formatDate = useStaffDate()
 const session = useSession()
-const { notices, loaded, error, refresh, reading, markRead } = useWorkflowNotices()
+const { page, hasMore, paging, notices, loaded, error, refresh, reading, markRead } = useWorkflowNotices()
 const feed = ref<HTMLElement>()
 async function readNotices(ids: number[]) {
   const previous = document.activeElement
@@ -97,7 +97,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <PageHeader title="Workflow notices" description="Your latest 50 notices across permitted branches.">
+  <PageHeader title="Workflow notices" description="Up to 50 notices per page across permitted branches. Filters apply to this page.">
     <template #actions>
       <div class="view-switch" role="group" aria-label="Notice layout">
         <button type="button" :aria-pressed="!groupedView" @click="groupedView = false">List</button>
@@ -153,6 +153,11 @@ onUnmounted(() => {
         </section>
       </div>
     </SegmentedTabs>
+    <nav v-if="page > 1 || hasMore" class="button-row" aria-label="Workflow notice pages">
+      <button class="secondary" :disabled="paging || reading || page === 1" @click="refresh(true, page - 1)">Previous</button>
+      <span role="status">Page {{ page }}</span>
+      <button class="secondary" :disabled="paging || reading || !hasMore" @click="refresh(true, page + 1)">Next</button>
+    </nav>
   </section>
 </template>
 

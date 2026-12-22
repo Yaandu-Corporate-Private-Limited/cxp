@@ -128,6 +128,8 @@ paths:
         '200': {description: Escalation acknowledged}
   /api/v1/workflow-notices:
     get:
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}, description: Newest first in pages of 50 with has_more}
       summary: List the signed-in MFA-verified staff member's recent notices
       responses:
         '200': {description: Notice text for in-scope tickets and standalone notices. SLA notices include a milestone and escalation level (zero for reminders). The nullable ticket object includes the current status and pending owner or team. The nullable case and feedback objects contain linked record metadata only when visible under their respective access scopes. Executive escalations include a ticket reference only when separately authorized.}

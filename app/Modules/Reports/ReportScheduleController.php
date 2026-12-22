@@ -19,26 +19,35 @@ class ReportScheduleController
     {
         $user = $request->user();
         abort_unless($this->access->verified($user), 403);
-        $rows = $this->visible($request)->orderByDesc('schedule.id')->limit(100)
+        $input = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'view' => ['sometimes', Rule::in(['pending', 'approved', 'disabled', 'runs'])],
+        ]);
+        $view = $input['view'] ?? null;
+        $page = $this->visible($request)->orderByDesc('schedule.id')
+            ->when($view, fn (Builder $query) => $query->where('schedule.state', $view))
             ->join('branches as branch', 'branch.id', '=', 'schedule.branch_id')
             ->join('users as owner', 'owner.id', '=', 'schedule.user_id')
-            ->get(['schedule.id', 'schedule.user_id', 'schedule.branch_id', 'schedule.metric', 'schedule.frequency', 'schedule.channel', 'schedule.state', 'schedule.next_at', 'branch.name as branch', 'owner.name as owner'])
-            ->map(fn (object $row): array => [
-                ...(array) $row,
-                'next_at' => $row->next_at === null ? null : Carbon::parse($row->next_at, 'UTC')->toISOString(),
-                'mine' => (int) $row->user_id === $user->id,
-                'can_approve' => (int) $row->user_id !== $user->id && $this->access->allows($user, 'report.schedule.approve', $row->branch_id),
-            ]);
-        $runs = $rows->filter(fn (array $row) => $row['mine'] && $this->access->allows($user, 'report.schedule', $row['branch_id']))->pluck('id');
+            ->simplePaginate($view ? 25 : 100, ['schedule.id', 'schedule.user_id', 'schedule.branch_id', 'schedule.metric', 'schedule.frequency', 'schedule.channel', 'schedule.state', 'schedule.next_at', 'branch.name as branch', 'owner.name as owner']);
+        $rows = $page->getCollection()->map(fn (object $row): array => [
+            ...(array) $row,
+            'next_at' => $row->next_at === null ? null : Carbon::parse($row->next_at, 'UTC')->toISOString(),
+            'mine' => (int) $row->user_id === $user->id,
+            'can_approve' => (int) $row->user_id !== $user->id && $this->access->allows($user, 'report.schedule.approve', $row->branch_id),
+        ]);
+        $runs = $this->access->scope($user, DB::table('report_schedules')->where('user_id', $user->id),
+            'branch_id', departmentColumn: null, permission: 'report.schedule')->select('id');
+        $history = $view === null || $view === 'runs' ? DB::table('scheduled_report_runs as run')->join('report_schedules as schedule', 'schedule.id', '=', 'run.report_schedule_id')
+            ->join('branches as branch', 'branch.id', '=', 'schedule.branch_id')->where('branch.active', true)->whereIn('run.report_schedule_id', $runs)
+            ->orderByDesc('run.id')->simplePaginate($view ? 25 : 50, ['run.id', 'run.period_from', 'run.period_to', 'run.record_count', 'run.email_state', 'schedule.metric', 'branch.name as branch']) : null;
 
         return $this->json([
             'schedules' => $rows,
             'metrics' => collect($this->reports->metrics())->map(fn (array $definition) => $definition[0]),
             'email_available' => $this->reports->emailAvailable($user),
             'branches' => $this->access->scope($user, DB::table('branches'), 'id', departmentColumn: null, permission: 'report.schedule')->where('active', true)->orderBy('name')->get(['id', 'name']),
-            'runs' => DB::table('scheduled_report_runs as run')->join('report_schedules as schedule', 'schedule.id', '=', 'run.report_schedule_id')
-                ->join('branches as branch', 'branch.id', '=', 'schedule.branch_id')->where('branch.active', true)->whereIn('run.report_schedule_id', $runs)
-                ->orderByDesc('run.id')->limit(50)->get(['run.id', 'run.period_from', 'run.period_to', 'run.record_count', 'run.email_state', 'schedule.metric', 'branch.name as branch']),
+            'runs' => $history?->items() ?? [],
+            'has_more' => $view === 'runs' ? $history->hasMorePages() : $page->hasMorePages(),
         ]);
     }
 
