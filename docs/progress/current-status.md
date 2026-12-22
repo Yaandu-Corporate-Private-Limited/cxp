@@ -4,6 +4,8 @@
 
 ## Built and verified
 
+22 December 2026 · [Organisation onboarding and ongoing configuration](../qa/organisation-onboarding.md) separated and verified on the local preview.
+
 - The committed baseline includes scoped staff roles, first-party feedback and classification, cases and tickets, escalation, customer tracking and reports.
 - [Baseline evidence](baseline-20261210.md) lists the tested commit, commands, results, skips and classifier mismatches.
 - [Remediation R1](remediation-r1.md) records the route inventory, scoped access fixes and negative tests. The inventory covers 149 Sanctum routes and 41 reviewed exceptions. Foundation CI runs it through the Laravel feature suite. The final PostgreSQL suite passed 99 tests, and the focused A02 and concurrency run passed 25.

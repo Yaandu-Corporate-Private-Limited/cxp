@@ -1,0 +1,16 @@
+# Organisation onboarding and administration
+
+Decision · /setup is the administrator configuration overview in the normal portal. Guided mode requires an explicit action. Use the existing six core checks to show a resume action. Optional services do not block completion. No new stored completion flag, organisation provisioning, API, database or permission changes. Existing administrator links to a setup step open the overview unless guided mode is requested.
+
+During the combined administrator run, the dashboard and overview setup reads shared the notification template request counter. A template restore returned a rate-limit alert. Give the read-only setup endpoint its own per-user counter at the existing 30 requests per minute. Keep the organisation permission and the existing limits on writes.
+
+## Local verification · 22 December 2026
+
+Open Organisation → Configuration overview. Each of the eleven links opens an existing portal destination. Review organisation setup opens the guided review. With incomplete core checks, Resume setup targets the first missing requirement. A workflow or settings edit launched from guided mode includes a return link. Exit to configuration overview restores the portal. Delivery off represents the array and log email transports. This is configuration status only, not a delivery test.
+
+- Production bundle, npm run typecheck and npm test passed with 29 unit tests. The original literal warning colour failed the design-token test and was replaced by the shared warning token.
+- Tested the candidate files in an isolated dependency copy. On disposable PostgreSQL, vendor/bin/phpunit tests/Feature/{Operations,RouteAuthorizationInventory,ScopedRouteDenyMatrix}Test.php passed 139 tests with 3,514 assertions. Pint passed for the changed PHP files. Ruby parsed contracts/openapi/operations.yaml.
+- Ran Playwright via /tmp/orgqa/run-all using department-scope, organisation-setup, staff installation settings and visual-inventory. All 12 checks passed across 1440 × 900, 768 × 1024 and 390 × 844. Covered the administrator flow, keyboard focus, mobile reflow, 11 displayed configuration links and workflow navigation, setup return and exit, denied nonadministrator UI and authenticated 403. Used synthetic data, including controlled complete and incomplete setup responses. First run used a non-stateful API assertion and returned 401. Rechecked from the signed-in page. The final run also verified the template restore after separating setup reads.
+- Reviewed overview, workflow and reminder captures at each width. Browser verified that all nine masked gallery images decoded. Fixed the narrow-screen step list to align whole items.
+- Verified PostgreSQL and the session table before and after recreating only the local app with docker compose -f compose.yaml -f compose.preview.yaml up -d --no-deps --no-build --pull never app. Published assets with the manifest last. node scripts/check-local-ui.mjs matched 79 assets, five lazy routes and 42,771 entry gzip bytes. The live local setup URL required login at each width. Authenticated writes ran on synthetic installations only.
+- No shared data changes or external deployment. To revert this preview, restore the pre-onboarding app tag yaandu-cx-app:pre-onboarding and previous frontend manifest together.

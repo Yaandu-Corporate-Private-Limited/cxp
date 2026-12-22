@@ -87,6 +87,16 @@ class OperationsTest extends TestCase
         $this->artisan('yaandu:health')->expectsOutput('database unavailable')->assertFailed();
     }
 
+    public function test_setup_reads_have_a_separate_administrator_rate_limit(): void
+    {
+        $this->signIn(User::factory()->create(['is_administrator' => true]));
+        for ($request = 0; $request < 30; $request++) {
+            $this->getJson('/api/v1/operations/setup')->assertOk();
+        }
+        $this->getJson('/api/v1/operations/setup')->assertTooManyRequests();
+        $this->getJson('/api/v1/notification-templates')->assertOk();
+    }
+
     public function test_operations_require_verified_administration_and_redact_audit_payloads(): void
     {
         $base = '/api/v1/operations/';

@@ -145,9 +145,10 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/reports/comparison/{metric}', [ReportController::class, 'comparison'])->where('metric', '[a-z_]+')->middleware('throttle:30,1')->middleware(RequireEditionFeature::class.':report_comparisons');
     Route::get('/reports/{metric}', [ReportController::class, 'detail'])->where('metric', '[a-z_]+')->middleware('throttle:60,1');
     Route::get('/reports/{metric}/export', [ReportController::class, 'export'])->where('metric', '[a-z_]+')->middleware('throttle:15,1');
+    Route::get('/operations/setup', [OperationsConsoleController::class, 'setup'])
+        ->can('manage-organisation')->middleware('throttle:30,1,organisation-setup');
     Route::prefix('operations')->middleware(['can:manage-organisation', 'throttle:30,1'])->group(function (): void {
         Route::get('/status', [OperationsConsoleController::class, 'status']);
-        Route::get('/setup', [OperationsConsoleController::class, 'setup']);
         Route::post('/reviews', [OperationsConsoleController::class, 'submitPolicy']);
         Route::put('/reviews/{review}', [OperationsConsoleController::class, 'decidePolicy'])->whereNumber('review');
         Route::post('/audit/export', [OperationsConsoleController::class, 'export'])->middleware('throttle:5,1,audit-export');
