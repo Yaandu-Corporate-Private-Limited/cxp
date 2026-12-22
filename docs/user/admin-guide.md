@@ -280,3 +280,19 @@ Each workflow notice shows when it was created. Linked ticket notices also show 
 ### Organisation profile and appearance
 
 In **Organisation settings**, administrators can save a logo, office address, website, contact email and phone. The logo accepts PNG, JPEG and WebP up to 256 KB and 2048 pixels per side. The staff workspace uses the selected accent and font. The default locale remains available for English and Tamil. Save settings to apply changes.
+
+### Console appearance and queues
+
+Organisation settings shows a live example of the display name, logo and accent. Save settings applies edits. Light accents are darkened behind white text. Inter is the default. Select Montserrat to retain the earlier typeface.
+
+On phones, Open my tickets filters for active assignments. A plus after the count means more tickets are available beyond the first page. Users with report access can follow deadline and assignment links. Add note opens the internal comment field in Activity and leaves submission to the user.
+
+The board groups the current page by workflow state. Open a ticket to change its state. Recognition filters also apply to the current page. Review the source and record a decision individually.
+
+### Configuration pages and queues
+
+Use the tabs in Organisation settings to reach branch records, taxonomy, AI configuration, retention and audit history. Classification and retention are read-only summaries. The industry choice in Guided setup opens the selected value in settings. Check it before saving. Apply branch templates separately.
+
+The notification bell opens the four most recent notices. All notices opens the queue. List shows individual notices and By ticket groups related work. Opening the preview does not mark a notice as read.
+
+In Casework, Escalation queue lists tickets on the current page with available running timers due within an hour or already overdue. Open the ticket to inspect the actual milestone and escalation. Pause or resume a deadline submits a request for review. Policy changes use a new workflow draft. Reporting users can open Customer validation and filter by decision status within the current reporting period.

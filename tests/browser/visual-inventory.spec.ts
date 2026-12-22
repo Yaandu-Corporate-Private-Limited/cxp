@@ -31,7 +31,7 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
   await page.getByLabel('Work email').fill('visual-' + testInfo.project.name + '@example.test')
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Verify your sign-in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Verify it’s you' })).toBeVisible()
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('authenticator.png') })
   await page.getByRole('button', { name: 'Use a recovery code' }).click()
   await page.getByLabel('Recovery code').fill('synthetic-visual-recovery')
@@ -41,7 +41,10 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
   for (const path of staffScreens) {
     const name = path.slice(1) || 'workspace'
     await page.goto(path)
-    await expect(page.locator('.staff-shell').getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
+    const navigation = path === '/setup'
+      ? page.getByRole('navigation', { name: 'Setup steps' })
+      : page.locator('.staff-shell').getByRole('navigation', { name: 'Breadcrumb' })
+    await expect(navigation).toBeVisible()
     const main = page.getByRole('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(main.getByRole('status').filter({ hasText: /^(Loading|Checking|Working on)/ })).toHaveCount(0)

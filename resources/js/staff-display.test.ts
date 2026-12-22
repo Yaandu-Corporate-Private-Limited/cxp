@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shortReference, staffDate } from './staff-display'
+import { metricShare, shortReference, staffDate, staffCount } from './staff-display'
 
 describe('staff display formatting', () => {
   it('formats a timestamp in the organisation timezone', () => {
@@ -17,4 +17,17 @@ describe('staff display formatting', () => {
     expect(shortReference('FB', reference)).toBe('FB-7ABCDZ')
     expect(shortReference('TKT', reference)).toBe('TKT-7ABCDZ')
   })
+})
+
+it('keeps zero and groups staff counts using Indian number formatting', () => {
+  expect(staffCount(0)).toBe('0')
+  expect(staffCount(123456)).toBe('1,23,456')
+})
+
+it('omits unavailable or inconsistent ratios but keeps a genuine zero numerator', () => {
+  expect(metricShare(0, 0)).toBeUndefined()
+  expect(metricShare(1, null)).toBeUndefined()
+  expect(metricShare(undefined, 3)).toBeUndefined()
+  expect(metricShare(4, 3)).toBeUndefined()
+  expect(metricShare(0, 3)).toEqual({ count: 0, total: 3 })
 })

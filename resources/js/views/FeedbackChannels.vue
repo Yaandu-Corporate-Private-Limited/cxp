@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../session'
 import { useStaffDate } from '../staff-display'
 import Icon from '../components/Icon.vue'
@@ -30,6 +30,18 @@ const branches = computed(() => data.value?.branches ?? [])
 const departments = computed(() => (data.value?.departments ?? []).filter(item => item.branch_id === branch.value))
 const link = computed(() => editing.value ? channelLink(editing.value) : '')
 const widgetCode = computed(() => editing.value?.kind === 'widget' ? '<iframe title="Share feedback" src="' + link.value + '" width="100%" height="840" loading="lazy"></iframe>' : '')
+
+const channelName = ref<HTMLInputElement>()
+async function newChannel() {
+  editing.value = null
+  qr.value = ''
+  name.value = website.value = error.value = notice.value = ''
+  branch.value = department.value = null
+  kind.value = 'qr'
+  retention.value = 180
+  await nextTick()
+  channelName.value?.focus()
+}
 
 function channelLink(channel: Channel) {
   return window.location.origin + '/feedback/' + (channel.kind === 'widget' ? 'widget' : 'channel') + '/' + channel.public_key
@@ -114,10 +126,13 @@ async function save() {
 
 <template>
   <header class="queue-heading">
-    <h1>Feedback channels</h1>
+    <div>
+      <h1>Feedback channels</h1>
+      <p class="feedback-caption">Manage QR codes and website widgets for collecting feedback.</p>
+    </div>
     <div class="button-row">
       <a class="secondary workspace-action" href="/feedback" target="_blank" rel="noopener">Open direct feedback form</a>
-      <button v-if="branches.length" type="button" class="primary" @click="editing = null; qr = ''">New channel</button>
+      <button v-if="branches.length" type="button" class="primary" :disabled="busy" @click="newChannel">New channel</button>
     </div>
   </header>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -126,18 +141,20 @@ async function save() {
   <template v-if="data">
     <div class="channel-workspace">
       <Card aria-label="Channels">
-        <CardHeader title="Channels" />
+        <CardHeader title="Channels">
+          <template #actions>{{ data.channels.filter(channel => channel.active).length }} active</template>
+        </CardHeader>
         <EmptyState v-if="!data.channels.length" title="No QR or widget channels are available." icon="qr" />
         <ul v-else class="staff-channel-list">
           <ListRow v-for="channel in data.channels" :key="channel.id" :selected="editing?.id === channel.id">
             <template #leading><span class="ui-icon-tile"><Icon :name="channel.kind === 'qr' ? 'qr' : 'inbox'" /></span></template>
-            <button type="button" class="text-button" :aria-pressed="editing?.id === channel.id" @click="select(channel)">{{ channel.name }}</button>
+            <button type="button" class="text-button" :disabled="busy" :aria-pressed="editing?.id === channel.id" @click="select(channel)">{{ channel.name }}</button>
             <small class="staff-record-meta">{{ channel.kind === 'qr' ? 'QR' : 'Widget' }} · {{ channel.retention_days }} days</small>
-            <StatusBadge :label="channel.active ? 'Active' : 'Disabled'" :tone="channel.active ? 'success' : 'neutral'" />
-            <template #trailing><div class="ui-actions">
+            <div class="ui-actions">
               <button v-if="channel.kind === 'qr'" type="button" class="secondary" :aria-label="'Download QR for ' + channel.name" @click="downloadQr(channel)">Download QR</button>
               <button type="button" class="secondary" :aria-label="'Copy link for ' + channel.name" @click="copyLink(channel)">Copy link</button>
-            </div></template>
+            </div>
+            <template #trailing><StatusBadge :label="channel.active ? 'Active' : 'Disabled'" :tone="channel.active ? 'success' : 'neutral'" /></template>
           </ListRow>
         </ul>
       </Card>
@@ -155,7 +172,7 @@ async function save() {
           <label class="check-label"><input v-model="editing.active" type="checkbox"> Channel active</label>
         </template>
         <div v-else class="task-fields">
-          <label>Channel name <input v-model="name" required maxlength="100"></label>
+          <label>Channel name <input ref="channelName" v-model="name" required maxlength="100"></label>
           <label>Source <select v-model="kind"><option value="qr">QR code</option><option value="widget">Website widget</option></select></label>
           <label>Branch
             <select v-model="branch" required @change="department = null"><option :value="null" disabled>Select a branch</option><option v-for="item in branches" :key="item.id" :value="item.id">{{ item.name }}</option></select>
@@ -171,7 +188,10 @@ async function save() {
             <input v-else v-model.number="retention" v-bind="control" type="number" min="1" max="365" required>
           </template>
         </FormField>
-        <button class="primary" :disabled="busy">{{ editing ? 'Save channel' : 'Create channel' }}</button>
+        <div class="ui-actions">
+          <button type="button" class="secondary" :disabled="busy" @click="newChannel">Cancel</button>
+          <button class="primary" :disabled="busy">{{ editing ? 'Save channel' : 'Create channel' }}</button>
+        </div>
       </form>
     </div>
   </template>
@@ -179,7 +199,12 @@ async function save() {
 
 <style scoped>
 .channel-workspace { display: grid; gap: .875rem; align-items: start; }
-@media (min-width: 1040px) {
+.channel-workspace > * { min-width: 0; }
+.channel-workspace form > .ui-actions { justify-content: flex-end; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .channel-workspace .task-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 768px) {
   .channel-workspace { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }
 </style>

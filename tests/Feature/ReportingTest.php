@@ -31,6 +31,8 @@ class ReportingTest extends TestCase
                 'ticket_id' => $ticket, 'cycle' => 1, 'milestone' => $milestone, 'state' => 'running', 'due_at' => now()->subMinute(),
             ]);
         }
+        $this->getJson('/api/v1/role-dashboards')->assertOk()->assertJsonPath('decision_count', 2);
+        $this->getJson('/api/v1/role-dashboards?branch_id='.$branch)->assertOk()->assertJsonPath('decision_count', 1);
         $metrics = $this->getJson('/api/v1/reports')->assertOk()
             ->assertJsonPath('response_coverage.decided', 2)->assertJsonPath('response_coverage.eligible', 3)
             ->assertJsonPath('response_coverage.percentage', 66.7)
@@ -221,7 +223,7 @@ class ReportingTest extends TestCase
     public function test_role_dashboard_presets_respect_branch_and_assigned_ticket_scope(): void
     {
         [$north, $department, , $ticket] = $this->records('North');
-        $this->records('South');
+        [$south] = $this->records('South');
         $manager = User::factory()->create();
         $this->grant($manager->id, 'branch_manager', $north);
         $this->signIn($manager);
@@ -230,6 +232,8 @@ class ReportingTest extends TestCase
             ->assertJsonCount(1, 'roles')->json('metrics');
         $this->assertSame(1, collect($northDashboard)->firstWhere('key', 'cases_open')['count']);
         $this->getJson($route.'?role=executive_management')->assertNotFound();
+        $outside = $this->getJson($route.'?branch_id='.$south)->assertOk()->assertJsonPath('decision_count', null);
+        $this->assertSame(0, collect($outside->json('metrics'))->sum('count'));
 
         $worker = User::factory()->create();
         $this->grant($worker->id, 'department_executive', $north, $department);
@@ -241,7 +245,10 @@ class ReportingTest extends TestCase
 
         $this->signIn(User::factory()->create(['is_administrator' => true]));
         $this->getJson($route)->assertOk()->assertJsonCount(6, 'roles')
-            ->assertJsonPath('selected', 'executive_management');
+            ->assertJsonPath('selected', 'executive_management')->assertJsonPath('decision_count', 0);
+        $scoped = $this->getJson($route.'?branch_id='.$north)->assertOk()->json('metrics');
+        $this->assertSame(1, collect($scoped)->firstWhere('key', 'cases_open')['count']);
+        $this->getJson($route.'?branch_id=0')->assertUnprocessable();
         $this->getJson($route.'?role=quality_assurance_manager')->assertOk()->assertJsonPath('metrics.0.key', 'tickets_verification');
     }
 

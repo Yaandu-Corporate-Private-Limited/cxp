@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../session'
 import { label } from '../casework/types'
-import { feedbackSourceIcon, priorityTone, shortReference, useStaffDate } from '../staff-display'
+import { feedbackSourceIcon, metricShare, priorityTone, shortReference, useStaffDate } from '../staff-display'
+import DailyWorkActions from './DailyWorkActions.vue'
 import Icon from './Icon.vue'
 import { useWorkflowNotices } from '../workflow-notices'
 import { type Tone } from './staff-ui/types'
@@ -17,17 +18,19 @@ import PageHeader from './staff-ui/PageHeader.vue'
 import Ring from './staff-ui/Ring.vue'
 import StatusBadge from './staff-ui/StatusBadge.vue'
 
-const props = defineProps<{ name: string; branch?: string; canViewReports: boolean }>()
+const props = defineProps<{ name: string; mobile: boolean; branch?: string; branchId?: number; canViewReports: boolean }>()
 type Metric = { key: string; label: string; count: number }
 type WorkCase = { reference: string; title: string; priority: string }
 type Feedback = { reference: string; preview: string; priority: string; source: string; created_at: string }
-type TicketBrief = { title: string; assignee: string | null; can_assign: boolean; status: string }
+type TicketBrief = { branch_id: number; title: string; assignee: string | null; can_assign: boolean; status: string }
 type Timer = { state: string; due_at: string | null; escalation_level: number }
 type Deadline = { reference: string; title: string; department: string; assignee: string | null; canAssign: boolean; level: number; milestones: number }
 
+const scope = { branch_id: props.branchId }
 const noticeFeed = useWorkflowNotices()
 const formatDate = useStaffDate()
 const feedback = ref<Feedback[]>()
+const assignedCount = ref<string>()
 const cases = ref<WorkCase[]>()
 const deadlines = ref<Deadline[]>()
 const metrics = ref<Metric[]>()
@@ -49,22 +52,27 @@ const greeting = computed(() => {
   return 'Good evening'
 })
 const currentDate = computed(() => formatDate(new Date().toISOString()).split(',')[0])
-const dashboardCards = computed(() => cards.flatMap(card => {
+const availableCards = computed(() => cards.flatMap(card => {
   const metric = metrics.value?.find(item => item.key === card.key)
   return metric ? [{ ...card, ...metric }] : []
 }))
+const ticketReports = computed(() => availableCards.value.filter(card => card.key.startsWith('tickets_')))
+const dashboardCards = computed(() => props.mobile
+  ? availableCards.value.filter(card => !ticketReports.value.includes(card))
+  : availableCards.value)
 const onTime = computed(() => {
   const open = metrics.value?.find(item => item.key === 'tickets_open')?.count
   const overdue = metrics.value?.find(item => item.key === 'tickets_overdue')?.count
-  return open && overdue !== undefined && overdue <= open ? { count: open - overdue, open } : undefined
+  const share = metricShare(overdue, open)
+  return share && { count: share.total - share.count, open: share.total }
 })
 const isAssignable = (status: string) => ['open', 'acknowledged', 'in_progress', 'action_in_progress'].includes(status)
 
 async function deadlineCandidates() {
   if (props.canViewReports) {
     try {
-      const { data } = await api.get<{ data: { reference: string; department: string; destination: unknown }[] }>('/api/v1/reports/tickets_overdue')
-      return data.data.filter(row => row.destination).slice(0, 4)
+      const { data } = await api.get<{ data: { reference: string; department: string; destination: unknown }[] }>('/api/v1/reports/tickets_overdue', { params: scope })
+      return [...new Map(data.data.filter(row => row.destination).map(row => [row.reference, row])).values()]
     } catch {
       // Direct ticket and SLA access is still available for candidates from notices.
     }
@@ -79,39 +87,51 @@ async function deadlineCandidates() {
       candidates.set(reference, { reference, department: notice.ticket.department, level: notice.sla.level })
     }
   }
-  return [...candidates.values()].sort((a, b) => b.level - a.level).slice(0, 4)
+  return [...candidates.values()].sort((a, b) => b.level - a.level)
 }
 
 async function loadDeadlines() {
   const candidates = await deadlineCandidates()
-  const rows = await Promise.allSettled(candidates.map(async ({ reference, department }) => {
-    const [{ data: detail }, { data: workflow }] = await Promise.all([
-      api.get<{ data: TicketBrief }>('/api/v1/tickets/' + reference),
-      api.get<{ timers: Timer[] }>('/api/v1/tickets/' + reference + '/sla'),
-    ])
-    const breached = workflow.timers.filter(timer => timer.state === 'running' && timer.due_at && Date.parse(timer.due_at) <= Date.now())
-    const ticket = detail.data
-    if (!breached.length || ticket.status === 'resolved') return null
-    return {
-      reference, title: ticket.title, department, assignee: ticket.assignee,
-      canAssign: ticket.can_assign && !ticket.assignee && isAssignable(ticket.status),
-      level: Math.max(...breached.map(timer => timer.escalation_level)), milestones: breached.length,
-    }
-  }))
-  if (rows.some(row => row.status === 'rejected')) errors.value.push('deadline-details')
-  deadlines.value = rows.flatMap(row => row.status === 'fulfilled' && row.value ? [row.value] : [])
+  const visible: Deadline[] = []
+  for (let start = 0; start < candidates.length && visible.length < 4; start += 4) {
+    const rows = await Promise.allSettled(candidates.slice(start, start + 4).map(async ({ reference, department }) => {
+      const [{ data: detail }, { data: workflow }] = await Promise.all([
+        api.get<{ data: TicketBrief }>('/api/v1/tickets/' + reference),
+        api.get<{ timers: Timer[] }>('/api/v1/tickets/' + reference + '/sla'),
+      ])
+      const breached = workflow.timers.filter(timer => timer.state === 'running' && timer.due_at && Date.parse(timer.due_at) <= Date.now())
+      const ticket = detail.data
+      if ((props.branchId && ticket.branch_id !== props.branchId) || !breached.length || ticket.status === 'resolved') return null
+      return {
+        reference, title: ticket.title, department, assignee: ticket.assignee,
+        canAssign: ticket.can_assign && !ticket.assignee && isAssignable(ticket.status),
+        level: Math.max(...breached.map(timer => timer.escalation_level)), milestones: breached.length,
+      }
+    }))
+    if (rows.some(row => row.status === 'rejected')) errors.value.push('deadline-details')
+    for (const row of rows) if (row.status === 'fulfilled' && row.value) visible.push(row.value)
+  }
+  deadlines.value = visible.slice(0, 4)
     .sort((a, b) => b.level - a.level || b.milestones - a.milestones)
 }
 
+watch(() => props.mobile, mobile => {
+  if (mobile && assignedCount.value === undefined) {
+    void api.get<{ data: unknown[]; has_more: boolean }>('/api/v1/tickets', { params: { ...scope, mine: 1, active: 1 } })
+      .then(({ data }) => { assignedCount.value = String(data.data.length) + (data.has_more ? '+' : '') })
+      .catch(() => { /* Keep the ticket link available without a count. */ })
+  }
+}, { immediate: true })
+
 onMounted(() => {
-  void api.get<{ data: Feedback[]; intake_branches: number[] }>('/api/v1/feedback')
+  void api.get<{ data: Feedback[]; intake_branches: number[] }>('/api/v1/feedback', { params: scope })
     .then(({ data }) => { feedback.value = data.data.slice(0, 4); canIntake.value = data.intake_branches.length > 0 })
     .catch(() => errors.value.push('feedback'))
-  void api.get<{ data: WorkCase[]; create_branches: number[] }>('/api/v1/cases', { params: { mine: 1, status: 'open' } })
+  void api.get<{ data: WorkCase[]; create_branches: number[] }>('/api/v1/cases', { params: { ...scope, mine: 1, status: 'open' } })
     .then(({ data }) => { cases.value = data.data.slice(0, 4); canCreate.value = data.create_branches.length > 0 })
     .catch(() => errors.value.push('cases'))
   void loadDeadlines().catch(() => errors.value.push('deadlines'))
-  if (props.canViewReports) void api.get<{ filters: { from: string; to: string }; metrics: Metric[] }>('/api/v1/reports')
+  if (props.canViewReports) void api.get<{ filters: { from: string; to: string }; metrics: Metric[] }>('/api/v1/reports', { params: scope })
     .then(({ data }) => { period.value = data.filters; metrics.value = data.metrics })
     .catch(() => errors.value.push('reports'))
 })
@@ -119,10 +139,9 @@ onMounted(() => {
 
 <template>
   <div class="staff-workday">
-    <PageHeader title="Staff workspace" :description="[greeting + ', ' + name, currentDate, branch].filter(Boolean).join(' · ')">
-      <template #actions>
-        <RouterLink v-if="canCreate" class="ui-button ui-button--secondary" :to="{ path: '/casework', query: { view: 'cases', create: '1' } }"><Icon name="plus" />Create case</RouterLink>
-        <RouterLink v-if="canIntake" class="ui-button ui-button--primary" :to="{ path: '/feedback-inbox', query: { record_new: '1' } }"><Icon name="plus" />Record feedback</RouterLink>
+    <PageHeader context="Staff workspace" :title="greeting + ', ' + name.split(' ')[0]" :description="[currentDate, branch].filter(Boolean).join(' · ')">
+      <template v-if="!mobile" #actions>
+        <DailyWorkActions :can-create="canCreate" :can-intake="canIntake" />
       </template>
     </PageHeader>
 
@@ -147,6 +166,18 @@ onMounted(() => {
       </li>
     </ul>
 
+    <section v-if="mobile" class="ui-card mobile-assigned">
+      <h2>Tickets assigned to me</h2>
+      <strong v-if="assignedCount">{{ assignedCount }}</strong>
+      <RouterLink class="ui-button ui-button--primary" :to="{ path: '/casework', query: { view: 'tickets', mine: '1', active: '1' } }">Open my tickets</RouterLink>
+      <RouterLink v-for="report in ticketReports" :key="report.key"
+        :to="{ path: '/reports', query: { ...period, metric: report.key } }">
+        {{ report.label }} ({{ report.count }}) →
+      </RouterLink>
+    </section>
+    <div v-if="mobile && (canCreate || canIntake)" class="ui-actions">
+      <DailyWorkActions :can-create="canCreate" :can-intake="canIntake" />
+    </div>
     <div class="staff-workday-grid">
       <div class="staff-b3-stack">
         <Card aria-label="Escalations and updates">

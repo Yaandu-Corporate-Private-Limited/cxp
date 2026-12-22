@@ -2,11 +2,13 @@
 
 namespace App\Modules\Operations;
 
+use App\Modules\Access\StaffAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class OperationsConsoleController
@@ -21,10 +23,11 @@ class OperationsConsoleController
             'worker' => $this->workerStatus($supervisors, $checks['queue']),
             'edition' => $edition->name(),
             'release' => config('app.version'),
+            'policies' => app(OperationReviews::class)->history(request(), true),
             'classification' => [
                 'enabled' => (bool) config('feedback_ai.enabled'),
                 'service_enabled' => (bool) config('feedback_ai.use_service'),
-                'confidence_threshold' => (float) config('feedback_ai.confidence_threshold'),
+                'confidence_threshold' => OperationReviews::threshold(),
             ],
         ]);
     }
@@ -54,6 +57,43 @@ class OperationsConsoleController
         ]);
     }
 
+    public function submitPolicy(Request $request, OperationReviews $reviews): JsonResponse
+    {
+        $reviews->submit($request);
+
+        return response()->json(['message' => 'Recorded.'], 201);
+    }
+
+    public function decidePolicy(Request $request, int $review, OperationReviews $reviews): JsonResponse
+    {
+        $reviews->decide($request, $review);
+
+        return response()->json(['message' => 'Decision recorded.']);
+    }
+
+    public function export(Request $request, StaffAccess $access): StreamedResponse
+    {
+        abort_unless($access->allows($request->user(), 'report.export'), 403);
+        $action = $request->validate(['action' => ['nullable', 'string', 'max:80', 'regex:/^[a-zA-Z0-9_.-]+$/D']])['action'] ?? null;
+        $rows = DB::table('audit_events')->when($action !== null, fn ($query) => $query->where('action', $action))
+            ->orderByDesc('id')->limit(5001)->get(['id', 'action', 'occurred_at']);
+        abort_if($rows->count() > 5000, 422, 'Filter the log to 5,000 events or fewer.');
+        DB::table('audit_events')->insert([
+            'actor_id' => $request->user()->id, 'action' => 'audit.exported', 'resource_id' => (string) $request->user()->id,
+            'changed_fields' => json_encode(['event_count' => $rows->count()]), 'occurred_at' => now(),
+        ]);
+
+        return response()->streamDownload(function () use ($rows): void {
+            $file = fopen('php://output', 'w');
+            fputcsv($file, ['Event ID', 'Action', 'Occurred at (UTC)'], escape: '');
+            foreach ($rows as $row) {
+                $safe = preg_match('/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/D', $row->action) ? $row->action : 'redacted';
+                fputcsv($file, [$row->id, $safe, Carbon::parse($row->occurred_at)->utc()->toISOString()], escape: '');
+            }
+            fclose($file);
+        }, 'audit.csv', ['Content-Type' => 'text/csv', 'Cache-Control' => 'private, no-store']);
+    }
+
     public function audit(Request $request): JsonResponse
     {
         $filters = $request->validate([
@@ -72,7 +112,7 @@ class OperationsConsoleController
             'occurred_at' => Carbon::parse($row->occurred_at, 'UTC')->toISOString(),
         ]);
 
-        return response()->json(['data' => $page, 'next_before' => $rows->count() > 25 ? $page->last()['id'] : null]);
+        return response()->json(['data' => $page, 'can_export' => app(StaffAccess::class)->allows($request->user(), 'report.export'), 'next_before' => $rows->count() > 25 ? $page->last()['id'] : null]);
     }
 
     public function retention(FeedbackRetention $retention): JsonResponse
@@ -87,7 +127,7 @@ class OperationsConsoleController
                 'completed_at' => $run->completed_at === null ? null : Carbon::parse($run->completed_at, 'UTC')->toISOString(),
             ]);
 
-        return response()->json(['preview' => $retention->preview(), 'runs' => $runs]);
+        return response()->json(['policies' => app(OperationReviews::class)->history(request(), false), 'preview' => $retention->preview(), 'runs' => $runs]);
     }
 
     private function workerStatus(MasterSupervisorRepository $supervisors, bool $queueReachable): string

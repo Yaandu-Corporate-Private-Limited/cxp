@@ -2,6 +2,7 @@
 
 namespace App\Modules\Intelligence;
 
+use App\Modules\Operations\OperationReviews;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
@@ -40,7 +41,7 @@ class PrivateClassifier
             return [
                 ...$result,
                 'rule_version' => $ruleVersion ?: $result['provider_version'],
-                'requires_review' => $result['confidence'] < config('feedback_ai.confidence_threshold')
+                'requires_review' => $result['confidence'] < OperationReviews::threshold()
                     || $result['flags'] !== [] || $result['provider'] === 'rules_fallback',
             ];
         } catch (Throwable) {

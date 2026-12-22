@@ -3,7 +3,7 @@ import { computed, useId } from 'vue'
 import { nextIndex } from './types'
 
 type Tab = { id: string; label: string; count?: number; disabled?: boolean }
-const props = defineProps<{ label: string; tabs: readonly Tab[]; modelValue: string }>()
+const props = defineProps<{ label: string; tabs: readonly Tab[]; modelValue: string; variant?: 'segmented' | 'underline' }>()
 const emit = defineEmits<{ 'update:modelValue': [id: string] }>()
 const id = useId()
 const active = computed(() => props.tabs.find(tab => tab.id === props.modelValue && !tab.disabled)
@@ -23,7 +23,7 @@ function move(event: KeyboardEvent, current: string) {
 </script>
 
 <template>
-  <div class="ui-tabs" role="tablist" :aria-label="label">
+  <div class="ui-tabs" :class="variant === 'underline' ? 'ui-tabs--underline' : 'ui-tabs--segmented'" role="tablist" :aria-label="label">
     <button v-for="tab in tabs" :id="id + '-tab-' + tab.id" :key="tab.id" type="button" role="tab"
       :aria-selected="active?.id === tab.id" :aria-controls="id + '-panel-' + tab.id"
       :tabindex="active?.id === tab.id ? 0 : -1" :disabled="tab.disabled"

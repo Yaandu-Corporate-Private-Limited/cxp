@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
 import { useStaffDate } from '../staff-display'
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -185,9 +186,9 @@ function selectRole(key: string) {
 
 function saveRole() {
   const draft = roleDraft.value
-  if (!draft) return
+  if (!draft || busy.value || !draft.name.trim() || !draft.permissions.length) return
   return perform(async () => {
-    const fields = { name: draft.name, permissions: draft.permissions }
+    const fields = { name: draft.name.trim(), permissions: draft.permissions }
     if (editingRole.value) await api.put('/api/v1/staff/roles/' + editingRole.value, fields)
     else selectedRole.value = (await api.post('/api/v1/staff/roles', { ...fields, scope: draft.scope })).data.key
     roleDraft.value = undefined
@@ -295,7 +296,11 @@ const roleGroups = computed(() => {
 const permissionPool = computed(() => roleDraft.value
   ? (editingRole.value ? editablePermissions.value[editingRole.value] : assignablePermissions.value[roleDraft.value.scope]) ?? []
   : permissions.value[activeRole.value] ?? [])
-const permissionModules = computed(() => [...new Set(permissionPool.value.map(permission => permission.split('.')[0]))])
+const permissionModules = computed(() => {
+  const keys = new Set(permissionPool.value.map(permission => permission.split('.')[0]))
+  if (roleDraft.value?.scope === 'department') keys.add('case')
+  return [...keys].sort()
+})
 const actions = ['View', 'Create', 'Edit', 'Assign', 'Approve', 'Export', 'Configure', 'Other']
 const actionGroups: Record<string, string> = {
   view: 'View', read: 'View', create: 'Create', edit: 'Edit', update: 'Edit', manage: 'Configure',
@@ -316,6 +321,23 @@ const filteredPermissions = computed(() => {
       && (permission + ' ' + permissionLabel(permission)).toLocaleLowerCase().includes(search)
   })
 })
+
+const editorGroups = computed(() => permissionModules.value.map(key => ({
+  key,
+  title: modules[key] ?? key,
+  permissions: filteredPermissions.value.filter(permission => permission.startsWith(key + '.')),
+  unavailable: key === 'case' && roleDraft.value?.scope === 'department',
+})).filter(group => group.permissions.length || (group.unavailable
+  && (!permissionModule.value || permissionModule.value === 'case')
+  && 'cases case.view case.manage'.includes(permissionSearch.value.trim().toLowerCase()))))
+
+function changeScope() {
+  if (!roleDraft.value || editingRole.value) return
+  roleDraft.value.permissions = []
+  permissionSearch.value = ''
+  permissionModule.value = ''
+  error.value = ''
+}
 
 function permissionLabel(permission: string) {
   const [module, ...action] = permission.split('.')
@@ -434,14 +456,19 @@ function selectMember(member: Member) {
 
 <template>
   <header class="queue-heading staff-page-heading">
-    <div><h1>Staff administration</h1><p class="staff-page-description">Manage people, access and status.</p></div>
+    <div v-if="roleDraft"><h1>{{ editingRole ? 'Edit role' : 'Custom role' }}</h1><p class="staff-page-description">Choose what this role can do and where it applies.</p></div>
+    <div v-else><h1>Staff administration</h1><p class="staff-page-description">Manage people, access and status.</p></div>
     <div v-if="workspace === 'staff' && !createOpen && !bulkOpen && !current" class="button-row">
       <button type="button" class="secondary" :disabled="loading" @click="bulkOpen = true; error = ''; notice = ''">Bulk create staff</button>
       <button ref="createButton" type="button" class="primary" @click="openCreate()">Create staff</button>
     </div>
+    <div v-else-if="roleDraft" class="button-row">
+      <button type="button" class="secondary" :disabled="busy" @click="roleDraft = undefined; error = ''">Cancel</button>
+      <button form="role-editor" class="primary" :disabled="busy || !roleDraft.name.trim() || !roleDraft.permissions.length">Save role</button>
+    </div>
     <button v-else-if="workspace === 'roles' && session.staff?.administrator" type="button" class="primary" @click="editRole()">Create role</button>
   </header>
-  <nav v-if="!createOpen && !bulkOpen" class="staff-tabs" aria-label="Staff administration views">
+  <nav v-if="!createOpen && !bulkOpen && !roleDraft" class="staff-tabs" aria-label="Staff administration views">
     <button type="button" :aria-pressed="workspace === 'staff'" @click="showStaff">Directory</button>
     <button type="button" :aria-pressed="workspace === 'roles'" @click="workspace = 'roles'; current = null; resetDraft = undefined; closeCreate()">Roles and permissions</button>
   </nav>
@@ -491,41 +518,43 @@ function selectMember(member: Member) {
       </div>
     </form>
 
-  <div v-else-if="!loading && workspace === 'staff'" class="staff-workspace">
-    <section v-if="!current" class="staff-surface workspace-reveal" aria-labelledby="staff-directory">
+  <div v-else-if="!loading && workspace === 'staff'" class="staff-workspace" :class="{ managing: current }">
+    <section class="staff-surface directory-list workspace-reveal" aria-labelledby="staff-directory">
       <div class="staff-toolbar">
         <div><h2 id="staff-directory" ref="directoryHeading" tabindex="-1">Staff directory</h2><span class="staff-meta">{{ visibleMembers.length }} {{ visibleMembers.length === 1 ? 'person' : 'people' }}</span></div>
         <label><span class="sr-only">Search staff</span><input v-model="staffSearch" type="search" placeholder="Name or email"></label>
         <label><span class="sr-only">Filter by staff status</span><select v-model="statusFilter"><option value="">All statuses</option><option>Active</option><option>Invited</option><option>Inactive</option></select></label>
       </div>
       <p v-if="!visibleMembers.length" class="staff-empty">No staff match these filters.</p>
-      <table v-else class="staff-table">
-        <thead><tr><th scope="col">Staff member</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody>
-          <tr v-for="member in pageMembers" :key="member.id">
-            <td>
-              <button class="staff-member" type="button" :aria-label="member.name" @click="selectMember(member)">
-                <span class="directory-avatar" aria-hidden="true">{{ member.name.trim().charAt(0).toUpperCase() }}</span>
-                <span><strong>{{ member.name }}</strong><small>{{ member.email }}</small></span>
-              </button>
-            </td>
-            <td>{{ accessLabel(member) }}</td>
-            <td><span class="queue-status" :class="'staff-status-' + memberStatus(member).toLowerCase()">{{ memberStatus(member) }}</span></td>
-            <td class="staff-row-action"><div class="button-row">
-              <button v-if="canEdit(member)" class="text-button" type="button" :aria-label="'Edit ' + member.name" @click="openProfileAction(member, 'edit')">Edit</button>
-              <button v-if="canReset(member)" class="text-button" type="button" :aria-label="'Reset password for ' + member.name" @click="openProfileAction(member, 'reset')">Reset password</button>
-              <button class="secondary" type="button" :aria-label="'Manage ' + member.name" @click="selectMember(member)">Manage</button>
-            </div></td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-else class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Staff access and status">
+        <table class="staff-table">
+          <thead><tr><th scope="col">Staff member</th><th scope="col">Access</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            <tr v-for="member in pageMembers" :class="{ 'staff-selected': current?.id === member.id }" :key="member.id">
+              <td>
+                <button class="staff-member" type="button" :aria-label="member.name" @click="selectMember(member)">
+                  <span class="directory-avatar" aria-hidden="true">{{ member.name.trim().charAt(0).toUpperCase() }}</span>
+                  <span><strong>{{ member.name }}</strong><small>{{ member.email }}</small></span>
+                </button>
+              </td>
+              <td>{{ accessLabel(member) }}</td>
+              <td><span class="queue-status" :class="'staff-status-' + memberStatus(member).toLowerCase()">{{ memberStatus(member) }}</span></td>
+              <td class="staff-row-action"><div class="button-row">
+                <button v-if="canEdit(member)" class="text-button" type="button" :aria-label="'Edit ' + member.name" @click="openProfileAction(member, 'edit')">Edit</button>
+                <button v-if="canReset(member)" class="text-button" type="button" :aria-label="'Reset password for ' + member.name" @click="openProfileAction(member, 'reset')">Reset password</button>
+                <button class="secondary" type="button" :aria-label="'Manage ' + member.name" @click="selectMember(member)">Manage</button>
+              </div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <div v-if="pageCount > 1" class="staff-pagination" aria-label="Staff directory pages">
         <span>Page {{ page }} of {{ pageCount }}</span>
         <button type="button" class="secondary" :disabled="page === 1" @click="page--">Previous</button>
         <button type="button" class="secondary" :disabled="page === pageCount" @click="page++">Next</button>
       </div>
     </section>
-    <section v-else class="staff-surface staff-detail workspace-reveal" aria-labelledby="staff-profile-heading">
+    <section v-if="current" class="staff-surface staff-detail workspace-reveal" aria-labelledby="staff-profile-heading">
       <button type="button" class="text-button staff-back" @click="backToDirectory">← Back to directory</button>
       <header class="staff-profile-header">
         <div class="staff-member">
@@ -542,6 +571,11 @@ function selectMember(member: Member) {
           <button v-else-if="current.invitation_pending" class="secondary" type="button" :disabled="busy" @click="openCreate(current)">Set up pending account</button>
         </div>
       </header>
+      <p v-if="!canEditCurrent" class="staff-meta">
+        {{ current.is_administrator ? 'Installation administrator accounts are protected from status changes.'
+          : current.invitation_pending ? 'Complete account setup before changing its status.'
+          : 'You cannot deactivate your own account.' }}
+      </p>
       <form v-if="profileDraft" class="staff-profile-form workspace-reveal" @submit.prevent="saveProfile">
         <h3>Edit account details</h3>
         <div class="role-fields">
@@ -636,14 +670,14 @@ function selectMember(member: Member) {
   </div>
 
   <section v-if="!loading && workspace === 'roles'" class="staff-surface role-workspace" aria-labelledby="custom-roles">
-    <header class="staff-toolbar">
+    <header :class="roleDraft ? 'sr-only' : 'staff-toolbar'">
       <div><h2 id="custom-roles">Roles and permissions</h2><span class="staff-meta">{{ Object.keys(roles).length }} roles</span></div>
     </header>
-    <form v-if="roleDraft" class="role-body" @submit.prevent="saveRole">
+    <form v-if="roleDraft" id="role-editor" class="role-body" :inert="busy" @submit.prevent="saveRole">
       <div class="role-fields">
-        <label>Role name <input ref="roleNameInput" v-model="roleDraft.name" placeholder="e.g. Patient Relations Lead or Student Services Lead" maxlength="80" required></label>
+        <label>Role name <input ref="roleNameInput" v-model="roleDraft.name" placeholder="Role name" maxlength="80" required></label>
         <label>Role scope
-          <select v-model="roleDraft.scope" :disabled="Boolean(editingRole)" @change="roleDraft.permissions = []; permissionModule = ''; permissionSearch = ''">
+          <select v-model="roleDraft.scope" :disabled="Boolean(editingRole)" @change="changeScope">
             <option value="installation">Entire organisation</option><option value="branch">One branch</option><option value="department">One department</option>
           </select>
         </label>
@@ -655,18 +689,25 @@ function selectMember(member: Member) {
           <label><span class="sr-only">Search permissions</span><input v-model="permissionSearch" type="search" placeholder="Search"></label>
           <label><span class="sr-only">Filter permission module</span><select v-model="permissionModule"><option value="">All modules</option><option v-for="module in permissionModules" :key="module" :value="module">{{ modules[module] ?? module }}</option></select></label>
         </div>
-        <p v-if="!filteredPermissions.length" class="staff-meta">No permissions match these filters.</p>
-        <div v-else class="role-permission-options">
-          <label v-for="permission in filteredPermissions" :key="permission" class="check-label">
-            <input v-model="roleDraft.permissions" type="checkbox" :value="permission">
-            {{ permissionLabel(permission) }}
-          </label>
+        <p v-if="!editorGroups.length" class="staff-meta">No permissions match these filters.</p>
+        <div v-else class="role-matrix-scroll editable-matrix" tabindex="0" role="region" aria-label="Editable permissions">
+          <div class="permission-row permission-head" aria-hidden="true">
+            <span>Area</span><span>{{ scopes[roleDraft.scope] }} permissions</span>
+          </div>
+          <div v-for="group in editorGroups" :key="group.key" class="permission-row" role="group" :aria-label="group.title">
+            <strong>{{ group.title }}</strong>
+            <span v-if="group.unavailable" class="staff-meta">Not available at department scope</span>
+            <div v-else class="permission-options">
+              <label v-for="permission in group.permissions" :key="permission" class="check-label">
+                <input v-model="roleDraft.permissions" type="checkbox" :value="permission" :aria-label="permissionLabel(permission)">
+                {{ permission.split('.').slice(1).join(' ').replaceAll('_', ' ') }}
+              </label>
+            </div>
+          </div>
         </div>
+        <p v-if="roleDraft.scope === 'department'" class="role-guidance">Case permissions require branch or organisation scope.</p>
+        <p v-if="!editingRole" class="staff-meta">Changing scope clears all selected permissions.</p>
       </fieldset>
-      <div class="button-row role-actions">
-        <button class="primary" :disabled="busy || !roleDraft.permissions.length">Save role</button>
-        <button type="button" class="secondary" @click="roleDraft = undefined; permissionSearch = ''; permissionModule = ''">Cancel</button>
-      </div>
     </form>
     <div v-else-if="activeRole" class="role-browser">
       <nav aria-label="Roles" class="role-picker">
@@ -699,15 +740,16 @@ function selectMember(member: Member) {
         <p v-else-if="activeRoleGrants" id="role-deletion-blocker" class="role-guidance">
           Revoke this role’s {{ activeRoleGrants }} active {{ activeRoleGrants === 1 ? 'grant' : 'grants' }} in the staff directory before removing it. To move an assignment, grant the replacement role first.
         </p>
-        <div v-if="deletingRole === activeRole" class="role-confirm" role="group" aria-label="Confirm role deletion">
-          <strong>{{ customRoles[activeRole] ? 'Delete' : 'Retire' }} {{ roleLabel(activeRole) }}?</strong>
-          <p>This permanently removes the role from the list of available roles.</p>
-          <div class="button-row">
-            <button type="button" class="secondary" :disabled="busy" @click="deletingRole = ''">Cancel</button>
-            <button type="button" class="ui-button ui-button--danger" :disabled="busy || activeRoleGrants > 0" @click="deleteRole">{{ customRoles[activeRole] ? 'Confirm deletion' : 'Confirm retirement' }}</button>
+        <ConfirmDialog v-if="deletingRole === activeRole" title="Confirm role change" :error="error" :busy="busy"
+          :confirm-label="customRoles[activeRole] ? 'Confirm deletion' : 'Confirm retirement'"
+          :blocked-reason="activeRoleGrants > 0 ? 'Revoke active grants before removing the role.' : undefined"
+          @dismiss="deletingRole = ''" @confirm="deleteRole">
+          <div role="group" aria-label="Confirm role deletion">
+            <strong>{{ customRoles[activeRole] ? 'Delete' : 'Retire' }} {{ roleLabel(activeRole) }}?</strong>
+            <p>This permanently removes the role from the list of available roles.</p>
           </div>
-        </div>
-      <div class="role-matrix-scroll" tabindex="0" aria-label="Permission matrix scroll area">
+        </ConfirmDialog>
+      <div class="role-matrix-scroll" role="region" tabindex="0" aria-label="Permission matrix scroll area">
         <table aria-label="Permissions for selected role">
           <thead><tr><th scope="col">Module</th><th v-for="action in actions" :key="action" scope="col">{{ action }}</th></tr></thead>
           <tbody>
@@ -751,14 +793,14 @@ function selectMember(member: Member) {
 .role-picker button { min-height: 2.75rem; overflow-wrap: anywhere; }
 .staff-table { width: 100%; text-align: start; border-collapse: collapse; }
 .staff-table th, .staff-table td { text-align: start; padding: .55rem 1rem; border-bottom: 1px solid var(--border); }
-.staff-table th { background: #f3f7f5; color: var(--muted); font-size: .8125rem; }
+.staff-table th { background: var(--staff-canvas); color: var(--muted); font-size: .8125rem; }
 .staff-table tr:last-child td { border-bottom: 0; }
 .staff-member { display: flex; gap: .65rem; align-items: center; text-align: start; overflow-wrap: anywhere; }
 .staff-member:hover strong { color: var(--accent); text-decoration: underline; }
 .staff-member small { display: block; color: var(--muted); }
 .directory-avatar { display: grid; place-items: center; flex: 0 0 2rem; height: 2rem; border-radius: .5rem; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .staff-status-active { background: var(--accent-soft); color: var(--accent-hover); }
-.staff-status-invited { background: #fff5e5; color: #704719; }
+.staff-status-invited { background: var(--staff-warning-soft); color: var(--staff-warning-text); }
 .staff-pagination { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; border-top: 1px solid var(--border); padding: .625rem 1rem; }
 .staff-empty, .staff-detail, .role-body { padding: 1rem; }
 .role-body { display: grid; align-content: start; gap: .75rem; }
@@ -766,8 +808,6 @@ function selectMember(member: Member) {
 .role-fields, .role-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
 .role-fieldset { min-width: 0; }
 .role-filters { margin-block: .5rem; }
-.role-permission-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .35rem .75rem; padding: 0; max-block-size: 16rem; overflow-y: auto; }
-.role-permission-options > * { margin: 0; padding: .375rem; overflow-wrap: anywhere; }
 .role-browser { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); }
 .role-picker { display: grid; align-content: start; border-inline-end: 1px solid var(--border); }
 .role-picker-group h3 { display: flex; justify-content: space-between; gap: .5rem; padding: .65rem .7rem; background: var(--surface-raised); margin: 0; font-size: .875rem; }
@@ -776,10 +816,8 @@ function selectMember(member: Member) {
 .role-summary { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
 .role-summary h3 { margin: .25rem 0; overflow-wrap: anywhere; }
 .role-body .role-kind { display: inline-block; padding: .15rem .5rem; border-radius: .375rem; background: var(--accent-soft); color: var(--accent-hover); font-size: .75rem; font-weight: 650; }
-.role-body .role-guidance, .role-confirm { padding: .75rem; border-radius: .5rem; background: var(--surface-raised); }
+.role-body .role-guidance { padding: .5rem .75rem; font-size: .875rem; border-radius: .5rem; background: var(--surface-raised); }
 .role-delete { color: var(--staff-danger); }
-.role-confirm { border: 1px solid var(--border); }
-.role-confirm .button-row { margin-top: .75rem; }
 .role-picker button { text-align: start; padding: .7rem; border: 0; border-radius: 0; border-block-end: 1px solid var(--border); }
 .role-picker button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
 .role-matrix-scroll { overflow: auto; }
@@ -790,7 +828,6 @@ function selectMember(member: Member) {
   .role-browser { grid-template-columns: minmax(0, 1fr); }
   .role-picker { border-inline-end: 0; border-block-end: 1px solid var(--border); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.role-actions { border-top: 1px solid var(--border); padding-top: .75rem; }
 .staff-detail { display: grid; gap: .875rem; }
 .staff-back { justify-self: start; }
 .staff-profile-header { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
@@ -809,11 +846,43 @@ function selectMember(member: Member) {
   .staff-toolbar > div { flex-basis: 100%; }
   .staff-toolbar label { flex: 1 1 8rem; }
   .staff-table th, .staff-table td { padding-inline: .5rem; }
-  .staff-table th:nth-child(2), .staff-table td:nth-child(2) { display: none; }
   .staff-member { gap: .375rem; }
   .staff-row-action .button-row { align-items: flex-end; flex-direction: column; gap: .3rem; }
   .staff-profile-header .button-row { margin-inline-start: 0; flex-basis: 100%; }
   .directory-avatar { display: none; }
   .role-fields, .staff-create-fields { grid-template-columns: 1fr; }
+}
+
+.staff-workspace > section { min-width: 0; overflow-wrap: anywhere; }
+.managing .directory-list { display: none; }
+.staff-table .staff-selected { background: var(--accent-soft); }
+.role-matrix-scroll { max-height: 55vh; isolation: isolate; }
+.role-matrix-scroll th { position: sticky; background: var(--staff-canvas); z-index: 1; }
+.role-matrix-scroll thead th { top: 0; }
+.role-matrix-scroll th:first-child { inset-inline-start: 0; }
+.role-matrix-scroll thead th:first-child { z-index: 2; }
+@media (min-width: 76rem) {
+  .managing { grid-template-columns: minmax(0, 1.8fr) minmax(21rem, 1fr); }
+  .managing .directory-list { display: block; overflow-x: auto; }
+  .managing .staff-table :is(th, td) { padding: .5rem; }
+  .managing .staff-row-action .text-button { display: none; }
+  .managing .staff-profile-header .button-row { margin-inline-start: 0; }
+  .managing .staff-detail .role-fields { grid-template-columns: 1fr; }
+}
+#role-editor .role-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#role-editor :is(.role-fields, .role-filters) > label { min-width: 0; }
+#role-editor :is(input, select) { max-width: 100%; }
+.editable-matrix { border: 1px solid var(--staff-border); border-radius: .6rem; scroll-padding-top: 3rem; }
+.permission-row { display: grid; grid-template-columns: minmax(8rem, 21%) minmax(0, 1fr); gap: .75rem; align-items: center; padding: .375rem .875rem; }
+.permission-row + .permission-row { border-top: 1px solid var(--staff-border); }
+.permission-head { position: sticky; top: 0; z-index: 1; background: var(--staff-table-heading); color: var(--staff-muted); font-size: .75rem; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; padding-block: .65rem; }
+.permission-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: .25rem .625rem; }
+.permission-options .check-label { min-height: 2.5rem; font-weight: 450; overflow-wrap: anywhere; }
+.permission-options input { accent-color: var(--staff-accent); flex-shrink: 0; }
+@media (max-width: 620px) {
+  #role-editor .role-filters, .permission-row { grid-template-columns: minmax(0, 1fr); gap: .375rem; }
+  .permission-head span:first-child { display: none; }
+  .permission-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .permission-row { padding-block: .625rem; }
 }
 </style>

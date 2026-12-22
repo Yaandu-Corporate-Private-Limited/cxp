@@ -20,6 +20,8 @@ const templates = ref<Template[]>([])
 const key = ref('')
 const selected = computed(() => templates.value.find(template => template.key === key.value))
 const draft = ref('')
+const changed = computed(() => draft.value !== selected.value?.message)
+const invalid = computed(() => /[{}]|[\r\n\t]/.test(draft.value))
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -42,7 +44,7 @@ async function load() {
 }
 
 async function publish(operation: 'save' | 'reset') {
-  if (busy.value || !selected.value) return
+  if (busy.value || !selected.value || (operation === 'save' && invalid.value)) return
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -80,21 +82,23 @@ onMounted(load)
     <nav class="panel template-list" aria-label="Notifications">
       <h2>Notifications</h2>
       <button v-for="template in templates" :key="template.key" type="button"
-        :aria-pressed="key === template.key" :disabled="busy" @click="key = template.key">
+        :aria-pressed="key === template.key" :disabled="busy" @click="key = template.key; error = notice = ''">
         {{ titles[template.key] || template.key }}
       </button>
     </nav>
     <form class="panel task-form template-editor" @submit.prevent="publish('save')">
     <h2>{{ titles[selected.key] || selected.key }}</h2>
-    <label>Message <textarea v-model="draft" required minlength="3" maxlength="140" rows="3" aria-describedby="template-help"></textarea></label>
-    <p id="template-help">Use plain text without customer details. Changes apply to future notices.</p>
+    <label>Message <textarea v-model="draft" :disabled="busy" :aria-invalid="invalid" required minlength="3" maxlength="140" rows="3" aria-describedby="template-help"></textarea></label>
+    <p id="template-help">Use one line of plain text without customer details. {{ draft.length }}/140
+      <span v-if="invalid" class="error" role="alert">Remove placeholders, braces, tabs and line breaks.</span></p>
     <section class="template-preview" aria-label="Preview">
       <h3>Preview</h3>
       <p>{{ draft.trim() || 'Enter a message to preview it.' }}</p>
     </section>
     <p class="form-help">Default message: {{ selected.default_message }}</p>
     <div class="button-row">
-      <button class="primary" :disabled="busy || draft.trim() === selected.message || draft.trim().length < 3">Save template</button>
+      <button class="primary" :disabled="busy || invalid || draft.trim() === selected.message || draft.trim().length < 3">Save template</button>
+      <button type="button" class="secondary" :disabled="busy || !changed" @click="draft = selected.message; error = notice = ''">Discard changes</button>
       <button type="button" class="secondary" :disabled="busy || !selected.customised" @click="publish('reset')">Restore default</button>
     </div>
     </form>
@@ -106,10 +110,19 @@ onMounted(load)
 .template-list, .template-editor { width: 100%; max-width: none; min-width: 0; }
 .template-list { display: grid; gap: .25rem; }
 .template-list button { min-height: 2.75rem; padding: .4rem .625rem; border-radius: .375rem; text-align: start; background: transparent; color: inherit; box-shadow: none; }
-.template-list button[aria-pressed="true"], .template-preview { background: var(--accent-soft, #eeebff); }
+.template-list button[aria-pressed="true"], .template-preview { background: var(--accent-soft, var(--staff-accent-soft)); }
 .template-preview { padding: .75rem 1rem; border-radius: .5rem; overflow-wrap: anywhere; }
 .template-preview p { margin-bottom: 0; }
 @media (min-width: 760px) {
   .template-layout { grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); }
+}
+
+.template-editor { gap: .75rem; }
+.template-editor :is(h2, h3, p) { margin: 0; }
+.template-preview { background: var(--staff-canvas); }
+.template-preview h3, #template-help { color: var(--muted); font-size: .8125rem; }
+.template-list button[aria-pressed="true"] { box-shadow: inset .2rem 0 var(--accent); font-weight: 650; }
+@media (max-width: 759px) {
+  .template-list { max-height: 13rem; overflow-y: auto; }
 }
 </style>

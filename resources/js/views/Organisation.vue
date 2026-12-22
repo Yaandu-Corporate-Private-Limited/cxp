@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 
 type Hours = Record<string, { opens: string; closes: string }>
@@ -11,6 +13,8 @@ const session = useSession()
 const branches = ref<Branch[]>([])
 const departments = ref<Department[]>([])
 const categories = ref<Category[]>([])
+type TemplateItem = { name: string; categories: string[] }
+const previews = ref<Record<string, TemplateItem[]>>({})
 const templates = ref<string[]>([])
 const timezones = ref<string[]>([])
 const canExport = ref(false)
@@ -62,16 +66,85 @@ function hierarchy<T extends { id: number; parent_id: number | null }>(records: 
 const branchRows = computed(() => view.value === 'hierarchy' ? hierarchy(branches.value) : branches.value.map(record => ({ record, depth: 0 })))
 const departmentRows = computed(() => view.value === 'hierarchy' ? hierarchy(visibleDepartments.value) : visibleDepartments.value.map(record => ({ record, depth: 0 })))
 
-const tab = ref<'departments' | 'categories'>('departments')
+const route = useRoute()
+const tab = ref<'departments' | 'categories'>(route.query.section === 'categories' ? 'categories' : 'departments')
+watch(() => route.query.section, section => {
+  tab.value = section === 'categories' ? 'categories' : 'departments'
+})
 const search = ref('')
 const page = ref(1)
 const pageSize = 8
 const departmentNames = computed(() => new Map(visibleDepartments.value.map(item => [item.id, item.name])))
+const departmentPaths = computed(() => {
+  const byId = new Map(visibleDepartments.value.map(item => [item.id, item]))
+  const paths = new Map<number, string>()
+  for (const item of visibleDepartments.value) {
+    const names = [item.name]
+    let parent = item.parent_id
+    while (parent && byId.has(parent) && names.length < byId.size) {
+      const ancestor = byId.get(parent)!
+      names.unshift(ancestor.name)
+      parent = ancestor.parent_id
+    }
+    paths.set(item.id, names.join(' › '))
+  }
+  return paths
+})
 const query = computed(() => search.value.trim().toLocaleLowerCase())
 const matchingDepartments = computed(() => departmentRows.value.filter(({ record }) =>
   [record.name, record.code].some(value => value.toLocaleLowerCase().includes(query.value))))
 const matchingCategories = computed(() => visibleCategories.value.filter(item =>
-  [item.service, item.category, departmentNames.value.get(item.department_id) ?? ''].some(value => value.toLocaleLowerCase().includes(query.value))))
+  [item.service, item.category, departmentPaths.value.get(item.department_id) ?? ''].some(value => value.toLocaleLowerCase().includes(query.value))))
+const tree = ref<HTMLElement>()
+const selectedId = ref<number>()
+const collapsed = ref(new Set<number>())
+const treeRows = computed(() => {
+  const visible = []
+  let hiddenBelow = Infinity
+  for (const row of departmentRows.value) {
+    if (row.depth > hiddenBelow) continue
+    visible.push(row)
+    hiddenBelow = collapsed.value.has(row.record.id) ? row.depth : Infinity
+  }
+  return visible
+})
+const selected = computed(() => treeRows.value.find(row => row.record.id === selectedId.value)?.record ?? treeRows.value[0]?.record)
+const parents = computed(() => new Set(visibleDepartments.value.map(item => item.parent_id)))
+const showTree = computed(() => view.value === 'hierarchy' && tab.value === 'departments' && !query.value)
+watch(branchId, () => {
+  selectedId.value = undefined
+  collapsed.value.clear()
+})
+function toggleNode(id: number) {
+  if (collapsed.value.has(id)) collapsed.value.delete(id)
+  else collapsed.value.add(id)
+}
+async function move(event: KeyboardEvent, index: number) {
+  const rows = treeRows.value
+  const { record } = rows[index]
+  let target = index
+  switch (event.key) {
+    case 'ArrowDown': target++; break
+    case 'ArrowUp': target--; break
+    case 'Home': target = 0; break
+    case 'End': target = rows.length - 1; break
+    case 'ArrowLeft':
+      if (parents.value.has(record.id) && !collapsed.value.has(record.id)) toggleNode(record.id)
+      else target = rows.findIndex(row => row.record.id === record.parent_id)
+      break
+    case 'ArrowRight':
+      if (collapsed.value.has(record.id)) toggleNode(record.id)
+      else if (parents.value.has(record.id)) target++
+      break
+    default: return
+  }
+  event.preventDefault()
+  if (!rows[target]) return
+  selectedId.value = rows[target].record.id
+  await nextTick()
+  tree.value?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+}
+
 const total = computed(() => tab.value === 'departments' ? matchingDepartments.value.length : matchingCategories.value.length)
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const offset = computed(() => (page.value - 1) * pageSize)
@@ -93,7 +166,19 @@ async function load() {
 onMounted(async () => {
   try {
     await load()
-    if (manager.value) templates.value = (await api.get('/api/v1/organisation/templates')).data.templates
+    const requested = Number(route.query.branch)
+    if (route.query.branch !== undefined) {
+      if (branches.value.some(item => item.id === requested)) branchId.value = requested
+      else {
+        branchId.value = null
+        error.value = 'The requested branch is unavailable. Select another branch.'
+      }
+    }
+    if (manager.value) {
+      const { data } = await api.get('/api/v1/organisation/templates')
+      templates.value = data.templates
+      previews.value = data.previews ?? {}
+    }
   } catch (failure) {
     error.value = errorMessage(failure, 'The organisation structure could not be loaded.')
   } finally {
@@ -131,6 +216,7 @@ function closeEditor() {
 
 function selectBranch(id: number) {
   editor.value = null
+  error.value = ''
   branchId.value = id
 }
 
@@ -197,13 +283,14 @@ async function save() {
 
 <template>
   <header class="queue-heading">
-    <h1>Organisation structure</h1>
+    <h1>{{ tab === 'categories' ? 'Categories and taxonomy' : 'Organisation structure' }}</h1>
     <div class="button-row">
       <button v-if="canExport" class="secondary" type="button" aria-label="Download branch and department list" @click="download">Export CSV</button>
       <button v-if="manager" class="primary" type="button" @click="open('branch')">Add branch</button>
     </div>
   </header>
   <p v-if="loading" role="status">Loading organisation structure…</p>
+  <OrganisationTabs v-if="manager" />
   <p v-if="error && !editor" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
@@ -257,6 +344,13 @@ async function save() {
         <option v-for="item in templates" :key="item">{{ item }}</option>
       </select>
     </label>
+    <section v-if="editor === 'template' && previews[template]" class="template-preview" tabindex="0" aria-label="Template preview">
+      <h3>{{ template }} · {{ branch?.name }}</h3>
+      <p>Existing departments are kept. Missing departments and categories will be added.</p>
+      <ul>
+        <li v-for="item in previews[template]" :key="item.name"><strong>{{ item.name }}</strong> {{ item.categories.join(', ') }}</li>
+      </ul>
+    </section>
     <div class="button-row">
       <button class="primary" :disabled="busy">{{ editor === 'template' ? 'Apply template' : 'Save' }}</button>
       <button type="button" class="secondary" :disabled="busy" @click="closeEditor">Cancel</button>
@@ -268,6 +362,7 @@ async function save() {
     <div v-if="branches.length" class="structure-context">
       <label>Branch
         <select :value="branchId" @change="selectBranch(Number(($event.target as HTMLSelectElement).value))">
+          <option v-if="branchId === null" disabled value="">Choose a branch</option>
           <option v-for="item in branches" :key="item.id" :value="item.id">{{ item.name }}{{ item.active ? '' : ' (inactive)' }}</option>
         </select>
       </label>
@@ -284,7 +379,7 @@ async function save() {
       </div>
     </div>
     <p v-else class="structure-empty">No branches are available.</p>
-    <details v-if="view === 'hierarchy' && branches.length > 1" open class="structure-tree">
+    <details v-if="view === 'hierarchy' && branches.length > 1" class="structure-tree">
       <summary>Branch hierarchy</summary>
       <ul class="record-list">
         <li v-for="{ record, depth } in branchRows" :key="record.id" :style="{ paddingInlineStart: Math.min(depth, 4) + 'rem' }">
@@ -307,28 +402,58 @@ async function save() {
           <button v-if="tab === 'categories' && mayEdit && visibleDepartments.length" class="primary" @click="open('category')">Add category</button>
         </div>
         <p v-if="!total" class="structure-empty">{{ search.trim() ? 'No records match your search.' : tab === 'departments' ? 'No departments are available.' : 'No service categories are available.' }}</p>
-        <table v-else-if="tab === 'departments'" class="workspace-table">
-          <caption class="sr-only">Departments</caption>
-          <thead><tr><th scope="col">Department</th><th scope="col">Status</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            <tr v-for="{ record, depth } in matchingDepartments.slice(offset, offset + pageSize)" :key="record.id">
-              <td><div :style="{ paddingInlineStart: Math.min(depth, 3) * .5 + 'rem' }"><strong>{{ record.name }}</strong><small>{{ record.code }}</small></div></td>
-              <td><span class="queue-status" :class="{ 'structure-active': record.active }">{{ record.active ? 'Active' : 'Inactive' }}</span></td>
-              <td v-if="mayEdit"><button class="text-button" @click="open('department', record)">Edit<span class="sr-only"> department {{ record.name }}</span></button></td>
-            </tr>
-          </tbody>
-        </table>
-        <table v-else class="workspace-table">
-          <caption class="sr-only">Service categories</caption>
-          <thead><tr><th scope="col">Service and category</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            <tr v-for="item in matchingCategories.slice(offset, offset + pageSize)" :key="item.id">
-              <td><strong>{{ item.category }}</strong><small>{{ item.service }}<template v-if="departmentNames.get(item.department_id) && departmentNames.get(item.department_id) !== item.service"> · {{ departmentNames.get(item.department_id) }}</template></small></td>
-              <td v-if="mayEdit"><button class="text-button" @click="open('category', item)">Edit<span class="sr-only"> category {{ item.category }}</span></button></td>
-            </tr>
-          </tbody>
-        </table>
-        <footer v-if="total" class="structure-pagination">
+        <div v-else-if="showTree && selected" class="department-layout">
+          <div ref="tree" role="tree" aria-label="Departments" class="department-tree">
+            <button v-for="({record, depth}, index) in treeRows" :key="record.id" type="button" role="treeitem"
+              :aria-level="depth + 1" :aria-selected="selected.id === record.id"
+              :aria-expanded="parents.has(record.id) ? !collapsed.has(record.id) : undefined"
+              :tabindex="selected.id === record.id ? 0 : -1" :style="{ paddingInlineStart: .75 + Math.min(depth, 5) + 'rem' }"
+              @keydown="move($event, index)" @click="selectedId = record.id; parents.has(record.id) && toggleNode(record.id)">
+              <span aria-hidden="true">{{ parents.has(record.id) ? (collapsed.has(record.id) ? '▸' : '▾') : '·' }}</span>
+              {{ record.name }} <small>{{ record.code }}</small>
+            </button>
+          </div>
+          <aside class="department-detail" aria-label="Department details">
+            <div class="section-heading"><h2>{{ selected.name }}</h2><span class="queue-status" :class="{ 'structure-active': selected.active }">{{ selected.active ? 'Active' : 'Inactive' }}</span></div>
+            <p>{{ branch.name }} · {{ selected.code }}</p>
+            <strong>Working hours · {{ branch.timezone }}</strong>
+            <p v-if="!selected.hours">No department override.</p>
+            <dl v-if="selected.hours || branch.hours">
+              <template v-for="(slot, day) in selected.hours || branch.hours" :key="day">
+                <dt>{{ days[day as keyof typeof days] }}</dt><dd>{{ slot.opens }}–{{ slot.closes }}</dd>
+              </template>
+            </dl>
+            <p v-else>No branch hours specified.</p>
+            <button v-if="mayEdit" class="secondary" @click="open('department', selected)">Edit department<span class="sr-only"> {{ selected.name }}</span></button>
+          </aside>
+        </div>
+        <div v-else-if="tab === 'departments'" class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Departments">
+          <table class="workspace-table">
+            <caption class="sr-only">Departments</caption>
+            <thead><tr><th scope="col">Department</th><th scope="col">Status</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              <tr v-for="{ record, depth } in matchingDepartments.slice(offset, offset + pageSize)" :key="record.id">
+                <td><div :style="{ paddingInlineStart: Math.min(depth, 3) * .5 + 'rem' }"><strong>{{ record.name }}</strong><small>{{ record.code }}</small></div></td>
+                <td><span class="queue-status" :class="{ 'structure-active': record.active }">{{ record.active ? 'Active' : 'Inactive' }}</span></td>
+                <td v-if="mayEdit"><button class="text-button" @click="open('department', record)">Edit<span class="sr-only"> department {{ record.name }}</span></button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="ui-table-scroll directory-scroll" role="region" tabindex="0" aria-label="Service categories">
+          <table class="workspace-table taxonomy">
+            <caption class="sr-only">Service categories</caption>
+            <thead><tr><th scope="col">Category</th><th scope="col">Department and service</th><th v-if="mayEdit" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              <tr v-for="item in matchingCategories.slice(offset, offset + pageSize)" :key="item.id">
+                <td><strong>{{ item.category }}</strong></td>
+                <td>{{ departmentPaths.get(item.department_id) ?? '—' }}<small v-if="departmentNames.get(item.department_id) !== item.service">{{ item.service }}</small></td>
+                <td v-if="mayEdit"><button class="text-button" @click="open('category', item)">Edit<span class="sr-only"> category {{ item.category }}</span></button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <footer v-if="total && !showTree" class="structure-pagination">
           <span aria-live="polite">{{ offset + 1 }}–{{ Math.min(offset + pageSize, total) }} of {{ total }}</span>
           <div v-if="pageCount > 1" class="button-row">
             <button type="button" class="secondary" :disabled="page === 1" @click="page--">Previous</button>
@@ -349,9 +474,9 @@ async function save() {
   border-radius: .875rem;
   background: var(--surface);
   color: inherit;
-  box-shadow: 0 16px 48px rgb(18 37 49 / 20%);
+  box-shadow: var(--staff-dialog-shadow);
 }
-.structure-dialog::backdrop { background: rgb(18 37 49 / 40%); }
+.structure-dialog::backdrop { background: var(--staff-scrim); }
 .structure-editor-form { padding: 1rem; }
 .structure-editor-form .button-row {
   position: sticky;
@@ -387,5 +512,19 @@ async function save() {
   .structure-context .button-row { width: 100%; }
   .structure-context label:first-child { max-width: none; }
   .structure-toolbar label { flex: 1 1 8rem; }
+}
+.department-layout { display: grid; gap: 1rem; padding: 1rem; align-items: start; }
+.department-tree, .department-detail, .template-preview { min-width: 0; border: 1px solid var(--staff-border); border-radius: .625rem; overflow-wrap: anywhere; }
+.department-tree { overflow-y: auto; max-height: 55vh; padding: .25rem; }
+.department-tree button { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 44px; text-align: start; padding: .5rem; background: transparent; color: inherit; }
+.department-tree button[aria-selected=true] { color: var(--staff-accent); background: var(--staff-accent-soft); font-weight: 650; }
+.department-tree small { margin-inline-start: auto; color: var(--staff-muted); }
+.department-detail, .template-preview { padding: 1rem; }
+.department-detail dl { display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
+.department-detail dd { margin: 0; }
+.template-preview { max-height: 15rem; overflow-y: auto; }
+.taxonomy th:first-child { width: 40%; }
+@media (min-width: 63rem) {
+  .department-layout { grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); }
 }
 </style>

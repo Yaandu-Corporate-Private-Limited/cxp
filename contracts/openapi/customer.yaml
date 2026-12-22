@@ -16,7 +16,7 @@ paths:
               properties:
                 reference: {$ref: '#/components/schemas/Reference'}
       responses:
-        '202': {description: Generic response regardless of eligibility}
+        '202': {description: Generic response regardless of eligibility, including missing or invalid references}
         '429': {description: Request limit reached}
   /api/v1/customer/session:
     post:
@@ -34,7 +34,7 @@ paths:
                 code: {type: string, maxLength: 64}
       responses:
         '200': {description: Sets an HttpOnly case-bound customer cookie or returns receipt status when a verified tracking code has no linked case}
-        '422': {description: Generic credential rejection for an unknown reference or invalid code}
+        '422': {description: Generic credential rejection for a missing, invalid or unknown reference or invalid code}
         '429': {description: Request limit reached}
     delete:
       summary: Revoke the browser's customer session
@@ -81,9 +81,44 @@ paths:
                 decision: {enum: [confirmed, partly_resolved, rejected]}
                 rating: {type: [integer, 'null'], minimum: 1, maximum: 5}
                 reason: {type: [string, 'null'], maxLength: 2000, description: Required for partly resolved and reopening decisions}
+          multipart/form-data:
+            schema:
+              type: object
+              required: [validation, decision, reason]
+              properties:
+                validation: {type: integer}
+                decision: {enum: [partly_resolved, rejected]}
+                reason: {type: string, maxLength: 2000}
+                rating: {type: integer, minimum: 1, maximum: 5}
+                attachment: {type: string, format: binary, description: One scanned PDF or JPEG or PNG up to 512 KiB when accepts_evidence is true}
       responses:
         '200': {description: Decision recorded}
         '409': {description: Validation is stale or already decided}
+  /api/v1/cases/{reference}/customer/close:
+    post:
+      security: [{staffSession: []}]
+      summary: Record unconfirmed closure after the configured follow-ups and waiting interval
+      parameters:
+        - {name: reference, in: path, required: true, schema: {$ref: '#/components/schemas/Reference'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [validation, reason], properties: {validation: {type: integer}, reason: {type: string, maxLength: 1000}}}
+      responses:
+        '200': {description: Closure recorded with a private reason}
+        '409': {description: Pending work or stale or ineligible validation}
+  /api/v1/cases/{reference}/customer/evidence/{validation}:
+    get:
+      security: [{staffSession: []}]
+      summary: Download scanned reopening evidence with case view and management permission
+      parameters:
+        - {name: reference, in: path, required: true, schema: {$ref: '#/components/schemas/Reference'}}
+        - {name: validation, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Private attachment with no-store caching}
+        '403': {description: Management grant required}
+        '404': {description: Unknown or out-of-scope case or file}
   /api/v1/cases/{reference}/customer:
     get:
       security: [{staffSession: []}]

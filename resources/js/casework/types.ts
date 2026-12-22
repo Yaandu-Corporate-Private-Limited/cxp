@@ -9,6 +9,7 @@ export type TicketInput = {
   mandatory: boolean; assignment: string; assignee_id: number | null; source_aspect_index?: number | null
 }
 export type TicketRow = {
+  can_assign?: boolean
   reference: string; title: string; status: string; priority: string; branch_id: number; department_id: number
   department: string; assignee: string | null; assignee_id: number | null
 }

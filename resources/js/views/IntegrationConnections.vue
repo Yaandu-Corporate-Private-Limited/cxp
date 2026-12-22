@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useStaffDate } from '../staff-display'
 import { onMounted, ref } from 'vue'
+import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
 import Button from '../components/staff-ui/Button.vue'
 import { api } from '../session'
 import { caseError } from '../casework/types'
@@ -74,24 +75,6 @@ function update() {
     await load()
   })
 }
-const revokeDialog = ref<HTMLDialogElement>()
-const revokeTrigger = ref<HTMLElement>()
-
-function startRevocation(reference: string, event: MouseEvent) {
-  pending.value = { reference, action: 'revoke' }
-  revokeTrigger.value = event.currentTarget as HTMLElement
-  revokeDialog.value?.showModal()
-}
-
-function closeRevocation() {
-  pending.value = undefined
-  revokeTrigger.value?.focus()
-}
-
-async function confirmRevocation() {
-  await update()
-  if (!pending.value) revokeDialog.value?.close()
-}
 
 async function copyPath(reference: string) {
   try {
@@ -114,7 +97,7 @@ const createOpen = ref(false)
       <h2 id="google-business-profile">Google Business Profile</h2>
       <span class="queue-status">Unavailable</span>
     </div>
-    <p>Google review access is pending. Once available, you can connect by signing in with the Google account that manages your locations.</p>
+    <p>Google review access is pending. Connections are disabled.</p>
   </section>
   <section v-if="issued" class="panel structure-editor" aria-label="New signing secret">
     <h2>New signing secret</h2>
@@ -148,7 +131,7 @@ const createOpen = ref(false)
           <button class="secondary" :disabled="busy" @click="loadHistory(row.reference)">Delivery history</button>
           <template v-if="row.active">
           <button class="secondary" :disabled="busy" @click="pending = { reference: row.reference, action: 'rotate' }">Rotate secret</button>
-          <Button variant="danger" :disabled="busy" @click="startRevocation(row.reference, $event)">Revoke connection</Button>
+          <Button variant="danger" :disabled="busy" @click="pending = { reference: row.reference, action: 'revoke' }">Revoke connection</Button>
           </template>
         </div>
         <div v-if="pending?.reference === row.reference && pending.action === 'rotate'" class="structure-editor">
@@ -165,16 +148,10 @@ const createOpen = ref(false)
       <button class="secondary" :disabled="busy || !hasMore" @click="perform(() => load(page + 1))">Next</button>
     </div>
   </section>
-  <dialog ref="revokeDialog" class="panel revoke-dialog" aria-labelledby="connection-revoke-heading"
-    @close="closeRevocation" @cancel="busy && $event.preventDefault()">
-    <h2 id="connection-revoke-heading">Revoke connection</h2>
+  <ConfirmDialog v-if="pending?.action === 'revoke'" title="Revoke connection" confirm-label="Confirm revocation"
+    :busy="busy" :error="error" @dismiss="pending = undefined" @confirm="update">
     <p>Revocation permanently stops this connection.</p>
-    <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <div class="button-row">
-      <button type="button" class="secondary" autofocus :disabled="busy" @click="revokeDialog?.close()">Cancel</button>
-      <Button variant="danger" :loading="busy" @click="confirmRevocation">Confirm revocation</Button>
-    </div>
-  </dialog>
+  </ConfirmDialog>
   <section v-if="history" class="panel" aria-labelledby="delivery-history-heading">
     <h2 id="delivery-history-heading">Delivery history</h2>
     <p>{{ history.name }} · Last 30 UTC calendar days</p>
@@ -191,6 +168,9 @@ const createOpen = ref(false)
 </template>
 
 <style scoped>
-.revoke-dialog { margin: auto; max-width: min(28rem, 90vw); }
-.revoke-dialog::backdrop { background: color-mix(in srgb, var(--staff-ink) 55%, transparent); }
+
+[aria-labelledby="google-business-profile"] { border-inline-start: .25rem solid var(--staff-warning); margin-bottom: 1rem; }
+[aria-labelledby="google-business-profile"] .queue-status { background: var(--staff-warning-soft); color: var(--staff-warning-text); }
+[aria-label="Feedback connections"] .record-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; overflow-wrap: anywhere; }
+[aria-label="Feedback connections"] .record-list p { margin: .25rem 0; }
 </style>

@@ -3,13 +3,16 @@
 namespace App\Modules\Customer;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Feedback\FeedbackAttachment;
 use App\Modules\Resolution\CaseResponses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class CustomerCaseController
 {
@@ -32,6 +35,7 @@ class CustomerCaseController
         };
 
         return $this->json([
+            'accepts_evidence' => Schema::hasTable('validation_evidence') && app(FeedbackAttachment::class)->acceptsUploads(true),
             'reference' => $case->reference, 'status' => $case->status, 'progress' => $progress,
             ...$conversation,
             'replies' => $this->messages($case->id),
@@ -70,6 +74,7 @@ class CustomerCaseController
         $customer = $this->authenticated($request);
         $values = $request->validate([
             'validation' => ['required', 'integer'],
+            'attachment' => ['nullable', 'prohibited_if:decision,confirmed', 'file', 'mimes:pdf,png,jpg,jpeg', 'max:512'],
             'decision' => ['required', Rule::in(['confirmed', 'partly_resolved', 'rejected'])],
             'rating' => ['nullable', 'integer', 'between:1,5'],
             'reason' => ['nullable', 'required_if:decision,partly_resolved,rejected', 'string', 'max:2000'],
@@ -77,20 +82,69 @@ class CustomerCaseController
         DB::transaction(function () use ($customer, $values): void {
             $case = DB::table('cases')->where('id', $customer->id)->lockForUpdate()->firstOrFail();
             $this->validation->decide($case, $values['validation'], $values['decision'], $values['rating'] ?? null, $values['reason'] ?? null);
+            if (isset($values['attachment'])) {
+                abort_unless($case->feedback_id && Schema::hasTable('validation_evidence'), 409);
+                $files = app(FeedbackAttachment::class);
+                $file = $files->prepare($values['attachment'], true);
+                $files->scan($file);
+                DB::table('validation_evidence')->insert([
+                    'feedback_id' => $case->feedback_id, 'validation_id' => $values['validation'],
+                    'contents' => Crypt::encryptString($file['contents']),
+                    'extension' => $values['attachment']->extension(), 'created_at' => now(),
+                ]);
+            }
         });
 
         return $this->json(['message' => 'Resolution decision recorded.']);
     }
 
+    public function close(Request $request, string $reference, StaffAccess $access): JsonResponse
+    {
+        $values = $request->validate(['validation' => ['required', 'integer'], 'reason' => ['required', 'string', 'max:1000']]);
+        DB::transaction(function () use ($request, $reference, $access, $values): void {
+            $case = $access->scope($request->user(), DB::table('cases'), 'branch_id', null, 'case.view')
+                ->where('reference', $reference)->lockForUpdate()->firstOrFail();
+            abort_unless($access->allows($request->user(), 'case.manage', $case->branch_id), 403);
+            $this->validation->closeWithoutConfirmation($case, $values['validation'], $request->user()->id, $values['reason']);
+        });
+
+        return $this->json(['message' => 'Closed without customer confirmation.']);
+    }
+
+    public function evidence(Request $request, string $reference, int $validation, StaffAccess $access): Response
+    {
+        $case = $access->scope($request->user(), DB::table('cases'), 'branch_id', null, 'case.view')
+            ->where('reference', $reference)->firstOrFail();
+        abort_unless($access->allows($request->user(), 'case.manage', $case->branch_id), 403);
+        $row = DB::table('validation_evidence as e')->join('customer_validations as v', 'v.id', '=', 'e.validation_id')
+            ->where('v.case_id', $case->id)->where('e.validation_id', $validation)->firstOrFail();
+        DB::table('audit_events')->insert([
+            'actor_id' => $request->user()->id, 'action' => 'validation.evidence.downloaded', 'resource_id' => $reference,
+            'changed_fields' => '[]', 'occurred_at' => now(),
+        ]);
+
+        return response(base64_decode(Crypt::decryptString($row->contents), true), 200, [
+            'Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => 'attachment; filename="evidence.'.$row->extension.'"', 'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public function staff(Request $request, string $reference, StaffAccess $access): JsonResponse
     {
         $case = $access->scope($request->user(), DB::table('cases'), 'branch_id', departmentColumn: null, permission: 'case.view')
-            ->where('reference', $reference)->firstOrFail(['id', 'owner_id']);
+            ->where('reference', $reference)->firstOrFail(['id', 'owner_id', 'branch_id']);
         $latest = $this->validation->latest($case->id);
 
         return $this->json([
             'replies' => $this->messages($case->id),
             'validation' => $latest === null ? null : [
+                'id' => $latest->id,
+                'evidence' => $access->allows($request->user(), 'case.manage', $case->branch_id)
+                    && Schema::hasTable('validation_evidence') && DB::table('validation_evidence')->where('validation_id', $latest->id)->exists(),
+                'can_close' => $access->allows($request->user(), 'case.manage', $case->branch_id) && $this->validation->mayClose($latest),
+                'attempts' => DB::table('customer_follow_ups')->where('customer_validation_id', $latest->id)
+                    ->orderBy('sequence')->get(['sequence', 'created_at']),
+                'limit' => $latest->follow_up_limit, 'next' => $latest->next_action_at,
                 'state' => $latest->state, 'follow_ups' => $latest->follow_ups, 'rating' => $latest->rating,
                 'reassignment_pending' => in_array($latest->state, ['partly_resolved', 'rejected'], true) && $latest->reassigned_to === null
                     && (int) $latest->previous_owner_id === (int) $case->owner_id,

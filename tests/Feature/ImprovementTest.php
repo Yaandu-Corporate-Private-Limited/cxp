@@ -30,9 +30,9 @@ class ImprovementTest extends TestCase
         $this->assertStringNotContainsString('missing handoff', DB::table('improvement_plans')->value('root_cause'));
         $this->getJson($path)->assertOk()->assertJsonPath('data.tickets.0', $reference);
         $this->postJson($path.'/monitor')->assertConflict();
-        $revision = ['title' => 'Synthetic improvement', 'root_cause' => 'Updated handoff analysis', 'window_days' => 7];
+        $revision = ['title' => 'Synthetic improvement', 'root_cause' => 'Updated handoff analysis', 'whys' => ['Unclear handoff', 'Missing owner'], 'window_days' => 7];
         $this->putJson($path, $revision)->assertOk();
-        $this->getJson($path)->assertJsonPath('data.root_cause', 'Updated handoff analysis');
+        $this->getJson($path)->assertJsonPath('data.root_cause', 'Updated handoff analysis')->assertJsonPath('data.whys.1', 'Missing owner');
 
         foreach (['corrective', 'preventive'] as $kind) {
             $this->postJson($path.'/actions', ['kind' => $kind, 'description' => 'Synthetic '.$kind.' action'])->assertCreated();

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Button from '../components/staff-ui/Button.vue'
+import ActionDialog from '../components/ActionDialog.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../session'
@@ -90,7 +92,7 @@ async function closeDetail() {
   detailLoading.value = false
   detail.value = null
   await nextTick()
-  inboxSearch.value?.focus()
+  if (!intakeForm.value) inboxSearch.value?.focus()
 }
 
 function editTriage() {
@@ -157,6 +159,7 @@ async function load(targetPage = 1) {
     const params = { ...Object.fromEntries(Object.entries(requested).filter(([, value]) => value !== '')), page: targetPage }
     const { data } = await api.get<{ data: Feedback[]; has_more: boolean; intake_branches: number[]; case_creation_branches: number[]; can_bulk_triage: boolean; can_manage_channels: boolean }>('/api/v1/feedback', { params })
     if (request !== listRequest) return
+    queueCounts.value = undefined
     if (targetPage === 1 && Object.values(requested).every(value => !value)) {
       queueCounts.value = data.has_more ? undefined : {
         all: data.data.length,
@@ -345,19 +348,22 @@ async function translate(reference: string) {
 
 <template>
   <header class="queue-heading">
-    <h1>Feedback inbox</h1>
+    <div>
+      <h1>Feedback inbox</h1>
+      <p class="feedback-caption">Filter incoming feedback and select a message to review.</p>
+    </div>
     <div class="button-row">
       <button v-if="intakeBranches.length" class="primary" @click="closeDetail(); intakeForm = !intakeForm">Record feedback</button>
       <RouterLink class="secondary workspace-action" to="/feedback-analysis">AI classification review</RouterLink>
       <RouterLink v-if="canManageChannels" class="secondary workspace-action" to="/feedback-channels">Feedback channels</RouterLink>
     </div>
   </header>
-  <p v-if="error" role="alert" class="error">{{ error }}</p>
+  <p v-if="error && !intakeForm" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
 
-  <form v-if="intakeForm" class="panel task-form workspace-reveal" @submit.prevent="submitEntry">
-    <h2>Record feedback</h2>
-    <p>Capture feedback received in person or by telephone. Open a case when follow-up is needed.</p>
+  <ActionDialog v-if="intakeForm" title="Record feedback" :busy="busy" :error="error" @dismiss="intakeForm = false">
+  <form class="task-form staff-intake" @submit.prevent="submitEntry">
+    <p class="form-help">Only include a mobile number if the customer agreed to follow-up.</p>
     <div class="task-fields">
       <label>Source<select v-model="entry.source"><option value="manual">Staff entry</option><option value="telephone">Telephone</option></select></label>
       <label>Branch<select v-model="entry.branch_id" required @change="entry.department_id = null; followUp = false; followUpDepartments = []"><option :value="null" disabled>Select a branch</option><option v-for="item in intakeBranches" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
@@ -378,14 +384,18 @@ async function translate(reference: string) {
           :disabled="followUpDepartments.length >= 10 && !followUpDepartments.includes(item.id)"> {{ item.name }}
       </label>
     </fieldset>
-    <div class="button-row"><button class="primary" :disabled="busy">{{ followUp ? 'Save feedback and open case' : 'Save feedback' }}</button><button type="button" class="secondary" @click="intakeForm = false">Cancel</button></div>
+    <div class="button-row">
+      <Button variant="secondary" :disabled="busy" @click="intakeForm = false">Cancel</Button>
+      <Button type="submit" :loading="busy">{{ followUp ? 'Save feedback and open case' : 'Save feedback' }}</Button>
+    </div>
   </form>
+  </ActionDialog>
 
 
   <div v-if="!intakeForm" class="staff-feedback-split staff-inbox-split">
   <section class="staff-b3-stack staff-feedback-queue" aria-label="Feedback list">
   <SegmentedTabs :model-value="queueTab" :tabs="queueTabs" label="Feedback queue" @update:model-value="selectQueue">
-  <form class="panel inbox-toolbar structure-editor" @submit.prevent="load()">
+  <form class="inbox-toolbar" @submit.prevent="load()">
     <label>Search feedback <input ref="inboxSearch" v-model="filters.q" type="search" maxlength="120"
       placeholder="Keywords or reference" @input="scheduleSearch"></label>
     <div class="ui-actions" aria-label="Quick filters">
@@ -415,12 +425,11 @@ async function translate(reference: string) {
         <FilterChip :label="chip.text" removable @remove="removeFilter(chip.key)" />
       </li>
     </ul>
+    <div class="view-switch" role="group" aria-label="Feedback view">
+      <button type="button" :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
+      <button type="button" :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
+    </div>
   </form>
-
-  <div class="view-switch structure-editor" role="group" aria-label="Feedback view">
-    <button :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
-    <button :aria-pressed="view === 'kanban'" @click="view = 'kanban'">Kanban</button>
-  </div>
   <div v-if="loading" role="status"><span class="sr-only">Loading feedback…</span><span class="staff-skeleton" aria-hidden="true"></span></div>
   <EmptyState v-else-if="!feedback.length && !error" title="No feedback matches the selected filters." icon="inbox" />
   <template v-else>

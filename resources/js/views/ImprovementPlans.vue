@@ -11,7 +11,7 @@ type Category = { id: number; category: string; service: string; department: str
 type Action = { id: number; kind: string; description: string; completion_note: string | null; completed_at: string | null }
 type Cohort = { from: string; until: string; matching: number; total: number; percentage: number | null }
 type Detail = Plan & {
-  root_cause: string; review_available_at: string | null; can_manage: boolean; can_review: boolean
+  whys: (string | null)[]; excerpts: string[]; root_cause: string; review_available_at: string | null; can_manage: boolean; can_review: boolean
   tickets: string[]; actions: Action[]
   cohort: { branch: string; department: string; category: string }
   review: { measurement: { before: Cohort; after: Cohort; outcome: string }; note: string } | null
@@ -28,9 +28,9 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const creating = ref(false)
-const revision = ref<{ title: string; root_cause: string; window_days: number }>()
+const revision = ref<{ title: string; root_cause: string; whys: string[]; window_days: number }>()
 const heading = ref<HTMLElement>()
-const draft = ref({ title: '', root_cause: '', category_id: null as number | null, window_days: 30 })
+const draft = ref({ title: '', root_cause: '', whys: Array<string>(5).fill(''), category_id: null as number | null, window_days: 30 })
 const references = ref('')
 const ticketReference = ref('')
 const actionKind = ref('corrective')
@@ -96,7 +96,7 @@ function create() {
       ticket_references: references.value.trim().split(/[\s,]+/),
     })
     creating.value = false
-    draft.value = { title: '', root_cause: '', category_id: null, window_days: 30 }
+    draft.value = { title: '', root_cause: '', whys: Array<string>(5).fill(''), category_id: null, window_days: 30 }
     references.value = ''
     await load()
     await show(data.reference, true)
@@ -119,13 +119,20 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
 </script>
 
 <template>
-  <div class="structure-editor">
-    <h1>Improvement plans</h1>
+  <div class="structure-editor improvement-page">
+    <header class="ui-page-header"><div>
+      <h1 v-if="selected" id="improvement-heading" ref="heading" tabindex="-1">{{ selected.title }}</h1>
+      <h1 v-else>Improvement plans</h1>
+      <p v-if="!selected">Link related tickets, record corrective actions and check their effectiveness.</p>
+    </div>
+
+    <div class="button-row">
+      <button v-if="selected" class="secondary" @click="selected = undefined">Close plan</button>
+      <button v-else-if="categories.length" class="primary" :aria-expanded="creating" @click="creating = !creating">New improvement plan</button>
+    </div>
+    </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <div class="button-row">
-      <button v-if="categories.length" class="primary" :aria-expanded="creating" @click="creating = !creating">New improvement plan</button>
-    </div>
     <form v-if="creating" class="panel structure-editor" @submit.prevent="create">
       <h2>New corrective and preventive action plan</h2>
       <label>Plan title <input v-model="draft.title" maxlength="140" required></label>
@@ -136,6 +143,10 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
         </select>
       </label>
       <label>Root cause <textarea v-model="draft.root_cause" rows="3" maxlength="4000" required></textarea></label>
+            <details>
+              <summary>Five whys (optional)</summary>
+              <label v-for="n in 5" :key="n">Why {{ n }}<textarea v-model.trim="draft.whys[n-1]" rows="2" maxlength="800" /></label>
+            </details>
       <label>Related ticket references
         <textarea v-model="references" rows="2" required maxlength="700"></textarea>
       </label>
@@ -144,77 +155,101 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
       <button class="primary" :disabled="busy">Save improvement plan</button>
     </form>
 
-    <section v-if="selected" class="panel feedback-detail structure-editor" aria-labelledby="improvement-heading">
-      <div class="section-heading">
-        <h2 id="improvement-heading" ref="heading" tabindex="-1">{{ selected.title }}</h2>
-        <button class="secondary" @click="selected = undefined">Close plan</button>
+    <section v-if="selected" class="plan-detail" aria-labelledby="improvement-heading">
+      <div class="plan-summary">
+        <div><small>Progress</small><strong>{{ label(selected.state) }}</strong></div>
+        <div><small>Linked tickets</small><strong>{{ selected.tickets.length }}</strong></div>
+        <div><small>Actions complete</small><strong>{{ selected.actions.filter(item => item.completed_at).length }} / {{ selected.actions.length }}</strong></div>
+        <div><small>Comparison window</small><strong>{{ selected.window_days }} days</strong></div>
       </div>
-      <p>{{ label(selected.state) }} · {{ selected.window_days }} days per comparison window</p>
-      <p>{{ selected.cohort.branch }} · {{ selected.cohort.department }} · {{ selected.cohort.category }}</p>
-      <p><code>{{ selected.reference }}</code></p>
-      <RouterLink v-if="session.staff?.features.management_assistant" :to="{ path: '/management-assistant', query: { plan: selected.reference } }">Ask about this plan</RouterLink>
-      <h3>Root cause</h3>
-      <p class="feedback-message">{{ selected.root_cause }}</p>
-      <button v-if="canEdit && !revision" class="secondary" @click="revision = { title: selected.title, root_cause: selected.root_cause, window_days: selected.window_days }">Edit root cause and plan</button>
-      <form v-if="canEdit && revision" class="structure-editor" @submit.prevent="update('', revision, 'Improvement plan updated.', 'put')">
-        <label>Updated plan title <input v-model="revision.title" maxlength="140" required></label>
-        <label>Updated root cause <textarea v-model="revision.root_cause" rows="3" maxlength="4000" required></textarea></label>
-        <label>Updated window length in days <input v-model.number="revision.window_days" type="number" min="7" max="90" required></label>
-        <div class="button-row">
-          <button class="primary" :disabled="busy">Save revision</button>
-          <button class="secondary" type="button" @click="revision = undefined">Cancel revision</button>
-        </div>
-      </form>
-      <h3>Related tickets</h3>
-      <ul class="record-list">
-        <li v-for="ticket in selected.tickets" :key="ticket"><RouterLink :to="{ path: '/casework', query: { ticket } }">{{ ticket }}</RouterLink></li>
-      </ul>
-      <form v-if="canEdit" class="feedback-filters" @submit.prevent="update('/tickets', { ticket_reference: ticketReference }, 'Ticket linked.')">
-        <label>Another ticket reference <input v-model="ticketReference" maxlength="26" required></label>
-        <button class="secondary" :disabled="busy">Link ticket</button>
-      </form>
-      <h3>Corrective and preventive actions</h3>
-      <ul v-if="selected.actions.length" class="record-list">
-        <li v-for="action in selected.actions" :key="action.id">
-          <div>
-            <strong>{{ label(action.kind) }} · {{ action.completed_at ? 'Completed' : 'Open' }}</strong>
-            <p class="feedback-message">{{ action.description }}</p>
-            <p v-if="action.completion_note" class="feedback-message">{{ action.completion_note }}</p>
-          </div>
-          <form v-if="canEdit && !action.completed_at" @submit.prevent="update('/actions/' + action.id, { note: notes[action.id] }, 'Action completed.', 'put')">
-            <label>Completion note <textarea v-model="notes[action.id]" maxlength="2000" rows="2" required></textarea></label>
-            <button class="secondary" :disabled="busy">Complete action</button>
+      <div class="plan-meta">
+        <span>{{ selected.cohort.branch }} · {{ selected.cohort.department }} · {{ selected.cohort.category }}</span>
+        <code>{{ selected.reference }}</code>
+        <RouterLink v-if="session.staff?.features.management_assistant" :to="{ path: '/management-assistant', query: { plan: selected.reference } }">Ask about this plan</RouterLink>
+      </div>
+      <div class="plan-grid">
+        <section class="ui-card structure-editor cause">
+          <h3>Root cause</h3>
+          <p class="feedback-message">{{ selected.root_cause }}</p>
+          <template v-for="(why,i) in selected.whys" :key="i">
+            <p v-if="why" class="feedback-message"><strong>Why {{ i+1 }}</strong> {{ why }}</p>
+          </template>
+          <details v-if="selected.excerpts?.length">
+            <summary>Related feedback ({{ selected.excerpts.length }})</summary>
+            <blockquote v-for="(excerpt,i) in selected.excerpts" :key="i" class="feedback-message">{{ excerpt }}</blockquote>
+          </details>
+          <button v-if="canEdit && !revision" class="secondary" @click="revision = { title: selected.title, root_cause: selected.root_cause, whys: Array.from({ length: 5 }, (_, i) => selected!.whys?.[i] ?? ''), window_days: selected.window_days }">Edit root cause and plan</button>
+          <form v-if="canEdit && revision" class="structure-editor" @submit.prevent="update('', revision, 'Improvement plan updated.', 'put')">
+            <label>Updated plan title <input v-model="revision.title" maxlength="140" required></label>
+            <label>Updated root cause <textarea v-model="revision.root_cause" rows="3" maxlength="4000" required></textarea></label>
+            <details>
+              <summary>Five whys (optional)</summary>
+              <label v-for="n in 5" :key="n">Why {{ n }}<textarea v-model.trim="revision.whys[n-1]" rows="2" maxlength="800" /></label>
+            </details>
+            <label>Updated window length in days <input v-model.number="revision.window_days" type="number" min="7" max="90" required></label>
+            <div class="button-row">
+              <button class="primary" :disabled="busy">Save revision</button>
+              <button class="secondary" type="button" @click="revision = undefined">Cancel revision</button>
+            </div>
           </form>
-        </li>
-      </ul>
-      <p v-else>No actions recorded.</p>
-      <form v-if="canEdit" class="structure-editor" @submit.prevent="update('/actions', { kind: actionKind, description: actionText }, 'Action added.')">
-        <label>Action type <select v-model="actionKind"><option value="corrective">Corrective</option><option value="preventive">Preventive</option></select></label>
-        <label>Action description <textarea v-model="actionText" maxlength="2000" rows="2" required></textarea></label>
-        <button class="secondary" :disabled="busy">Add action</button>
-      </form>
-      <button v-if="canEdit && canMonitor" class="primary" :disabled="busy" @click="update('/monitor', {}, 'Monitoring started.')">Start monitoring</button>
-      <template v-if="selected.state === 'monitoring'">
-        <h3>Effectiveness review</h3>
-        <p>Monitoring starts {{ selected.effective_date }} UTC. Review opens {{ selected.review_available_at }} UTC.</p>
-        <form v-if="selected.can_review && reviewReady" @submit.prevent="update('/review', { note: reviewNote }, 'Effectiveness review recorded.')">
-          <label>Review note <textarea v-model="reviewNote" maxlength="2000" rows="3" required></textarea></label>
-          <button class="primary" :disabled="busy">Record effectiveness review</button>
-        </form>
-      </template>
-      <template v-if="selected.review">
-        <h3>Effectiveness review</h3>
-        <p>{{ label(selected.review.measurement.outcome) }}</p>
-        <p>Each rate uses the number of tickets in this category divided by all tickets in this department.</p>
-        <ul class="record-list">
-          <li v-for="(cohort, period) in { Baseline: selected.review.measurement.before, Monitoring: selected.review.measurement.after }" :key="period">
-            <strong>{{ period }}</strong>
-            <span>{{ cohort.matching }} of {{ cohort.total }} tickets<template v-if="cohort.percentage !== null"> · {{ cohort.percentage }}%</template></span>
-            <span>{{ cohort.from }} to before {{ cohort.until }} UTC</span>
-          </li>
-        </ul>
-        <p class="feedback-message">{{ selected.review.note }}</p>
-      </template>
+        </section>
+        <section class="ui-card structure-editor related">
+          <h3>Related tickets</h3>
+          <ul class="record-list">
+            <li v-for="ticket in selected.tickets" :key="ticket"><RouterLink :to="{ path: '/casework', query: { ticket } }">{{ ticket }}</RouterLink></li>
+          </ul>
+          <form v-if="canEdit" class="feedback-filters" @submit.prevent="update('/tickets', { ticket_reference: ticketReference }, 'Ticket linked.')">
+            <label>Another ticket reference <input v-model="ticketReference" maxlength="26" required></label>
+            <button class="secondary" :disabled="busy">Link ticket</button>
+          </form>
+        </section>
+        <section class="ui-card structure-editor actions">
+          <h3>Corrective and preventive actions</h3>
+          <ul v-if="selected.actions.length" class="record-list">
+            <li v-for="action in selected.actions" :key="action.id">
+              <div>
+                <strong>{{ label(action.kind) }} · {{ action.completed_at ? 'Completed' : 'Open' }}</strong>
+                <p class="feedback-message">{{ action.description }}</p>
+                <p v-if="action.completion_note" class="feedback-message">{{ action.completion_note }}</p>
+              </div>
+              <form v-if="canEdit && !action.completed_at" @submit.prevent="update('/actions/' + action.id, { note: notes[action.id] }, 'Action completed.', 'put')">
+                <label>Completion note <textarea v-model="notes[action.id]" maxlength="2000" rows="2" required></textarea></label>
+                <button class="secondary" :disabled="busy">Complete action</button>
+              </form>
+            </li>
+          </ul>
+          <p v-else>No actions recorded.</p>
+          <form v-if="canEdit" class="structure-editor" @submit.prevent="update('/actions', { kind: actionKind, description: actionText }, 'Action added.')">
+            <label>Action type <select v-model="actionKind"><option value="corrective">Corrective</option><option value="preventive">Preventive</option></select></label>
+            <label>Action description <textarea v-model="actionText" maxlength="2000" rows="2" required></textarea></label>
+            <button class="secondary" :disabled="busy">Add action</button>
+          </form>
+          <button v-if="canEdit && canMonitor" class="primary" :disabled="busy" @click="update('/monitor', {}, 'Monitoring started.')">Start monitoring</button>
+        </section>
+        <section class="ui-card structure-editor effectiveness">
+          <h3>Effectiveness review</h3>
+          <p v-if="!selected.review && selected.state !== 'monitoring'">Monitoring has not started. The comparison uses two {{ selected.window_days }}-day windows.</p>
+          <template v-if="selected.state === 'monitoring'">
+            <p>Monitoring starts {{ selected.effective_date }} UTC. Review opens {{ selected.review_available_at }} UTC.</p>
+            <form v-if="selected.can_review && reviewReady" @submit.prevent="update('/review', { note: reviewNote }, 'Effectiveness review recorded.')">
+              <label>Review note <textarea v-model="reviewNote" maxlength="2000" rows="3" required></textarea></label>
+              <button class="primary" :disabled="busy">Record effectiveness review</button>
+            </form>
+          </template>
+          <template v-if="selected.review">
+            <p>{{ label(selected.review.measurement.outcome) }}</p>
+            <p>Each rate uses the number of tickets in this category divided by all tickets in this department.</p>
+            <ul class="record-list">
+              <li v-for="(cohort, period) in { Baseline: selected.review.measurement.before, Monitoring: selected.review.measurement.after }" :key="period">
+                <strong>{{ period }}</strong>
+                <span>{{ cohort.matching }} of {{ cohort.total }} tickets<template v-if="cohort.percentage !== null"> · {{ cohort.percentage }}%</template></span>
+                <span>{{ cohort.from }} to before {{ cohort.until }} UTC</span>
+              </li>
+            </ul>
+            <p class="feedback-message">{{ selected.review.note }}</p>
+          </template>
+        </section>
+      </div>
     </section>
 
     <section class="panel structure-editor" aria-label="Improvement plan list">
@@ -235,3 +270,19 @@ function update(path: string, body: object, success: string, method: 'post' | 'p
     </section>
   </div>
 </template>
+
+<style scoped>
+.plan-meta { display: flex; flex-wrap: wrap; gap: .5rem 1rem; color: var(--staff-muted); font-size: .875rem; }
+.plan-detail, .plan-grid { display: grid; gap: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.plan-detail, .improvement-page > [aria-label="Improvement plan list"] { grid-column: 1 / -1; }
+.plan-detail > p, .plan-grid :is(h3, p) { margin: 0; }
+.plan-grid .ui-card { min-width: 0; max-width: none; align-content: start; }
+.plan-grid .record-list li { flex-wrap: wrap; }
+.plan-grid .record-list li > *, .plan-grid label { min-width: 0; max-width: 100%; }
+.plan-grid .related form { display: grid; grid-template-columns: minmax(0, 1fr); }
+.plan-grid .effectiveness li { display: grid; gap: .35rem; }
+.plan-grid .effectiveness li span:last-child { font-size: .8125rem; color: var(--staff-muted); }
+@media (min-width: 68rem) {
+  .plan-grid { grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr); align-items: start; }
+}
+</style>

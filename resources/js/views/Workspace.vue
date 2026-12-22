@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { feedbackCopy } from '../feedback-copy'
+import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
+import EmptyState from '../components/staff-ui/EmptyState.vue'
+import OrganisationTabs from '../components/OrganisationTabs.vue'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage, useSession } from '../session'
 import { provideWorkflowNotices } from '../workflow-notices'
-import { staffTimezone } from '../staff-display'
+import { staffCount, staffTimezone, shortReference, staffDate } from '../staff-display'
 import DailyWork from '../components/DailyWork.vue'
 import Icon from '../components/Icon.vue'
 import WorkspaceSubmenu from '../components/WorkspaceSubmenu.vue'
@@ -40,23 +44,30 @@ const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const settings = ref<Settings | null>(null)
+const savedSettings = ref<Settings | null>(null)
+const invalidAccent = computed(() => !!settings.value?.accent_colour && !/^#[0-9a-f]{6}$/i.test(settings.value.accent_colour))
+const portalCopy = computed(() => feedbackCopy[settings.value?.locale === 'ta' ? 'ta' : 'en'])
+const previewAccent = computed(() => {
+  const colour = settings.value?.accent_colour
+  return colour && /^#[0-9a-f]{6}$/i.test(colour) ? colour : getComputedStyle(document.documentElement).getPropertyValue('--staff-accent').trim()
+})
 const settingsOptions = ref<SettingsOptions | null>(null)
 const timezone = computed(() => settings.value?.timezone)
 const displayZone = computed(() => timezone.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
 provide(staffTimezone, timezone)
-const theme = computed(() => {
-  const brand = session.staff?.branding
-  const hex = brand?.accent_colour
+const theme = computed(() => accentTheme(session.staff?.branding.accent_colour))
+function accentTheme(hex?: string | null) {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return {}
   const channels = hex.slice(1).match(/../g)!.map(value => parseInt(value, 16) / 255)
   const luminance = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
   const dark = luminance[0]! * 0.2126 + luminance[1]! * 0.7152 + luminance[2]! * 0.0722 > 0.183
   const accent = dark ? `color-mix(in srgb, ${hex} 43%, black)` : hex
   return { '--accent': accent, '--accent-hover': `color-mix(in srgb, ${accent} 85%, black)`, '--accent-soft': `color-mix(in srgb, ${hex} 12%, white)` }
-})
+}
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
 const page = computed(() => route.path)
+const guided = computed(() => page.value === '/setup' && session.staff?.canManageOrganisation)
 const systemPages = ['/workflow-policies', '/operations', '/notification-templates', '/integration-connections']
 const ticketsSelected = computed(() => route.query.view === 'tickets' || route.query.view === 'kanban' || typeof route.query.ticket === 'string')
 const systemNavigationActive = computed(() => systemPages.includes(page.value))
@@ -80,7 +91,20 @@ const branchName = computed(() => permittedBranches.value.find(branch => branch.
 const branchStorageKey = computed(() => 'yaandu.staff.branch.' + session.staff?.id)
 const singleBranch = computed(() => branchName.value ?? (permittedBranches.value.length === 1 ? permittedBranches.value[0]?.name : undefined))
 
+watch([branchScope, () => !guided.value && session.staff?.verified && session.staff.canViewReports], ([branch, allowed], _, onCleanup) => {
+  performance.value = undefined
+  if (!allowed) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  void api.get<WorkdayPerformance>('/api/v1/role-dashboards', {
+    params: { branch_id: branch }, signal: controller.signal,
+  }).then(({ data }) => {
+    if (!controller.signal.aborted) performance.value = data
+  }).catch(() => { /* Optional navigation counts remain hidden when unavailable. */ })
+}, { immediate: true })
+
 function switchBranch(event: Event) {
+  closeNotices()
   const value = Number((event.target as HTMLSelectElement).value)
   branchScope.value = permittedBranches.value.some(branch => branch.id === value) ? value : undefined
   if (branchScope.value) sessionStorage.setItem(branchStorageKey.value, String(branchScope.value))
@@ -101,7 +125,12 @@ const breadcrumbs: Record<string, string> = {
 }
 const breadcrumb = computed(() => page.value === '/casework' ? (ticketsSelected.value ? 'Tickets' : 'Cases') : breadcrumbs[page.value])
 const noticeFeed = provideWorkflowNotices()
-const hasUnread = computed(() => noticeFeed.notices.value.some(item => item.read_at === null))
+const unreadIds = computed(() => noticeFeed.notices.value.filter(item => !item.read_at).map(item => item.id))
+const hasUnread = computed(() => unreadIds.value.length > 0)
+const recentNotices = ref<HTMLElement>()
+function closeNotices() {
+  recentNotices.value?.hidePopover()
+}
 let noticePoll: number | undefined
 
 function refreshUnread() {
@@ -183,15 +212,15 @@ onMounted(async () => {
         })
         .catch(() => { branches.value = [] })
     }
-    if (session.staff?.verified && session.staff.canViewReports) {
-      void api.get<WorkdayPerformance>('/api/v1/role-dashboards')
-        .then(({ data }) => { performance.value = data })
-        .catch(() => { performance.value = undefined })
-    }
     if (session.staff?.verified && session.staff.canManageOrganisation) {
       const loadSettings = api.get<SettingsResponse>('/api/v1/organisation/settings').then(({ data }) => {
+        savedSettings.value = { ...data.data }
         settings.value = data.data
         settingsOptions.value = data.options
+        const industry = route.query.industry
+        if (page.value === '/settings' && route.query.setup === 'organisation' && typeof industry === 'string' && data.options.industries.includes(industry)) {
+          settings.value.industry = industry
+        }
       })
       if (page.value === '/settings') await loadSettings
       else void loadSettings.catch(() => undefined)
@@ -240,18 +269,29 @@ function selectLogo(event: Event) {
     error.value = 'Choose a PNG, JPEG or WebP up to 256 KB.'
     return
   }
+  const draft = settings.value
   const reader = new FileReader()
   reader.onload = () => {
-    if (settings.value && typeof reader.result === 'string') settings.value.logo = reader.result
+    if (settings.value !== draft) return
+    if (typeof reader.result === 'string') draft.logo = reader.result
     error.value = ''
   }
   reader.onerror = () => { error.value = 'The logo could not be read.' }
   reader.readAsDataURL(file)
 }
 
+function discardSettings() {
+  if (!savedSettings.value) return
+  settings.value = { ...savedSettings.value }
+  error.value = ''
+  notice.value = 'Saved settings restored.'
+}
+
 function saveSettings() {
+  if (invalidAccent.value) return
   return perform(async () => {
     const { data } = await api.put<SettingsResponse>('/api/v1/organisation/settings', settings.value)
+    savedSettings.value = { ...data.data }
     settings.value = data.data
     settingsOptions.value = data.options
     await session.load()
@@ -265,6 +305,8 @@ function enrol() {
     password.value = ''
     await api.post('/user/two-factor-authentication')
     secret.value = (await api.get('/user/two-factor-secret-key')).data.secretKey
+    await nextTick()
+    authenticatorInput.value?.focus()
   })
 }
 
@@ -290,10 +332,27 @@ function savePreferences() {
   })
 }
 
+const revoking = ref(false)
 const changePasswordOpen = ref(false)
+const currentPassword = ref<HTMLInputElement>()
+const authenticatorInput = ref<HTMLInputElement>()
 const passwordChange = ref({ current_password: '', password: '', password_confirmation: '' })
+const mismatch = computed(() => !!passwordChange.value.password_confirmation
+  && passwordChange.value.password !== passwordChange.value.password_confirmation)
+
+async function togglePassword() {
+  changePasswordOpen.value = !changePasswordOpen.value
+  if (!changePasswordOpen.value) {
+    passwordChange.value = { current_password: '', password: '', password_confirmation: '' }
+    error.value = ''
+    return
+  }
+  await nextTick()
+  currentPassword.value?.focus()
+}
 
 function changePassword() {
+  if (mismatch.value || busy.value) return
   return perform(async () => {
     await api.put('/api/v1/staff/password', passwordChange.value)
     passwordChange.value = { current_password: '', password: '', password_confirmation: '' }
@@ -303,8 +362,10 @@ function changePassword() {
 }
 
 function revoke() {
+  if (!revoking.value || busy.value) return
   return perform(async () => {
     await api.delete('/api/v1/staff/other-sessions')
+    revoking.value = false
     notice.value = 'Your other sessions have been revoked.'
   })
 }
@@ -312,9 +373,9 @@ function revoke() {
 
 <template>
   <a class="skip" href="#content" :inert="isMobile && navigationOpen" @click.prevent="mainContent?.focus()">Skip to content</a>
-  <div class="workspace staff-shell" :data-staff-font="session.staff?.branding.font" :class="{ 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
+  <div class="workspace staff-shell" :data-staff-font="session.staff?.branding.font" :class="{ guided, 'navigation-collapsed': !navigationOpen, 'drawer-open': isMobile && navigationOpen }">
     <div v-if="isMobile && navigationOpen" class="staff-drawer-backdrop" aria-hidden="true" @click="toggleNavigation"></div>
-    <aside class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile ? true : undefined"
+    <aside v-if="!guided" class="rail" :role="isMobile ? 'dialog' : undefined" :aria-modal="isMobile && navigationOpen ? true : undefined"
       :aria-label="isMobile ? 'Navigation menu' : undefined" @keydown.esc.stop="isMobile && navigationOpen && toggleNavigation()"
       @keydown.tab="keepDrawerFocus" @click="expandRail">
       <div class="rail-heading">
@@ -342,13 +403,14 @@ function revoke() {
           <WorkspaceSubmenu label="Casework" icon="folder" :active="page === '/casework'">
             <RouterLink :to="{ path: '/casework', query: { view: 'cases' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && !ticketsSelected }"
-                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate"><span>Cases</span><span v-if="metricCount('cases_open') !== undefined" class="staff-nav-count" aria-hidden="true">{{ metricCount('cases_open') }}</span></a>
+                :aria-current="page === '/casework' && !ticketsSelected ? 'page' : undefined" @click="navigate"><span>Cases</span><span v-if="metricCount('cases_open') !== undefined" class="staff-nav-count" title="Open cases in this scope" aria-hidden="true">{{ staffCount(metricCount('cases_open')!) }}</span></a>
             </RouterLink>
             <RouterLink :to="{ path: '/casework', query: { view: 'tickets' } }" custom v-slot="{ href, navigate }">
               <a :href="href" :class="{ selected: page === '/casework' && ticketsSelected }"
                 :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined"
-                :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Tickets with overdue deadlines" aria-hidden="true">{{ metricCount('tickets_overdue') }}</span></a>
+                :aria-description="metricCount('tickets_overdue') === undefined ? undefined : metricCount('tickets_overdue') + ' tickets with overdue deadlines'" @click="navigate"><span>Tickets</span><span v-if="metricCount('tickets_overdue') !== undefined" class="staff-nav-count" :class="{ 'staff-nav-count--overdue': metricCount('tickets_overdue')! > 0 }" title="Overdue tickets in this scope" aria-hidden="true">{{ staffCount(metricCount('tickets_overdue')!) }}</span></a>
             </RouterLink>
+            <RouterLink to="/casework?view=tickets&queue=escalations">Escalation queue</RouterLink>
           </WorkspaceSubmenu>
           <RouterLink to="/workflow-notices" exact-active-class="selected"><Icon name="bell" /><span>Workflow notices</span></RouterLink>
         </div>
@@ -356,6 +418,7 @@ function revoke() {
           <p class="nav-heading">Insights and improvement</p>
           <WorkspaceSubmenu v-if="session.staff.canViewReports" label="Reporting" icon="chart" :active="['/reports', '/dashboards', '/report-builder', '/scheduled-reports'].includes(page)">
             <RouterLink to="/reports" exact-active-class="selected">Reports and actions</RouterLink>
+            <RouterLink to="/reports?metric=validation_pending">Customer validation</RouterLink>
             <RouterLink to="/dashboards" exact-active-class="selected">Role dashboards</RouterLink>
             <RouterLink v-if="session.staff.features.report_builder" to="/report-builder" exact-active-class="selected">Report builder</RouterLink>
             <RouterLink v-if="session.staff.features.scheduled_reports" to="/scheduled-reports" exact-active-class="selected">Scheduled reports</RouterLink>
@@ -389,22 +452,48 @@ function revoke() {
       </div>
     </aside>
     <div class="main-column" :inert="isMobile && navigationOpen" :aria-hidden="isMobile && navigationOpen ? true : undefined">
-      <header v-if="session.staff" class="workspace-header">
+      <header v-if="session.staff && !guided" class="workspace-header">
         <button ref="openNavigationButton" class="staff-rail-button" type="button" aria-controls="staff-navigation"
           :aria-expanded="navigationOpen" :aria-label="navigationOpen ? 'Hide navigation menu' : 'Show navigation menu'" @click="toggleNavigation">
           <Icon name="menu" />
         </button>
         <nav class="staff-breadcrumb" aria-label="Breadcrumb"><span aria-current="page">{{ breadcrumb }}</span></nav>
         <div class="staff-shell-controls" v-if="session.staff.verified">
-          <StaffSearch :key="branchScope ?? 0" :branch="branchScope" :branch-label="branchName ?? 'All permitted branches'" />
+          <StaffSearch @opening="closeNotices" :key="branchScope ?? 0" :branch="branchScope" :branch-label="branchName ?? 'All permitted branches'" />
           <select v-if="permittedBranches.length" class="staff-branch-select" aria-label="Switch branch"
             :value="branchScope ?? ''" @change="switchBranch">
             <option value="">All permitted branches</option>
             <option v-for="branch in permittedBranches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
           </select>
-          <RouterLink class="staff-shell-bell" to="/workflow-notices" :aria-label="hasUnread ? 'Workflow notices, unread notices' : 'Workflow notices'">
+          <button class="staff-shell-bell" type="button" popovertarget="recent-notices" :aria-label="hasUnread ? 'Workflow notices, unread notices' : 'Workflow notices'">
             <Icon name="bell" /><span v-if="hasUnread" class="staff-unread-dot"></span>
-          </RouterLink>
+          </button>
+          <section ref="recentNotices" id="recent-notices" popover="auto" aria-label="Recent notices">
+            <header class="section-heading">
+              <h2>Notifications</h2>
+              <button v-if="hasUnread" type="button" :disabled="noticeFeed.reading.value"
+                @click="noticeFeed.markRead(unreadIds)">Mark recent as read</button>
+            </header>
+            <p v-if="noticeFeed.denied.value" role="alert">You do not have access to notices.</p>
+            <p v-else-if="noticeFeed.error.value" role="alert">{{ noticeFeed.error.value }}
+              <button type="button" @click="noticeFeed.refresh(true)">Try again</button>
+            </p>
+            <p v-else-if="!noticeFeed.loaded.value" role="status">Loading notices…</p>
+            <p v-else-if="!noticeFeed.notices.value.length" role="status">No workflow notices.</p>
+            <ul v-else class="record-list">
+              <li v-for="item in noticeFeed.notices.value.slice(0, 4)" :key="item.id">
+                <RouterLink :to="item.ticket_reference ? { path: '/casework', query: { ticket: item.ticket_reference } } : '/workflow-notices'" @click="closeNotices">
+                  <Icon :class="{ breached: item.template === 'sla_breached' }" :name="item.template === 'sla_breached' ? 'alert' : 'clock'" />
+                  <span><strong v-if="!item.read_at" class="sr-only">Unread</strong>{{ item.message }}
+                    <small><template v-if="item.ticket_reference">{{ shortReference('TKT', item.ticket_reference) }} · </template>
+                      <time :datetime="item.created_at">{{ staffDate(item.created_at, displayZone) }}</time>
+                    </small>
+                  </span>
+                </RouterLink>
+              </li>
+            </ul>
+            <RouterLink to="/workflow-notices" @click="closeNotices">View all workflow notices →</RouterLink>
+          </section>
         </div>
         <details ref="accountMenu" class="account-menu" @keydown.esc.stop="accountMenu?.removeAttribute('open'); accountMenu?.querySelector('summary')?.focus()">
           <summary aria-label="Account menu"><span class="staff-avatar" aria-hidden="true">{{ initials }}</span><span class="account-name">{{ session.staff.name }}</span></summary>
@@ -419,7 +508,6 @@ function revoke() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
-          <p v-if="loaded && session.staff.verified" class="staff-record-meta">Time zone: {{ displayZone }}</p>
           <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
             <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
           </p>
@@ -430,103 +518,160 @@ function revoke() {
           <ImprovementPlans v-else-if="page === '/improvement' && session.staff.canViewCapa" />
           <ScheduledReports v-else-if="page === '/scheduled-reports' && session.staff.verified && session.staff.features.scheduled_reports" />
           <ManagementAssistant v-else-if="page === '/management-assistant' && session.staff.canViewReports && session.staff.features.management_assistant" />
-          <SetupWizard v-else-if="page === '/setup' && session.staff.canManageOrganisation" />
+          <SetupWizard :industries="settingsOptions?.industries ?? []" v-else-if="page === '/setup' && session.staff.canManageOrganisation" />
           <NotificationTemplates v-else-if="page === '/notification-templates' && session.staff.canManageOrganisation" />
-          <OperationsConsole v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
+          <OperationsConsole :key="String(route.query.section)" v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
-          <RoleDashboards v-else-if="page === '/dashboards' && session.staff.canViewReports" />
+          <RoleDashboards :key="branchScope ?? 0" :branch-id="branchScope" v-else-if="page === '/dashboards' && session.staff.canViewReports" />
           <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
           <Reports v-else-if="page === '/reports' && session.staff.canViewReports" :default-branch="branchScope" />
           <Casework v-else-if="page === '/casework' && session.staff.verified" :key="route.fullPath + ':' + (branchScope ?? 0)" :default-branch="branchScope" />
           <FeedbackAnalysis v-else-if="page === '/feedback-analysis' && session.staff.verified" />
           <FeedbackChannels v-else-if="page === '/feedback-channels' && session.staff.verified" />
-          <Organisation v-else-if="page === '/organisation' && session.staff.verified" />
+          <Organisation :key="String(route.query.section)" v-else-if="page === '/organisation' && session.staff.verified" />
           <Staff v-else-if="page === '/staff' && session.staff.canManageOrganisation" />
-          <p v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)">This workspace requires the appropriate role and installation features.</p>
+          <EmptyState class="ui-card" denied icon="lock" v-else-if="['/organisation', '/staff', '/feedback-inbox', '/feedback-channels', '/feedback-analysis', '/casework', '/workflow-policies', '/workflow-notices', '/reports', '/dashboards', '/report-builder', '/improvement', '/recognition', '/scheduled-reports', '/management-assistant', '/integration-connections', '/operations', '/setup', '/notification-templates'].includes(page)"
+            title="You do not have access" description="This workspace requires the appropriate role and installation features.">
+            <template #actions><RouterLink class="ui-button ui-button--secondary" to="/">Back to workspace</RouterLink></template>
+          </EmptyState>
           <template v-else-if="page === '/settings'">
-            <h1>Organisation settings</h1>
-            <form v-if="settings && settingsOptions" class="panel workspace-surface settings-fields" @submit.prevent="saveSettings">
-              <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
-              <label>Industry
-                <select v-model="settings.industry" required>
-                  <option v-for="industry in settingsOptions.industries" :key="industry" :value="industry">{{ industry }}</option>
-                </select>
-              </label>
-              <label>Time zone
-                <select v-model="settings.timezone" required>
-                  <option v-for="timezone in settingsOptions.timezones" :key="timezone" :value="timezone">
-                    {{ timezone === 'Asia/Kolkata' ? 'India Standard Time (Asia/Kolkata)' : timezone.replaceAll('_', ' ') }}
-                  </option>
-                </select>
-              </label>
-              <label>Default locale
-                <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
-              </label>
-              <label>Address <textarea v-model="settings.address" rows="3" maxlength="500"></textarea></label>
-              <label>Website <input v-model="settings.website" type="url" maxlength="255" placeholder="https://example.org"></label>
-              <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
-              <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
-              <label>Staff interface font
-                <select v-model="settings.font"><option :value="null">Montserrat (default)</option><option v-if="settings.font === 'montserrat'" value="montserrat">Montserrat (saved preference)</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
-              </label>
-              <div class="settings-logo">
-                <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">
-                <label>Organisation logo <input type="file" accept="image/png,image/jpeg,image/webp" @change="selectLogo"></label>
-                <p class="form-help">PNG, JPEG or WebP, up to 256 KB.</p>
-                <button v-if="settings.logo" type="button" class="secondary" @click="settings.logo = null">Remove logo</button>
+            <header class="ui-page-header">
+              <div><h1>Organisation settings</h1><p>Identity, local time and customer-facing branding.</p></div>
+              <div v-if="settings && settingsOptions" class="button-row">
+                <button type="button" class="secondary" :disabled="busy" @click="discardSettings">Discard changes</button>
+                <button form="organisation-profile" class="primary" :disabled="busy || invalidAccent">Save settings</button>
               </div>
-              <label>Brand display name <input v-model="settings.display_name" maxlength="120"></label>
-              <label>Brand accent colour
-                <input v-model="settings.accent_colour" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">
-              </label>
-              <button class="primary" :disabled="busy">Save settings</button>
-            </form>
+            </header>
+            <OrganisationTabs v-if="session.staff.canManageOrganisation" />
+            <div v-if="settings && settingsOptions" class="profile-layout">
+              <form id="organisation-profile" class="ui-card settings-fields" :inert="busy" @submit.prevent="saveSettings">
+                <h2>Organisation profile</h2>
+                <label>Organisation name <input v-model="settings.name" maxlength="120" required></label>
+                <label>Industry
+                  <select v-model="settings.industry" required>
+                    <option v-for="industry in settingsOptions.industries" :key="industry" :value="industry">{{ industry }}</option>
+                  </select>
+                </label>
+                <label>Time zone
+                  <select v-model="settings.timezone" required>
+                    <option v-for="timezone in settingsOptions.timezones" :key="timezone" :value="timezone">
+                      {{ timezone === 'Asia/Kolkata' ? 'India Standard Time (Asia/Kolkata)' : timezone.replaceAll('_', ' ') }}
+                    </option>
+                  </select>
+                </label>
+                <h2>Customer portal</h2>
+                <label>Default locale
+                  <select v-model="settings.locale"><option value="en">English</option><option value="ta">Tamil</option></select>
+                </label>
+                <p class="form-help">Default language for customer feedback.</p>
+                <h2>Branding</h2>
+                <label>Staff interface font
+                  <select v-model="settings.font"><option :value="null">Inter (default)</option><option value="montserrat">Montserrat</option><option value="system">System sans-serif</option><option value="serif">Georgia</option></select>
+                </label>
+                <div class="settings-logo">
+                  <img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="Organisation logo preview">
+                  <label>Organisation logo <input type="file" accept="image/png,image/jpeg,image/webp" @change="selectLogo"></label>
+                  <p class="form-help">PNG, JPEG or WebP, up to 256 KB.</p>
+                  <button v-if="settings.logo" type="button" class="secondary" @click="settings.logo = null">Remove logo</button>
+                </div>
+                <label>Brand display name <input v-model="settings.display_name" maxlength="120"></label>
+                <div class="accent-field">
+                  <label for="brand-accent">Brand accent colour</label>
+                  <input id="brand-accent" v-model="settings.accent_colour" :aria-invalid="invalidAccent" :aria-describedby="invalidAccent ? 'accent-help' : undefined" placeholder="#09665f" pattern="#[0-9a-fA-F]{6}" maxlength="7">
+                  <span v-if="invalidAccent" id="accent-help" class="error" role="alert">Use # followed by six hexadecimal digits.</span>
+                </div>
+                <h2>Contact details</h2>
+                <label>Address <textarea v-model="settings.address" rows="3" maxlength="500"></textarea></label>
+                <label>Website <input v-model="settings.website" type="url" maxlength="255" placeholder="https://example.org"></label>
+                <label>Contact email <input v-model="settings.contact_email" type="email" maxlength="254"></label>
+                <label>Contact phone <input v-model="settings.contact_phone" type="tel" maxlength="40"></label>
+              </form>
+              <aside class="ui-card brand-preview" :style="accentTheme(previewAccent)" aria-label="Brand preview">
+                <h2>Brand preview</h2>
+                <div :lang="settings.locale">
+                  <strong><img v-if="settings.logo" class="organisation-logo" :src="settings.logo" alt="">{{ settings.display_name || settings.name }}</strong>
+                  <p>{{ portalCopy.title }}</p>
+                  <span class="preview-field">{{ portalCopy.message }}</span>
+                  <span class="preview-submit">{{ portalCopy.submit }}</span>
+                </div>
+                <p>Accent colour <code>{{ previewAccent }}</code></p>
+              </aside>
+            </div>
             <p v-else-if="!error">Sign in with administrator multi-factor authentication to manage this installation.</p>
           </template>
           <template v-else-if="page === '/account'">
-            <h1>My account</h1>
+            <header class="ui-page-header">
+              <div><h1>Profile and security</h1><p>Your details, notifications, sessions and sign-in security.</p></div>
+              <button form="preferences" class="primary" :disabled="busy">Save preferences</button>
+            </header>
             <div class="account-workspace">
-              <section class="panel workspace-surface">
-                <h2>Security</h2>
-                <p>{{ session.staff.email }}</p>
-                <form v-if="!session.staff.mfaEnabled && !secret" @submit.prevent="enrol">
-                  <label>Confirm your password <input v-model="password" type="password" autocomplete="current-password" required></label>
-                  <button class="primary" :disabled="busy">Set up an authenticator</button>
-                </form>
-                <form v-else-if="secret" @submit.prevent="confirm">
-                  <p>Add this key to your authenticator app.</p>
-                  <code>{{ secret }}</code>
-                  <label>Authenticator code <input v-model="code" inputmode="numeric" autocomplete="one-time-code" required></label>
-                  <button class="primary" :disabled="busy">Confirm authenticator</button>
-                </form>
-                <template v-else>
-                  <p>Authenticator enabled.</p>
-                  <button v-if="session.staff.verified" class="secondary" :disabled="busy" @click="revoke">Sign out other sessions</button>
-                </template>
-                <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
-              </section>
-              <section v-if="session.staff.verified" class="panel workspace-surface" aria-labelledby="password-section">
-                <div class="section-heading">
-                  <h2 id="password-section">Password</h2>
-                  <button type="button" class="secondary" :aria-expanded="changePasswordOpen" @click="changePasswordOpen = !changePasswordOpen">Change password</button>
+              <form id="preferences" class="ui-card account-preferences" :inert="busy" @submit.prevent="savePreferences">
+                <h2>Details</h2>
+                <div class="account-identity">
+                  <span class="staff-avatar" aria-hidden="true">{{ initials }}</span>
+                  <div><strong>{{ session.staff.name }}</strong><small>{{ session.staff.email }}</small></div>
                 </div>
-                <form v-if="changePasswordOpen" @submit.prevent="changePassword">
-                  <p>Changing your password signs you out on all devices.</p>
-                  <label>Current password <input v-model="passwordChange.current_password" type="password" autocomplete="current-password" required></label>
-                  <label>New password <input v-model="passwordChange.password" type="password" autocomplete="new-password" minlength="12" required></label>
-                  <label>Confirm new password <input v-model="passwordChange.password_confirmation" type="password" autocomplete="new-password" minlength="12" required></label>
-                  <button class="primary" :disabled="busy">Save new password</button>
-                </form>
-              </section>
-              <form class="panel workspace-surface account-preferences" @submit.prevent="savePreferences">
-                <h2>Preferences</h2>
+                <div v-if="settings?.name || session.staff.branding.display_name" class="account-field">
+                  <span>Organisation</span>
+                  <strong>{{ settings?.name || organisation }}</strong>
+                </div>
                 <label>Preferred language
                   <select v-model="session.staff.preferred_locale"><option value="en">English</option><option value="ta">Tamil</option></select>
                 </label>
-                <label class="check-label"><input v-model="session.staff.email_notifications" type="checkbox"> Email notifications</label>
-                <button class="primary" :disabled="busy">Save preferences</button>
+                <h2>Notifications</h2>
+                <label class="account-line">Email notifications
+                  <input v-model="session.staff.email_notifications" class="account-switch" type="checkbox" role="switch">
+                </label>
               </form>
+              <div class="ui-card account-security">
+                <section aria-labelledby="two-step">
+                  <div class="section-heading">
+                    <h2 id="two-step">Two-step sign-in</h2>
+                    <span v-if="session.staff.mfaEnabled" class="account-verified">Authenticator enabled</span>
+                    <span v-else class="queue-status">Setup required</span>
+                  </div>
+                  <form v-if="!session.staff.mfaEnabled && !secret" @submit.prevent="enrol">
+                    <p>Confirm your password to set up an authenticator app.</p>
+                    <label>Confirm your password <input v-model="password" type="password" autocomplete="current-password" required></label>
+                    <button class="primary" :disabled="busy">Set up an authenticator</button>
+                  </form>
+                  <form v-else-if="secret" @submit.prevent="confirm">
+                    <p>Add this key to your authenticator app. Keep it private.</p>
+                    <code>{{ secret }}</code>
+                    <label>Authenticator code <input ref="authenticatorInput" v-model="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+                    <button class="primary" :disabled="busy">Confirm authenticator</button>
+                  </form>
+                  <p v-else-if="!session.staff.verified">Sign out and sign in again with your authenticator to verify this session.</p>
+                  <ul v-if="recovery.length" class="recovery" aria-label="Recovery codes"><li v-for="item in recovery" :key="item"><code>{{ item }}</code></li></ul>
+                </section>
+                <section aria-labelledby="sessions-heading">
+                  <h2 id="sessions-heading">Sessions</h2>
+                  <div class="account-line"><strong>This device</strong>
+                    <span v-if="session.staff.verified" class="account-verified">Verified</span>
+                    <span v-else class="queue-status">Not verified</span>
+                  </div>
+                  <button v-if="session.staff.verified" type="button" class="secondary" :disabled="busy" @click="error = ''; revoking = true">Sign out other sessions</button>
+                </section>
+                <section v-if="session.staff.verified" aria-labelledby="password-section">
+                  <div class="section-heading">
+                    <h2 id="password-section">Password</h2>
+                    <button type="button" class="secondary" :disabled="busy" :aria-expanded="changePasswordOpen" @click="togglePassword">{{ changePasswordOpen ? 'Cancel password change' : 'Change password' }}</button>
+                  </div>
+                  <form v-if="changePasswordOpen" @submit.prevent="changePassword">
+                    <p>Use at least 12 characters. Changing your password signs you out on all devices.</p>
+                    <label>Current password <input ref="currentPassword" v-model="passwordChange.current_password" type="password" autocomplete="current-password" required></label>
+                    <label>New password <input v-model="passwordChange.password" type="password" autocomplete="new-password" minlength="12" maxlength="255" required></label>
+                    <label>Confirm new password <input v-model="passwordChange.password_confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="255" :aria-invalid="mismatch" :aria-describedby="mismatch ? 'password-mismatch' : undefined" required></label>
+                    <p v-if="mismatch" id="password-mismatch" class="error" role="alert">Passwords do not match.</p>
+                    <button class="primary" :disabled="busy || mismatch">Save new password</button>
+                  </form>
+                </section>
+              </div>
             </div>
+            <ConfirmDialog v-if="revoking && session.staff.verified" title="Sign out other sessions?" confirm-label="Confirm sign out"
+              :busy="busy" :error="error" @dismiss="revoking = false; error = ''" @confirm="revoke">
+              <p>This device will stay signed in. All your other sessions will end.</p>
+            </ConfirmDialog>
           </template>
           <template v-else>
             <h1 v-if="!session.staff.verified">Staff workspace</h1>
@@ -540,11 +685,55 @@ function revoke() {
               <p>Sign out and sign in with your authenticator to open staff workspaces.</p>
             </section>
             <template v-else>
-              <DailyWork :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
+              <DailyWork :key="branchScope ?? 0" :branch-id="branchScope" :mobile="isMobile" :name="session.staff.name" :branch="singleBranch" :can-view-reports="session.staff.canViewReports" />
             </template>
           </template>
         </template>
+          <p v-if="loaded && session.staff?.verified && !guided" class="staff-record-meta">Time zone: {{ displayZone }}</p>
       </main>
+      <nav v-if="isMobile && session.staff?.verified && !guided" class="staff-shortcuts" aria-label="Mobile navigation">
+        <RouterLink to="/"><Icon name="home" />Home</RouterLink>
+        <RouterLink to="/feedback-inbox"><Icon name="inbox" />Inbox</RouterLink>
+        <RouterLink to="/casework?view=tickets" custom v-slot="{ href, navigate }">
+          <a :href="href" :aria-current="page === '/casework' && ticketsSelected ? 'page' : undefined" @click="navigate">
+            <Icon name="folder" />Tickets
+          </a>
+        </RouterLink>
+        <RouterLink v-if="session.staff.canViewReports" to="/reports"><Icon name="chart" />Reports</RouterLink>
+        <RouterLink to="/workflow-notices"><Icon name="bell" />Notices</RouterLink>
+      </nav>
     </div>
   </div>
 </template>
+
+<style scoped>
+.accent-field { display: grid; gap: .375rem; align-content: start; }
+.workspace.staff-shell.guided { grid-template-columns: minmax(0, 1fr); background: var(--staff-canvas); }
+.workspace.staff-shell.guided .main-column { grid-column: 1; }
+.workspace.staff-shell.guided #content { max-width: 76rem; margin-inline: auto; }
+.account-workspace { align-items: stretch; gap: 1rem; }
+.account-preferences { align-content: start; }
+.account-workspace > .ui-card { min-width: 0; overflow-wrap: anywhere; }
+.account-workspace :is(h2, p) { margin: 0; }
+.account-workspace h2 { font-size: 1rem; }
+.account-preferences, .account-security section, .account-security form { display: grid; gap: 1rem; }
+.account-security :is(section, form) > button { justify-self: start; }
+.account-preferences h2:not(:first-child), .account-security section + section { border-top: 1px solid var(--staff-border); padding-top: 1.125rem; margin-top: .25rem; }
+.account-security section + section { margin-top: 1.125rem; }
+.account-preferences .account-identity { margin: 0; }
+.account-field { display: grid; gap: .375rem; }
+.account-field strong { font-weight: 500; background: var(--staff-canvas); padding: .75rem; border-radius: .5rem; }
+.account-workspace .account-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.75rem; }
+.account-workspace .account-verified { margin: 0; font-size: .8125rem; }
+.account-workspace .account-switch { appearance: none; width: 2.75rem; min-width: 2.75rem; height: 1.625rem; min-height: 0; margin: 0; padding: .1875rem; border: 0; border-radius: 2rem; background: var(--staff-muted); cursor: pointer; }
+.account-switch::before { content: ''; display: block; width: 1.25rem; height: 1.25rem; background: var(--staff-surface); border-radius: 50%; }
+.account-workspace .account-switch:checked { background: var(--staff-accent); }
+.account-switch:checked::before { transform: translateX(1.125rem); }
+@media (forced-colors: active) {
+  .account-workspace .account-switch { appearance: auto; }
+  .account-switch::before { display: none; }
+}
+@media (max-width: 719px) {
+  .account-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

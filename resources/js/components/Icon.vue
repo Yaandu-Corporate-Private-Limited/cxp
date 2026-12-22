@@ -21,6 +21,7 @@ const paths: Record<string, string> = {
   search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z M14.5 14.5 21 21',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 7v5l3 2',
   check: 'm5 12 4 4L19 6',
+  lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
   alert: 'M12 4 3 20h18z M12 10v4m0 3h.01',
   plus: 'M12 5v14M5 12h14',
   chev: 'm6 9 6 6 6-6',

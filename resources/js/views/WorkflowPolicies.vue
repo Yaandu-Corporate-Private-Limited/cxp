@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import WorkflowDesigner from '../workflows/WorkflowDesigner.vue'
 import { api } from '../session'
 import { caseError, label, priorities } from '../casework/types'
@@ -13,6 +14,18 @@ type Catalogue = { policies: Policy[]; edges: Record<string, Permission>; milest
 const catalogue = ref<Catalogue>()
 const directory = ref<{ branches: { id: number; name: string }[]; departments: { id: number; branch_id: number; name: string; active: boolean }[] }>()
 const draft = ref<Draft>()
+const deadlines = ref(useRoute().query.setup === 'deadlines')
+const policyId = ref<number>()
+const policy = computed(() => {
+  const policies = catalogue.value?.policies ?? []
+  return policies.find(item => item.id === policyId.value)
+    ?? policies.find(item => item.department_id === null && item.priority === null)
+    ?? policies[0]
+})
+
+function duration(minutes: number) {
+  return minutes >= 60 && minutes % 60 === 0 ? (minutes / 60) + ' h' : minutes + ' min'
+}
 const preview = ref<Policy>()
 const error = ref('')
 const notice = ref('')
@@ -27,7 +40,11 @@ function departmentName(id: number | null) {
   return branch ? branch.name + ' · ' + department.name : department.name
 }
 
-function copy(policy: Policy) {
+const draftHeading = ref<HTMLElement>()
+const validated = ref(false)
+watch(draft, () => { validated.value = false }, { deep: true })
+
+async function copy(policy: Policy) {
   preview.value = undefined
   draft.value = {
     ...JSON.parse(JSON.stringify(policy.definition)),
@@ -35,6 +52,8 @@ function copy(policy: Policy) {
   }
   error.value = ''
   notice.value = ''
+  await nextTick()
+  draftHeading.value?.focus()
 }
 
 async function load() {
@@ -73,8 +92,10 @@ async function validateDraft() {
   notice.value = ''
   busy.value = true
   try {
+    validated.value = false
+    const submitted = JSON.stringify(draft.value)
     await api.post('/api/v1/workflow-policies/validate', draft.value)
-    notice.value = 'Workflow draft is valid.'
+    validated.value = submitted === JSON.stringify(draft.value)
   } catch (failure) {
     error.value = caseError(failure, 'The workflow could not be validated.')
   } finally {
@@ -85,13 +106,49 @@ async function validateDraft() {
 
 <template>
   <header class="queue-heading">
-    <div><h1>Workflow policies</h1><p class="staff-page-description">See how deadlines escalate and which policy each ticket follows.</p></div>
+    <div><h1>{{ deadlines ? 'Deadlines (SLA)' : 'Workflow policies' }}</h1><p class="staff-page-description">See how deadlines escalate and which policy each ticket follows.</p></div>
   </header>
+  <nav class="configuration-tabs" aria-label="Policy views">
+    <button :aria-pressed="!deadlines" @click="deadlines = false">Workflow policies</button>
+    <button :aria-pressed="deadlines" @click="deadlines = true">Deadlines (SLA)</button>
+  </nav>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
   <p v-if="!catalogue && !error" role="status">Loading workflow policies…</p>
   <template v-if="catalogue">
-    <section class="panel structure-editor workflow-panel" aria-labelledby="escalation-matrix">
+    <section v-if="deadlines && !draft" class="ui-card deadline-catalogue">
+      <h2>Service-level deadlines</h2>
+      <p v-if="!policy">No policies published.</p>
+      <template v-else>
+        <div class="policy-options" role="group" aria-label="Published deadline policies">
+          <button v-for="item in catalogue.policies" :key="item.id" class="secondary" type="button"
+            :aria-pressed="item.id === policy.id" @click="policyId = item.id">
+            {{ item.name }} · v{{ item.version }}
+          </button>
+        </div>
+        <header class="section-heading">
+          <div>
+            <strong>{{ policy.name }} · Version {{ policy.version }}</strong>
+            <p>{{ departmentName(policy.department_id) }} · {{ policy.priority ? label(policy.priority) : 'All priorities' }}</p>
+          </div>
+          <button class="secondary" :disabled="busy" @click="copy(policy)">Copy as draft</button>
+        </header>
+        <div class="target-scroll" role="region" aria-label="Published SLA targets" tabindex="0">
+          <table class="sla-table">
+            <thead><tr><th scope="col">Milestone</th><th scope="col">Working time</th><th scope="col">Reminder before due</th><th scope="col">Escalation interval</th></tr></thead>
+            <tbody><tr v-for="(minutes, milestone) in policy.definition.sla_minutes" :key="milestone">
+              <th scope="row">{{ label(milestone) }}</th><td>{{ duration(minutes) }}</td>
+              <td>{{ duration(policy.definition.reminder_minutes) }}</td><td>{{ duration(policy.definition.escalation_minutes) }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <div class="target-notes">
+          <p><strong>Business calendar</strong>Deadlines use the branch’s working hours and time zone.</p>
+          <p><strong>Policy versions</strong>Publishing a draft affects new tickets. Existing tickets keep their assigned version.</p>
+        </div>
+      </template>
+    </section>
+    <section v-if="!deadlines" class="panel structure-editor workflow-panel" aria-labelledby="escalation-matrix">
       <h2 id="escalation-matrix">Escalation matrix</h2>
       <dl class="escalation-matrix">
         <div><dt>Reminder</dt><dd>The ticket assignee and case owner are notified before the deadline.</dd></div>
@@ -102,7 +159,7 @@ async function validateDraft() {
       </dl>
       <p>For each level, the case owner is the fallback when no eligible recipient is configured. Assign escalation permissions in Roles and permissions. The version pinned to the ticket controls the timing.</p>
     </section>
-    <section class="panel structure-editor workflow-panel" aria-labelledby="published-policies">
+    <section v-if="!deadlines" class="panel structure-editor workflow-panel" aria-labelledby="published-policies">
       <h2 id="published-policies">Published versions</h2>
       <p>New tickets use the most specific published policy. Existing tickets keep their assigned version.</p>
       <ul class="record-list">
@@ -116,13 +173,14 @@ async function validateDraft() {
         </li>
       </ul>
     </section>
-    <section v-if="preview" class="panel structure-editor workflow-panel" aria-label="Published workflow preview">
+    <section v-if="preview && !deadlines" class="panel structure-editor workflow-panel" aria-label="Published workflow preview">
       <div class="section-heading"><h2>{{ preview.name }} · Version {{ preview.version }}</h2><button class="secondary" @click="preview = undefined">Close preview</button></div>
       <p>Reminder {{ preview.definition.reminder_minutes }} minutes before the deadline. Subsequent escalation levels are spaced {{ preview.definition.escalation_minutes }} business minutes apart.</p>
       <WorkflowDesigner :key="preview.id" :model-value="preview.definition.transitions" :edges="catalogue.edges" readonly />
     </section>
     <form v-if="draft" class="panel structure-editor workflow-panel" @submit.prevent="publish">
-      <h2>Publish a workflow version</h2>
+      <h2 ref="draftHeading" tabindex="-1">Workflow draft</h2>
+      <p role="status">{{ validated ? 'Workflow draft is valid. It has not been published.' : 'Validate the draft to check the workflow before publication.' }}</p>
       <label>Policy name <input v-model="draft.name" maxlength="120" required></label>
       <label>Department
         <select v-model="draft.department_id">
@@ -158,7 +216,7 @@ async function validateDraft() {
 </template>
 
 <style scoped>
-.escalation-matrix { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.escalation-matrix { display: grid; gap: .625rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .escalation-matrix > div {
   display: grid;
   align-content: start;
@@ -167,5 +225,27 @@ async function validateDraft() {
   border: 1px solid var(--line);
   border-radius: .625rem;
 }
-.escalation-matrix dt { color: var(--accent); }
+.workflow-panel { max-width: none; }
+
+.escalation-matrix > div { border-block-start: .2rem solid var(--staff-danger); }
+.escalation-matrix > div:first-child { border-block-start-color: var(--staff-warning); }
+.escalation-matrix dt { color: var(--staff-danger); font-weight: 650; }
+.escalation-matrix > div:first-child dt { color: var(--staff-warning-text); }
+.escalation-matrix dd { margin: 0; font-size: .875rem; }
+@media (min-width: 70rem) {
+  .escalation-matrix { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+.deadline-catalogue { min-width: 0; }
+.policy-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: 1rem; }
+.policy-options .secondary { font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }
+.policy-options [aria-pressed=true] { background: var(--staff-accent-soft); color: var(--staff-accent); border-color: currentColor; }
+.target-scroll { overflow-x: auto; }
+.target-scroll table th:first-child { width: 32%; }
+.target-scroll table { width: 100%; min-width: 33rem; border-collapse: collapse; }
+.target-scroll :is(th, td) { padding: .625rem; text-align: start; border-bottom: 1px solid var(--staff-border); }
+.target-scroll thead th { font-size: .8125rem; color: var(--staff-muted); background: var(--staff-canvas); }
+.target-scroll tbody th { font-weight: 550; position: sticky; inset-inline-start: 0; background: var(--staff-surface); }
+.target-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .875rem; margin-top: 1rem; }
+.target-notes p { padding: .875rem; margin: 0; background: var(--staff-canvas); border-radius: .625rem; }
+.target-notes strong { display: block; margin-bottom: .25rem; }
 </style>

@@ -43,3 +43,28 @@ YAANDU_UI_FIXTURE=1 YAANDU_BROWSER_PORT=8096 YAANDU_BROWSER_OUTPUT=/tmp/yaandu-w
 ```
 
 Typecheck exited 0. Vitest reported 16 passed (16). Vite built in 577ms. The desktop and mobile inventory reported 2 passed (37.3s), and the short viewport test reported 1 passed (17.5s). The updated build was deployed to localhost:8080 and readiness returned `{"status":"ok"}` using the existing PostgreSQL volume.
+
+### Staff sign-in on narrow screens
+
+The sign-in, password recovery, reset and verification views share the same compact card at widths up to 820 px. The card centers when it fits and allows the page to scroll when the form needs more room. The desktop split layout remains in use at wider widths.
+
+`npm run build` completed with `✓ built in 611ms`. The following command used a disposable synthetic database and reported `3 passed (8.7s)` across 1440 × 900, 768 × 1024 and 390 × 844.
+
+```sh
+YAANDU_CHROMIUM_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' YAANDU_BROWSER_PORT=8196 npx playwright test tests/browser/staff.spec.ts -g 'staff sign-in and recovery'
+```
+
+The browser checks covered balanced spacing on narrow screens, horizontal overflow, sign-in button visibility, keyboard focus and navigation through password recovery and reset.
+
+## 17 December 2026 · Console refresh
+
+Base cfc549e. The supplied bundle has 62 pages. This pass covers shared typography and header, workspace, branding settings, ticket board, mobile internal notes, recognition, account and guided setup. It does not establish full reference parity. No API changes.
+
+- npm run typecheck, npm test (16 passing), npm run build and git diff --check passed.
+- Temporary local Playwright checks used intercepted requests, synthetic responses and the production Vue bundle with Chromium 1243. No application server or database was used. Commands were node /tmp/yc-check.cjs, node /tmp/yc-more.cjs and node /tmp/yc-ticket.cjs. The temporary scripts are outside the repository.
+- At 320, 390, 820 and 1440 CSS pixels, checked workspace with and without reporting permission, admin brand preview, six ticket lanes, guided setup, recognition filters, account, English to Tamil feedback and ticket detail. All 36 combinations passed the document width check. Inspected representative screenshots, checked keyboard focus in staff navigation and verified that Add note focuses the internal comment field on phones. This is partial accessibility coverage.
+- Local MySQL socket authentication failed. Laravel, saved settings, real authorisation, database isolation and the database-backed Playwright specs remain unverified. No data changes, server start, push or deployment.
+
+### Local preview follow-up
+
+The user clarified that local deployment uses existing PostgreSQL and server deployment uses MySQL. The existing Compose project already served the cfc549e frontend at port 8080. A Laravel bootstrap via docker exec yaandu-cx-app-1 php -r confirmed pgsql, SELECT 1 and the sessions table. Ran docker cp public/build/. into /app/public/build/ on yaandu-cx-edge-1 and yaandu-cx-app-1 for 24d7d36. Both manifest checksums matched. Node fetch of /login returned HTTP 200. Main JS, CSS, SignIn and Workspace bundles matched local files byte for byte. Container recreation from older images can revert this preview. No migrations, resets, seeds or authenticated tests.

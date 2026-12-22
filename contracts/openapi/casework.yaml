@@ -109,6 +109,7 @@ paths:
         '409': {description: The case is closed}
   /api/v1/tickets:
     get:
+      description: Each row includes can_assign. Escalation scope is evaluated before pagination. Only unresolved tickets with a running timer due by the inclusive one-hour cutoff qualify.
       summary: List tickets in the current staff scope
       parameters:
         - {name: q, in: query, schema: {type: string, minLength: 3, maxLength: 120}, description: Title or reference search within the current permissions}
@@ -118,6 +119,7 @@ paths:
         - {name: department_id, in: query, schema: {type: integer}}
         - {name: status, in: query, schema: {$ref: '#/components/schemas/TicketStatus'}}
         - {name: mine, in: query, schema: {type: integer, enum: [0, 1]}}
+        - {name: escalations, in: query, schema: {type: integer, enum: [0, 1]}}
         - {name: active, in: query, schema: {type: integer, enum: [0, 1]}, description: Exclude resolved tickets}
       responses:
         '200': {description: Scoped ticket page}
@@ -165,6 +167,41 @@ paths:
         '403': {description: Insufficient permissions}
         '404': {description: Record missing or outside scope}
         '409': {description: Record is closed or does not support a routing decision}
+  /api/v1/tickets/bulk-assignment:
+    put:
+      summary: Atomically assign up to 30 tickets within their existing department
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [references, department_id, assignee_id, reason]
+              properties:
+                references: {type: array, uniqueItems: true, minItems: 1, maxItems: 30, items: {type: string, format: ulid}}
+                department_id: {type: integer}
+                assignee_id: {type: integer}
+                reason: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: Number assigned in assigned}
+        '403': {description: Missing assignment grant}
+        '404': {description: Ticket outside scope}
+        '409': {description: Wrong department or invalid workflow state}
+        '422': {description: Invalid request or assignee}
+  /api/v1/tickets/{reference}/escalate:
+    parameters: [{$ref: '#/components/parameters/Reference'}]
+    post:
+      summary: Request an internal review once per eligible deadline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [reason], properties: {reason: {type: string, maxLength: 1000}}}
+      responses:
+        '200': {description: Internal notices and ticket history recorded}
+        '403': {description: Assignment grant required}
+        '404': {description: Ticket outside scope}
+        '409': {description: Already escalated or no eligible deadline or reviewer}
   /api/v1/tickets/{reference}/assignment:
     parameters: [{$ref: '#/components/parameters/Reference'}]
     put:

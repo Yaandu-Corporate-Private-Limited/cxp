@@ -34,7 +34,7 @@ export function staffReportPeriod(from: string, to: string) {
   return start + ' – ' + reportDayWithYear.format(new Date(to)) + ' (UTC)'
 }
 
-export function shortReference(kind: 'FB' | 'TKT', reference: string) {
+export function shortReference(kind: 'FB' | 'TKT' | 'CASE', reference: string) {
   return kind + '-' + reference.slice(-6)
 }
 
@@ -44,4 +44,15 @@ export function priorityTone(priority: string): Tone {
 
 export function feedbackSourceIcon(source: string) {
   return ({ qr: 'qr', manual: 'pen', webhook: 'gear', widget: 'inbox' } as Record<string, string>)[source] ?? 'inbox'
+}
+
+const countFormat = new Intl.NumberFormat('en-IN')
+
+export function staffCount(value: number) {
+  return countFormat.format(value)
+}
+
+export function metricShare(count?: number, total?: number | null) {
+  if (count == null || !total || count < 0 || count > total) return undefined
+  return { count, total }
 }

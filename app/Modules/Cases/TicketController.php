@@ -26,6 +26,7 @@ class TicketController
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'min:3', 'max:120'],
+            'escalations' => ['sometimes', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:30'],
             'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer'],
             'status' => ['nullable', Rule::in(config('casework.ticket_statuses'))],
@@ -46,10 +47,23 @@ class TicketController
         if ($filters['active'] ?? false) {
             $query->where('ticket.status', '<>', 'resolved');
         }
+        if ($filters['escalations'] ?? false) {
+            $query->where('ticket.status', '<>', 'resolved')
+                ->whereExists(fn (Builder $timers) => $timers->from('ticket_sla_timers')
+                    ->whereColumn('ticket_id', 'ticket.id')->where('state', 'running')
+                    ->where('due_at', '<=', now()->addHour()));
+        }
         $page = $query->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->leftJoin('users as assignee', 'assignee.id', '=', 'ticket.assignee_id')->orderByDesc('ticket.id')
             ->simplePaginate($filters['per_page'] ?? 30, ['ticket.reference', 'ticket.title', 'ticket.status', 'ticket.priority', 'ticket.assignee_id',
                 'ticket.branch_id', 'ticket.department_id', 'departments.name as department', 'assignee.name as assignee']);
+
+        $permissions = [];
+        foreach ($page as $item) {
+            $item->can_assign = $permissions[$item->department_id] ??= $this->access->allows(
+                $request->user(), 'ticket.assign', $item->branch_id, $item->department_id
+            );
+        }
 
         return response()->json(['data' => $page->items(), 'has_more' => $page->hasMorePages()]);
     }
@@ -163,6 +177,56 @@ class TicketController
         return $reference;
     }
 
+    public function escalate(Request $request, string $reference): JsonResponse
+    {
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason'];
+        DB::transaction(function () use ($request, $reference, $reason): void {
+            [$ticket] = $this->locked($request, $reference, 'ticket.assign');
+            abort_if($ticket->status === 'resolved', 409);
+            $timer = DB::table('ticket_sla_timers')->where('ticket_id', $ticket->id)->where('state', 'running')
+                ->where('due_at', '<=', now()->addHour())->orderBy('due_at')->orderBy('id')->lockForUpdate()->first();
+            abort_unless($timer, 409, 'No running deadline is due within one hour.');
+            $key = 'manual-escalation-'.$timer->id;
+            abort_if(DB::table('workflow_notices')->where('event_key', $key)->exists(), 409, 'Already escalated for this deadline.');
+            $targets = $this->access->eligibleUsers('sla.escalation.2', $ticket->branch_id, $ticket->department_id);
+            $sent = 0;
+            foreach ($targets as $user) {
+                if ($user->id === $request->user()->id || ! $this->access->mayReceiveTicketNotice($user->id, $ticket, false)) {
+                    continue;
+                }
+                DB::table('workflow_notices')->insert([
+                    'user_id' => $user->id, 'ticket_id' => $ticket->id, 'event_key' => $key,
+                    'template' => 'manual_escalation', 'message' => 'A manager requested review of this deadline.',
+                    'created_at' => now(), 'email_claimed_at' => now(), 'broadcast_claimed_at' => now(),
+                ]);
+                $sent++;
+            }
+            abort_unless($sent, 409, 'No other eligible reviewer is available.');
+            $this->activity->record($ticket->case_id, $ticket->id, $request->user()->id, 'manual_escalation', ['reason' => $reason]);
+        }, attempts: 3);
+
+        return response()->json(['message' => 'Internal escalation recorded.']);
+    }
+
+    public function bulkAssignment(Request $request): JsonResponse
+    {
+        $values = $request->validate([
+            'references' => ['required', 'array', 'list', 'max:30'],
+            'references.*' => ['required', 'ulid', 'distinct'],
+            'department_id' => ['required', 'integer'],
+            'assignee_id' => ['required', 'integer'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+        sort($values['references']);
+        DB::transaction(function () use ($request, $values): void {
+            foreach ($values['references'] as $reference) {
+                $this->assignOne($request, $reference, $values + ['assignment' => 'manual'], true);
+            }
+        }, attempts: 3);
+
+        return response()->json(['assigned' => count($values['references'])]);
+    }
+
     public function assignment(Request $request, string $reference): JsonResponse
     {
         $values = $request->validate([
@@ -171,27 +235,34 @@ class TicketController
             'assignee_id' => ['nullable', 'integer'], 'reason' => ['required', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($request, $reference, $values): void {
-            [$row] = $this->locked($request, $reference, 'ticket.assign');
-            $branch = (int) $row->branch_id;
-            $department = (int) $values['department_id'];
-            abort_unless($this->access->allows($request->user(), 'ticket.assign', $branch, $department), 403);
-            abort_unless(in_array($row->status, ['open', 'acknowledged', 'in_progress', 'action_in_progress'], true), 409, 'Return the ticket to investigation before changing assignment.');
-            $this->validateDepartment($branch, $department, $values['category_id'] ?? null);
-            $assignee = $this->resolveAssignee($values, $branch, $department);
-            DB::table('tickets')->where('id', $row->id)->update([
-                'department_id' => $department, 'category_id' => $values['category_id'] ?? null,
-                'routing_decision' => $row->routing_decision !== null && (int) $row->department_id !== $department ? 'routed' : $row->routing_decision,
-                'assignee_id' => $assignee, 'updated_at' => now(),
-            ]);
-            $this->activity->record($row->case_id, $row->id, $request->user()->id,
-                (int) $row->department_id === $department ? 'ticket_reassigned' : 'ticket_transferred', [
-                    'reason' => $values['reason'], 'previous_department_id' => $row->department_id,
-                    'department_id' => $department, 'previous_assignee_id' => $row->assignee_id, 'assignee_id' => $assignee,
-                ]);
-        }, attempts: 3);
+        DB::transaction(fn () => $this->assignOne($request, $reference, $values), attempts: 3);
 
         return response()->json(['message' => 'Assignment updated.']);
+    }
+
+    private function assignOne(Request $request, string $reference, array $values, bool $bulk = false): void
+    {
+        [$row] = $this->locked($request, $reference, 'ticket.assign');
+        if ($bulk) {
+            abort_unless((int) $values['department_id'] === (int) $row->department_id, 409, 'Refresh the queue and select one department.');
+            $values['category_id'] = $row->category_id;
+        }
+        $branch = (int) $row->branch_id;
+        $department = (int) $values['department_id'];
+        abort_unless($this->access->allows($request->user(), 'ticket.assign', $branch, $department), 403);
+        abort_unless(in_array($row->status, ['open', 'acknowledged', 'in_progress', 'action_in_progress'], true), 409, 'Return the ticket to investigation before changing assignment.');
+        $this->validateDepartment($branch, $department, $values['category_id'] ?? null);
+        $assignee = $this->resolveAssignee($values, $branch, $department);
+        DB::table('tickets')->where('id', $row->id)->update([
+            'department_id' => $department, 'category_id' => $values['category_id'] ?? null,
+            'routing_decision' => $row->routing_decision !== null && (int) $row->department_id !== $department ? 'routed' : $row->routing_decision,
+            'assignee_id' => $assignee, 'updated_at' => now(),
+        ]);
+        $this->activity->record($row->case_id, $row->id, $request->user()->id,
+            (int) $row->department_id === $department ? 'ticket_reassigned' : 'ticket_transferred', [
+                'reason' => $values['reason'], 'previous_department_id' => $row->department_id,
+                'department_id' => $department, 'previous_assignee_id' => $row->assignee_id, 'assignee_id' => $assignee,
+            ]);
     }
 
     public function rejectAssignment(Request $request, string $reference): JsonResponse

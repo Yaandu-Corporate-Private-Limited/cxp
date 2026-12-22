@@ -7,7 +7,7 @@ async function signIn(page: Page, origin: string) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('button', { name: 'Use a recovery code' }).click()
   await page.getByLabel('Recovery code').fill('synthetic-isolation-recovery')
-  await page.getByRole('button', { name: 'Verify', exact: true }).click()
+  await page.getByRole('button', { name: 'Verify and continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Staff workspace' })).toBeVisible()
 }
 

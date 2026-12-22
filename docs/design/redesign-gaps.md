@@ -47,3 +47,23 @@
 - Trends plots the selected report period and scope. The data table preserves unavailable values and authorised drill-downs.
 
 - Operations audit history receives actor and resource identifiers from the existing API. It displays staff and resource numbers until a permitted names projection is available.
+
+## C0 dependencies
+
+18 December 2026 · [Detailed audit](redesign-audit-2.md) · baseline `55a87fd`
+
+These nine references have a specific dependency. Missing endpoints below refer to the current public contract reviewed in [API routes](../../routes/api.php) and the Vue callers. A missing UI operation does not establish that there is no domain service.
+
+| ID | Evidence and work available now | Decision or additional contract |
+|---|---|---|
+| 08 | Individual ticket assignment exists. Feedback bulk updates and bulk staff creation are different operations. | Decide whether bulk ticket assignment is needed. If so, define scoped eligibility, concurrency and partial failures. |
+| 38 | Customer decision accepts feedback on resolution. No decision attachment flow was found. | Omit the file control or approve a customer-scoped, scanned upload and retention contract. |
+| 44 | Report metric and case conversation expose validation state and follow-up counts. | Define attempts, timing, actor, audit reason and the unconfirmed closure transition. Silence must never imply confirmation. |
+| 45 | Setup reads operations/setup and links to seven destinations. | Agree the additional steps and their completion signals. Reuse existing authorised settings saves before considering a new progress endpoint. |
+| 52 | Classifier status and threshold come from operations/status. | Decide whether editing is in scope. Require validated and audited policy versions and mandatory human review for critical cases. |
+| 53 | operations/retention supplies a preview and run history. | Define approval roles and deletion-request lifecycle. Never wire a destructive action to preview. |
+| 54 | operations/audit provides filtered pages. Report and organisation export endpoints serve other resources. | Approve a scoped audit export contract, including redaction and audit trail, or omit export. |
+| 57 | Current page uses SLA due times up to one hour ahead. Automatic escalation is independent. | Confirm queue scope, cutoff and manual escalation policy. A complete queue requires a server query across pages. |
+| 62 | Tamil input and configured questions already render. | Obtain native approval for all customer-facing strings, errors and consent. This is a language dependency. |
+
+Secondary checks include comparable report denominators (01–02), feed limits (03 and 26), missing severity (05), notify semantics (39), rejection versus rework (43), five-whys persistence (47) and hierarchy fields (50). Preserve server-supported custom roles on 58 and verify disabled department permissions against the supplied permission pool.

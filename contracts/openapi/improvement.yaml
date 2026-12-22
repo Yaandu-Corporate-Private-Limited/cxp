@@ -118,6 +118,7 @@ components:
       required: [title, root_cause, window_days]
       properties:
         title: {type: string, maxLength: 140}
+        whys: {type: array, maxItems: 5, items: {type: [string, 'null'], maxLength: 800}, description: Optional ordered answers. Detail also returns excerpts for up to five independently permitted linked feedback records.}
         root_cause: {type: string, maxLength: 4000}
         window_days: {type: integer, minimum: 7, maximum: 90}
   requestBodies:

@@ -2,6 +2,8 @@
 
 namespace App\Modules\Feedback;
 
+use App\Modules\Operations\OperationReviews;
+
 final readonly class FirstPartyFeedbackSource implements FeedbackSource
 {
     public function __construct(private string $source, private string $namespace, private ?int $days = null) {}
@@ -18,6 +20,9 @@ final readonly class FirstPartyFeedbackSource implements FeedbackSource
 
     public function retentionDays(): int
     {
-        return $this->days ?? config('feedback.retention_days.'.$this->source);
+        $days = $this->days ?? config('feedback.retention_days.'.$this->source);
+        $cap = OperationReviews::active('retention')?->value;
+
+        return $cap === null ? $days : min($days, $cap);
     }
 }

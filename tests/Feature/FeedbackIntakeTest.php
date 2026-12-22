@@ -231,6 +231,21 @@ class FeedbackIntakeTest extends TestCase
         $this->assertDatabaseMissing('feedback', ['reference' => $reference]);
     }
 
+    public function test_staff_without_channel_permission_cannot_create_a_channel(): void
+    {
+        $branch = $this->branch('north');
+        $staff = User::factory()->create();
+        DB::table('staff_grants')->insert([
+            'user_id' => $staff->id, 'role' => 'department_head',
+            'branch_id' => $branch, 'department_id' => $this->department($branch, 'Billing'),
+        ]);
+        $this->signIn($staff);
+        $this->postJson('/api/v1/feedback-channels', [
+            'branch_id' => $branch, 'name' => 'Branch QR', 'kind' => 'qr', 'retention_days' => 30,
+        ])->assertForbidden();
+        $this->assertDatabaseMissing('feedback_channels', ['branch_id' => $branch]);
+    }
+
     public function test_qr_and_widget_use_configured_scope_and_widget_frames_are_restricted(): void
     {
         $this->signIn(User::factory()->create(['is_administrator' => true]));

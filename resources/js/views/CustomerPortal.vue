@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api, errorMessage } from '../session'
 import FeedbackRating from '../components/FeedbackRating.vue'
 
 type CustomerCase = {
+  accepts_evidence?: boolean
   reference: string; status: string; progress: keyof typeof progressText
   messages: { version: number; message: string; published_at: string }[]
   replies: { id: number; message: string; created_at: string }[]
@@ -21,6 +22,16 @@ const progressText = {
 }
 const base = '/api/v1/customer'
 const record = ref<CustomerCase>()
+type PortalView = 'progress' | 'messages' | 'resolution'
+const view = ref<PortalView>('progress')
+const panel = ref<HTMLElement>()
+async function showView(next: PortalView) {
+  view.value = next
+  writingReason.value = false
+  error.value = notice.value = ''
+  await nextTick()
+  panel.value?.querySelector<HTMLElement>('h2[data-view]')?.focus()
+}
 const receivedReference = ref('')
 const progress = computed(() => record.value ? progressText[record.value.progress] ?? progressText.under_review : undefined)
 const milestones = ['Received', 'Under review', 'Team working on it', 'Resolution shared', 'Customer confirmation']
@@ -39,9 +50,41 @@ const reference = ref('')
 const method = ref<'tracking' | 'otp'>('tracking')
 const code = ref('')
 const message = ref('')
+const evidence = ref<HTMLInputElement>()
+const evidenceName = ref('')
+watch(evidence, () => { evidenceName.value = '' })
+function removeEvidence() {
+  if (!evidence.value) return
+  evidence.value.value = ''
+  checkEvidence()
+  evidence.value.focus()
+}
+function checkEvidence() {
+  const input = evidence.value
+  if (!input) return
+  evidenceName.value = input.files?.[0]?.name ?? ''
+  const tooLarge = (input.files?.[0]?.size ?? 0) > 512 * 1024
+  input.setCustomValidity(tooLarge ? 'Choose a file no larger than 512 KB.' : '')
+  if (tooLarge) input.reportValidity()
+}
 const reason = ref('')
 const rating = ref<number | null>(null)
 const decision = ref<'confirmed' | 'partly_resolved' | 'rejected'>('confirmed')
+const writingReason = ref(false)
+const reopening = computed(() => view.value === 'resolution' && (writingReason.value || validation.value?.state === 'unverified_closed'))
+const choices = [
+  { value: 'confirmed', label: 'Yes, confirm resolution' },
+  { value: 'partly_resolved', label: 'Partly resolved' },
+  { value: 'rejected', label: 'No, request reopening' },
+] as const
+
+async function editReason(active: boolean) {
+  writingReason.value = active
+  error.value = ''
+  await nextTick()
+  panel.value?.querySelector<HTMLElement>(active ? '#reopen-reason' : '.decision-options input:checked')?.focus()
+}
+
 const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
@@ -72,10 +115,13 @@ let requestKey = ''
 async function load() {
   try {
     record.value = (await api.get<CustomerCase>(base + '/case')).data
+    if (view.value === 'resolution' && !['pending', 'unverified_closed'].includes(record.value.validation?.state ?? '')) {
+      writingReason.value = false
+      view.value = 'progress'
+    }
   } catch (failure) {
     if (!axios.isAxiosError(failure) || failure.response?.status !== 401) throw failure
-    record.value = undefined
-    copyStatus.value = ''
+    clearCase()
   }
 }
 
@@ -85,6 +131,7 @@ onMounted(async () => {
 })
 
 async function run(task: () => Promise<unknown>, success: string) {
+  if (busy.value) return
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -93,8 +140,7 @@ async function run(task: () => Promise<unknown>, success: string) {
     notice.value = success
   } catch (failure) {
     if (axios.isAxiosError(failure) && failure.response?.status === 401) {
-      record.value = undefined
-      copyStatus.value = ''
+      clearCase()
       error.value = 'Your case session expired. Verify your access again.'
     } else if (axios.isAxiosError(failure) && failure.response?.status === 409) {
       error.value = failure.response.data.message
@@ -108,6 +154,7 @@ async function run(task: () => Promise<unknown>, success: string) {
 }
 
 function signIn() {
+  view.value = 'progress'
   return run(async () => {
     const { data } = await api.post<{ progress?: 'received'; reference?: string }>(base + '/session', {
       reference: reference.value.trim(), method: method.value, code: code.value.trim(),
@@ -138,34 +185,55 @@ function reply() {
     message.value = ''
     previousMessage = ''
     await load()
+    await nextTick()
+    panel.value?.querySelector<HTMLElement>('.customer-timeline li:last-child')?.scrollIntoView({ block: 'center' })
   }, 'Reply recorded.')
 }
 
 function decide() {
+  if (!reopening.value && decision.value !== 'confirmed') return editReason(true)
+  if (reopening.value && !reason.value.trim()) return
+
   return run(async () => {
-    await api.post(base + '/decision', {
+    const values = {
       validation: validation.value?.id,
       decision: validation.value?.state === 'unverified_closed' ? 'rejected' : decision.value,
-      rating: rating.value, reason: reason.value || null,
-    })
+      rating: rating.value, reason: reopening.value ? reason.value.trim() : null,
+    }
+    const file = reopening.value && evidence.value?.files?.[0]
+    if (file) {
+      const body = new FormData()
+      for (const [key,value] of Object.entries(values)) if (value != null) body.append(key, String(value))
+      body.append('attachment', file)
+      await api.post(base + '/decision', body)
+    } else await api.post(base + '/decision', values)
     await load()
+    await showView('progress')
     reason.value = ''
     rating.value = null
+    decision.value = 'confirmed'
   }, 'Resolution decision recorded.')
+}
+
+function clearCase() {
+  view.value = 'progress'
+  writingReason.value = false
+  code.value = receivedReference.value = ''
+  record.value = undefined
+  copyStatus.value = ''
+  reference.value = ''
+  message.value = ''
+  reason.value = ''
+  rating.value = null
+  decision.value = 'confirmed'
+  previousMessage = ''
+  requestKey = ''
 }
 
 function signOut() {
   return run(async () => {
     await api.delete(base + '/session')
-    record.value = undefined
-    copyStatus.value = ''
-    reference.value = ''
-    message.value = ''
-    reason.value = ''
-    rating.value = null
-    decision.value = 'confirmed'
-    previousMessage = ''
-    requestKey = ''
+    clearCase()
   }, 'Signed out.')
 }
 </script>
@@ -176,8 +244,8 @@ function signOut() {
       <div class="brand"><span class="mark" aria-hidden="true">Y</span> Yaandu CX</div>
       <RouterLink to="/feedback">Share feedback</RouterLink>
     </header>
-    <div class="entry-panel feedback-public portal-page">
-      <h1>Track feedback</h1>
+    <div ref="panel" class="entry-panel feedback-public portal-page" :class="{ conversation: record && view === 'messages' }">
+      <h1 :class="{ 'sr-only': record }">Track feedback</h1>
       <p v-if="loading" role="status">Checking case access…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
@@ -210,8 +278,9 @@ function signOut() {
           <div><strong class="case-reference">{{ record.reference }}</strong><button type="button" class="text-button" @click="copyReference">Copy reference</button><span v-if="copyStatus" role="status">{{ copyStatus }}</span></div>
           <button class="secondary" :disabled="busy" @click="signOut">Sign out</button>
         </div>
-        <section v-if="progress" class="customer-progress" aria-labelledby="customer-progress-heading">
-          <h2 id="customer-progress-heading">{{ progress.title }}</h2>
+        <button v-if="view !== 'progress' && !reopening" type="button" :disabled="busy" class="text-button" @click="showView('progress')">← Back to progress</button>
+        <section v-if="view === 'progress' && progress" class="customer-progress" aria-labelledby="customer-progress-heading">
+          <h2 id="customer-progress-heading" tabindex="-1" data-view>{{ progress.title }}</h2>
           <p>{{ progress.next }}</p>
           <ol class="portal-timeline" aria-label="Feedback progress">
             <li v-for="(milestone, index) in milestones" :key="milestone"
@@ -225,13 +294,13 @@ function signOut() {
             <p class="feedback-message">{{ latestUpdate.message }}</p>
           </div>
           <div class="button-row">
-            <a v-if="['awaiting_confirmation', 'closed_unconfirmed'].includes(record.progress)" class="secondary workspace-action" href="#validation-title">Review resolution</a>
-            <a v-else-if="record.progress === 'update_available'" class="secondary workspace-action" href="#customer-conversation">Read update</a>
-            <a class="secondary workspace-action" href="#reply-title">Send a message</a>
+            <button v-if="validation && ['pending', 'unverified_closed'].includes(validation.state)" class="primary" @click="showView('resolution')">Review resolution</button>
+            <button :class="resolutionShared ? 'secondary' : 'primary'" @click="showView('messages')">{{ record.progress === 'update_available' ? 'Read update' : 'Send a message' }}</button>
             <button type="button" class="secondary" :disabled="busy" @click="run(load, 'Status refreshed.')">Refresh status</button>
           </div>
         </section>
-        <h2 id="customer-conversation">Messages</h2>
+        <section v-if="view === 'messages'" class="portal-messages">
+        <h2 id="customer-conversation" tabindex="-1" data-view>Messages</h2>
         <p class="entry-intro">Only messages meant for you appear here.</p>
         <p v-if="!timeline.length">There are no messages yet.</p>
         <ol v-else class="customer-timeline">
@@ -240,34 +309,57 @@ function signOut() {
             <p class="feedback-message">{{ item.text }}</p>
           </li>
         </ol>
-        <section v-if="validation" class="customer-decision" aria-labelledby="validation-title">
-          <h2 id="validation-title">Resolution decision</h2>
+        </section>
+        <section v-if="validation && (view === 'resolution' || (view === 'progress' && !['pending', 'unverified_closed'].includes(validation.state)))" class="customer-decision" :class="{ reopening: reopening }" aria-labelledby="validation-title">
+          <h2 id="validation-title" tabindex="-1" data-view>{{ reopening ? 'Tell us what is still wrong' : validation.state === 'pending' ? 'Was your feedback resolved?' : 'Resolution decision' }}</h2>
+          <div v-if="view === 'resolution' && !reopening && latestUpdate" class="portal-update">
+            <h3>What we did</h3><p class="feedback-message">{{ latestUpdate.message }}</p>
+          </div>
           <p v-if="validation.state === 'unverified_closed'">Closed without your confirmation. You can still request reopening.</p>
           <p v-else-if="validation.state === 'confirmed'">You confirmed the resolution.</p>
           <p v-else-if="validation.state === 'partly_resolved'">Your feedback was partly resolved. The team will follow up on what is still outstanding.</p>
           <p v-else-if="validation.state === 'rejected'">Your request to reopen the case was recorded.</p>
           <p v-else-if="validation.follow_ups">Please confirm whether the resolution addressed your feedback.</p>
           <form v-if="['pending', 'unverified_closed'].includes(validation.state)" class="structure-editor" @submit.prevent="decide">
-            <label v-if="validation.state === 'pending'">Did this resolve your feedback?
-              <select v-model="decision">
-                <option value="confirmed">Yes, confirm resolution</option>
-                <option value="partly_resolved">Partly resolved</option>
-                <option value="rejected">No, request reopening</option>
-              </select>
-            </label>
-            <h3 v-if="decision !== 'confirmed' || validation.state === 'unverified_closed'">Tell us what is still wrong</h3>
-            <label v-if="decision !== 'confirmed' || validation.state === 'unverified_closed'">Reason for reopening
-              <textarea v-model="reason" rows="3" maxlength="2000" required></textarea>
-            </label>
-            <FeedbackRating v-model="rating" label="How satisfied are you? (optional)" clear-label="Clear rating" />
-            <button class="primary" :disabled="busy">{{ validation.state === 'unverified_closed' ? 'Request reopening' : 'Submit decision' }}</button>
+            <fieldset v-if="!reopening" class="decision-options" :disabled="busy">
+              <legend class="sr-only">Did this resolve your feedback?</legend>
+              <label v-for="choice in choices" :key="choice.value">
+                <input v-model="decision" type="radio" name="resolution" :value="choice.value" required>
+                {{ choice.label }}
+              </label>
+            </fieldset>
+            <template v-else>
+              <p class="entry-intro">Tell the team what still needs attention. You can add a photo or document.</p>
+              <label for="reopen-reason">Reason for reopening</label>
+              <textarea id="reopen-reason" v-model="reason" placeholder="Describe what is still a problem" rows="5" maxlength="2000" required :readonly="busy"></textarea>
+            </template>
+            <div v-if="record.accepts_evidence" v-show="reopening" :key="validation.id" class="reopen-evidence">
+              <label>
+                <span aria-hidden="true">＋</span> Add a photo or document (optional)
+                <input ref="evidence" type="file" accept=".png,.jpg,.jpeg,.pdf" :disabled="busy || !reopening"
+                  aria-describedby="evidence-help" @change="checkEvidence">
+              </label>
+              <div v-if="evidenceName" class="reopen-file">
+                <span>{{ evidenceName }}</span>
+                <button type="button" class="text-button" :disabled="busy" @click="removeEvidence">Remove</button>
+              </div>
+              <p id="evidence-help" class="form-help">PDF, PNG or JPEG up to 512 KB. Files are scanned before saving.</p>
+            </div>
+            <FeedbackRating v-if="!reopening" v-model="rating" label="How satisfied are you? (optional)" clear-label="Clear rating" />
+            <button class="primary" :disabled="busy || (reopening && !reason.trim())">
+              {{ reopening ? 'Request reopening' : decision === 'confirmed' ? 'Submit decision' : 'Continue' }}
+            </button>
+            <button v-if="reopening" type="button" class="secondary" :disabled="busy"
+              @click="validation.state === 'pending' ? editReason(false) : showView('progress')">
+              {{ validation.state === 'pending' ? 'Back to resolution' : 'Back to progress' }}
+            </button>
           </form>
         </section>
-        <section class="customer-replies" aria-labelledby="reply-title">
-          <h2 id="reply-title">Send a private reply</h2>
+        <section v-if="view === 'messages'" class="customer-replies" aria-labelledby="reply-title">
+          <h2 class="sr-only" id="reply-title">Send a private reply</h2>
           <form class="structure-editor" @submit.prevent="reply">
-            <label>Private reply <textarea v-model="message" rows="3" maxlength="4000" required></textarea></label>
-            <button class="secondary" :disabled="busy">Send reply</button>
+            <label><span class="sr-only">Private reply</span> <textarea v-model="message" placeholder="Write a message" :readonly="busy" rows="2" maxlength="4000" required></textarea></label>
+            <button class="primary" :disabled="busy || !message.trim()">Send reply</button>
           </form>
         </section>
       </template>

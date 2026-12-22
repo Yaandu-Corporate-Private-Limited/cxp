@@ -4,6 +4,8 @@ import axios from 'axios'
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, useSession } from '../session'
+import CustomerConversation from '../casework/CustomerConversation.vue'
+import StatusBadge from '../components/staff-ui/StatusBadge.vue'
 import Icon from '../components/Icon.vue'
 import { caseError, label } from '../casework/types'
 
@@ -25,6 +27,7 @@ type Summary = {
   branches: { id: number; name: string }[]
   departments: { id: number; name: string; branch_id: number }[]
 }
+const openValidation = ref('')
 type Row = {
   reference: string; branch: string; department: string | null; status: string; event_time: string; rating: number | null
   destination: { path: string; query: Record<string, string> } | null
@@ -48,6 +51,13 @@ const reportSections = [
 type Section = (typeof reportSections)[number]['key'] | 'records'
 const section = computed<Section>(() => route.query.metric ? 'records'
   : reportSections.find(item => item.key === route.query.view)?.key ?? 'overview')
+const validationTabs = [
+  { key: 'pending', title: 'Awaiting confirmation' },
+  { key: 'confirmed', title: 'Confirmed' },
+  { key: 'rejected', title: 'Rejected or partial' },
+  { key: 'unverified', title: 'Unverified' },
+]
+const validationQueue = computed(() => validationTabs.some(tab => route.query.metric === 'validation_' + tab.key))
 const filtersOpen = ref(false)
 const sectionHeading = ref<HTMLElement>()
 const metricSearch = ref('')
@@ -75,6 +85,7 @@ const metricGroups = computed(() => visibleMetrics.value.reduce<Record<string, M
   return groups
 }, {}))
 const feedbackReceived = computed(() => summary.value?.metrics.find(metric => metric.key === 'feedback_received'))
+const unconfirmed = computed(() => summary.value?.metrics.find(metric => metric.key === 'validation_unverified'))
 const slaOutcome = computed(() => summary.value?.outcomes.find(outcome => outcome.metric === 'tickets_sla_met'))
 const attention = computed(() => actions.value.filter(metric => metric.count > 0))
 const displayQueues = computed(() => [...actions.value].sort((a, b) => Number(b.count > 0) - Number(a.count > 0)))
@@ -95,7 +106,7 @@ function sentimentShare(count: number) {
 const formatDate = useStaffDate()
 
 function baseQuery(values: Partial<Filters> = routeFilters()): LocationQueryRaw {
-  return { from: values.from || undefined, to: values.to || undefined, branch_id: values.branch_id, department_id: values.department_id }
+  return { from: values.from || undefined, to: values.to || undefined, branch_id: values.branch_id ?? (props.defaultBranch ? 'all' : undefined), department_id: values.department_id }
 }
 
 function sectionLink(view: Section) {
@@ -116,7 +127,8 @@ function routeFilters(prefix = ''): Partial<Filters> {
   if (prefix && typeof topic === 'string' && /^[a-z_]{1,32}$/.test(topic)) values.aspect_topic = topic
   if (!prefix) {
     delete values.category_id
-    values.branch_id ??= props.defaultBranch
+    // An explicit all-branches choice must survive tabs and drill-through.
+    if (route.query.branch_id !== 'all') values.branch_id ??= props.defaultBranch
   }
   return values
 }
@@ -296,9 +308,9 @@ async function exportRows() {
 </script>
 
 <template>
-  <div class="reports-page" :aria-busy="loading">
+  <div class="reports-page" :class="{ 'validation-queue': validationQueue }" :aria-busy="loading">
     <div class="report-heading">
-      <h1>Reports and actions</h1>
+      <h1>{{ validationQueue ? 'Customer validation' : 'Reports and actions' }}</h1>
       <details class="report-tools">
         <summary class="secondary">Report tools</summary>
         <div class="report-tool-list">
@@ -313,6 +325,14 @@ async function exportRows() {
         <a :href="href" :aria-current="section === item.key ? 'page' : undefined" @click="navigate">{{ item.title }}</a>
       </RouterLink>
       <span v-if="section === 'records'" aria-current="page">Records</span>
+    </nav>
+    <nav v-if="validationQueue" class="configuration-tabs" aria-label="Customer validation">
+      <RouterLink v-for="{ key, title } in validationTabs" :key="key"
+        :to="{ path: '/reports', query: { ...route.query, metric: 'validation_' + key } }"
+        :aria-current="route.query.metric === 'validation_' + key ? 'page' : undefined"
+        :class="{ current: route.query.metric === 'validation_' + key }">
+        {{ title }}
+      </RouterLink>
     </nav>
     <div v-if="summary" class="report-scope">
       <ul aria-label="Applied report filters"><li v-for="scope in activeScope" :key="scope">{{ scope }}</li></ul>
@@ -351,7 +371,7 @@ async function exportRows() {
           <p v-if="!attention.length">No work queues have pending records in this scope.</p>
           <ul v-else class="action-metrics">
             <li v-for="metric in attention.slice(0, 3)" :key="metric.key">
-              <button class="metric-action metric-action-active" :disabled="loading" @click="drill(metric)">
+              <button class="metric-action metric-action-active" :class="{ 'report-breached': metric.key === 'tickets_overdue' }" :disabled="loading" @click="drill(metric)">
                 <span>{{ metric.label }}</span><strong>{{ metric.count }}</strong>
               </button>
             </li>
@@ -362,7 +382,7 @@ async function exportRows() {
             <Icon name="inbox" />
             <h3 id="volume-heading">Feedback received</h3>
             <p class="volume-number">{{ feedbackReceived.count }}</p>
-            <p v-if="previousVolume !== undefined" class="volume-note">{{ previousVolume }} in the previous period</p>
+            <p class="volume-note">{{ previousVolume === undefined ? 'No comparison available' : previousVolume + ' in the previous period' }}</p>
             <button class="text-button" type="button" @click="openOutcome('feedback_received')">View feedback records <Icon name="arrow" /></button>
           </div>
           <div v-if="previousVolume !== undefined" class="volume-chart" aria-label="Feedback counts by period">
@@ -409,12 +429,18 @@ async function exportRows() {
           <section v-for="outcome in summary.outcomes" :key="outcome.label" class="panel">
             <h3>{{ outcome.label }}</h3>
             <p class="report-value">{{ outcomeValue(outcome) }}</p>
-            <p v-if="outcome.unit === 'percent'">{{ outcome.numerator }} of {{ outcome.denominator }} eligible records</p>
+            <p v-if="outcome.unit === 'percent'">{{ outcome.denominator ? outcome.numerator + ' of ' + outcome.denominator + ' eligible records' : 'No eligible records' }}</p>
             <p v-else>{{ outcome.count }} measured records</p>
             <button class="text-button" :disabled="loading || loadingRows" @click="openOutcome(outcome.metric)">View records</button>
             <template v-if="outcome.unit === 'percent'">
               <span> · </span><button class="text-button" :disabled="loading || loadingRows" @click="openOutcome(outcome.base)">View eligible records</button>
             </template>
+          </section>
+          <section v-if="unconfirmed" class="panel outcome-unconfirmed">
+            <h3>{{ unconfirmed.label }}</h3>
+            <p class="report-value">{{ unconfirmed.count }}</p>
+            <p>Closed without a customer decision</p>
+            <button class="text-button" :disabled="loading || loadingRows" @click="drill(unconfirmed)">View records</button>
           </section>
         </div>
       </section>
@@ -440,12 +466,14 @@ async function exportRows() {
       </section>
       <section v-else-if="section === 'metrics'" class="panel" aria-labelledby="report-metrics-heading">
         <h2 id="report-metrics-heading" ref="sectionHeading" tabindex="-1">All metrics</h2>
-        <label class="metric-search">Search metrics <input v-model="metricSearch" type="search" placeholder="Metric name or definition"></label>
-        <label class="check-label"><input v-model="nonZeroOnly" type="checkbox"> Non-zero only</label>
+        <div class="metric-filters">
+          <label class="metric-search">Search metrics <input v-model="metricSearch" type="search" placeholder="Metric name or definition"></label>
+          <label class="check-label"><input v-model="nonZeroOnly" type="checkbox"> Non-zero only</label>
+        </div>
         <p v-if="!visibleMetrics.length">No metrics match your search.</p>
         <div v-else class="report-cards metric-directory">
           <section v-for="(metrics, kind) in metricGroups" :key="kind">
-            <h3>{{ label(kind) }}</h3>
+            <h3>{{ label(kind) }} <small>{{ metrics.length }}</small></h3>
             <ul class="record-list reports-metrics">
               <li v-for="metric in metrics" :key="metric.key">
                 <button class="text-button" :disabled="loading || loadingRows || exporting || comparing" @click="drill(metric)">{{ metric.label }}</button>
@@ -461,6 +489,7 @@ async function exportRows() {
           <button v-if="details?.exportable_count" class="secondary" :disabled="exporting || loading || loadingRows" @click="exportRows">Export CSV</button>
         </div>
         <p>{{ active.definition }}</p>
+        <p v-if="validationQueue" class="form-help">Expand follow-up history to review recorded attempts and available actions.</p>
         <p v-if="detailFilters && (detailContext || detailFilters.from !== summary.filters.from || detailFilters.to !== summary.filters.to)" class="record-scope">
           <strong v-if="detailContext">{{ detailContext }} · </strong>{{ staffReportPeriod(detailFilters.from, detailFilters.to) }}
         </p>
@@ -491,12 +520,20 @@ async function exportRows() {
           <ul v-if="details.data.length" class="record-list report-records">
             <li v-for="row in details.data" :key="row.reference">
               <div>
-                <RouterLink v-if="row.destination" :to="row.destination">{{ row.reference }}</RouterLink>
+                <RouterLink v-if="row.destination" :to="validationQueue
+                  ? { ...row.destination, query: { ...row.destination.query, section: 'resolution' } }
+                  : row.destination">{{ row.reference }}</RouterLink>
                 <code v-else>{{ row.reference }}</code>
+                <details v-if="validationQueue && row.destination?.query.case" @toggle="event => (event.currentTarget as HTMLDetailsElement).open ? openValidation = row.reference : openValidation === row.reference && (openValidation = '')" name="validation-history">
+                  <summary>Follow-up history</summary>
+                  <CustomerConversation v-if="openValidation === row.reference" :reference="row.destination.query.case" @closed="syncReport" />
+                </details>
                 <p>{{ row.branch }}<template v-if="row.department"> · {{ row.department }}</template></p>
               </div>
               <div>
-                <span>{{ label(row.status) }}<template v-if="row.rating !== null"> · {{ row.rating }}/5</template></span>
+                <StatusBadge v-if="validationQueue" :label="label(row.status)" :tone="row.status === 'confirmed' ? 'success' : 'neutral'" />
+                <span v-else>{{ label(row.status) }}</span>
+                <span v-if="row.rating !== null"> · {{ row.rating }}/5</span>
                 <time :datetime="row.event_time">{{ formatDate(row.event_time) }}</time>
               </div>
             </li>
@@ -522,7 +559,7 @@ async function exportRows() {
 .reports-navigation > [aria-current="page"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); border-radius: .375rem .375rem 0 0; }
 .report-scope { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .625rem; }
 .report-scope ul { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; font-size: .8125rem; }
-.report-scope li, .record-scope { background: #e9f0ee; border-radius: .375rem; padding: .25rem .5rem; }
+.report-scope li, .record-scope { background: var(--staff-neutral-chip); border-radius: .375rem; padding: .25rem .5rem; }
 .report-tools { position: relative; }
 .report-tools > summary { cursor: pointer; }
 .report-tool-list {
@@ -551,7 +588,27 @@ async function exportRows() {
   .outcome-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .report-trends { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: .875rem; margin-top: .75rem; align-items: start; }
-.metric-search { margin-top: .75rem; max-width: 24rem; }
+.reports-page { gap: var(--space-3); }
+.report-scope ul { list-style: none; }
+.report-scope li { padding: 0; background: transparent; }
+.report-scope li + li::before { content: '·'; margin-inline-end: var(--space-2); }
+.report-scope .secondary { padding-block: 5px; min-height: 36px; }
+.reports-page .metric-action.report-breached { background: var(--staff-danger-soft); border-color: var(--staff-danger); color: var(--staff-danger); }
+.report-queue .metric-action { padding: var(--space-3); min-height: 6rem; }
+.outcome-grid .panel { display: flex; flex-direction: column; align-items: start; gap: var(--space-2); }
+.outcome-grid .panel > :is(h3,p) { margin: 0; }
+.outcome-grid .panel > span { display: none; }
+.outcome-grid .panel button { text-align: start; }
+.outcome-unconfirmed .report-value { color: var(--staff-warning-text); }
+.metric-filters { display: flex; align-items: end; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-block: var(--space-3); }
+.metric-search { flex: 1 1 15rem; max-width: 24rem; }
+.metric-directory h3 { display: flex; justify-content: space-between; background: var(--staff-canvas); padding: var(--space-2); border-radius: var(--staff-control-radius); }
+.metric-directory .reports-metrics li { padding: 4px 8px; gap: var(--space-2); }
+.metric-directory .text-button { text-align: start; }
+@media (min-width: 1100px) {
+  .metric-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-queue .action-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 @media (max-width: 810px) { .report-trends { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) {
   .reports-navigation > * { padding-inline: .5rem; }

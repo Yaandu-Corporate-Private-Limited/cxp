@@ -3,6 +3,7 @@
 namespace App\Modules\Customer;
 
 use App\Modules\Access\StaffAccess;
+use App\Modules\Cases\CaseActivity;
 use App\Modules\Resolution\CaseResponses;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,30 @@ class CustomerValidation
                 'owner_id' => $owner?->id ?? $case->owner_id, 'status' => 'open', 'closed_at' => null, 'updated_at' => now(),
             ]);
         }
+    }
+
+    public function mayClose(object $row): bool
+    {
+        return $row->state === 'pending' && $row->next_action_at !== null
+            && now()->gte($row->next_action_at) && $row->follow_ups >= $row->follow_up_limit
+            && DB::table('customer_follow_ups')->where('customer_validation_id', $row->id)->count() >= $row->follow_up_limit;
+    }
+
+    public function closeWithoutConfirmation(object $case, int $id, int $actor, string $reason): void
+    {
+        $row = $this->latest($case->id);
+        abort_unless($row && (int) $row->id === $id && $this->mayClose($row), 409);
+        abort_unless(app(CustomerAccess::class)->trackableCases()->where('cases.id', $case->id)->exists(), 409);
+        abort_if($this->blocked($case->id), 409, 'Resolve outstanding work before closure.');
+        DB::table('cases')->where('id', $case->id)->update(['status' => 'closed', 'closed_at' => $case->closed_at ?? now(), 'updated_at' => now()]);
+        DB::table('customer_validations')->where('id', $id)->update(['state' => 'unverified_closed', 'decided_at' => now(), 'next_action_at' => null]);
+        app(CaseActivity::class)->record($case->id, null, $actor, 'closed_unconfirmed', ['reason' => $reason]);
+    }
+
+    private function blocked(int $case): bool
+    {
+        return app(CaseResponses::class)->releaseBlocker($case) !== null
+            || DB::table('case_responses')->where('case_id', $case)->whereIn('state', ['approved', 'in_review'])->exists();
     }
 
     public function tick(): void
@@ -96,9 +121,7 @@ class CustomerValidation
 
                     return;
                 }
-                $blocked = app(CaseResponses::class)->releaseBlocker($case->id) !== null
-                    || DB::table('case_responses')->where('case_id', $case->id)->whereIn('state', ['approved', 'in_review'])->exists();
-                if ($blocked) {
+                if ($this->blocked($case->id)) {
                     $validation->update(['next_action_at' => now()->addHours($row->follow_up_hours)]);
 
                     return;
