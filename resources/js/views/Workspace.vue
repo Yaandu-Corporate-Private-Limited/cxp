@@ -67,7 +67,7 @@ function accentTheme(hex?: string | null) {
 const initials = computed(() => session.staff?.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase())
 const performance = ref<WorkdayPerformance>()
 const page = computed(() => route.path)
-const guided = computed(() => page.value === '/setup' && session.staff?.canManageOrganisation)
+const guided = computed(() => page.value === '/setup' && route.query.mode === 'guided' && session.staff?.verified && session.staff.canManageOrganisation)
 const systemPages = ['/workflow-policies', '/operations', '/notification-templates', '/integration-connections']
 const ticketsSelected = computed(() => route.query.view === 'tickets' || route.query.view === 'kanban' || typeof route.query.ticket === 'string')
 const systemNavigationActive = computed(() => systemPages.includes(page.value))
@@ -119,7 +119,7 @@ const breadcrumbs: Record<string, string> = {
   '/feedback-channels': 'Feedback channels', '/workflow-notices': 'Workflow notices', '/reports': 'Reports and actions',
   '/dashboards': 'Role dashboards', '/report-builder': 'Report builder', '/scheduled-reports': 'Scheduled reports',
   '/improvement': 'Improvement plans', '/recognition': 'Recognition', '/management-assistant': 'Management assistant',
-  '/staff': 'Staff', '/organisation': 'Organisation structure', '/settings': 'Organisation settings', '/setup': 'Guided setup',
+  '/staff': 'Staff', '/organisation': 'Organisation structure', '/settings': 'Organisation settings', '/setup': 'Configuration overview',
   '/workflow-policies': 'Workflow policies', '/operations': 'Operations', '/integration-connections': 'Integration connections',
   '/notification-templates': 'Notification templates', '/account': 'My account',
 }
@@ -433,7 +433,7 @@ function revoke() {
           <WorkspaceSubmenu label="Organisation" icon="building" :active="['/organisation', '/settings', '/setup'].includes(page)">
             <RouterLink v-if="session.staff.verified" to="/organisation" exact-active-class="selected">Organisation structure</RouterLink>
             <RouterLink v-if="session.staff.canManageOrganisation" to="/settings" exact-active-class="selected">Organisation settings</RouterLink>
-            <RouterLink v-if="session.staff.canManageOrganisation" to="/setup" exact-active-class="selected">Guided setup</RouterLink>
+            <RouterLink v-if="session.staff.canManageOrganisation" to="/setup" exact-active-class="selected">Configuration overview</RouterLink>
           </WorkspaceSubmenu>
         </div>
         <details v-if="session.staff.canManageOrganisation" class="nav-group nav-disclosure" :open="systemNavigationActive">
@@ -509,8 +509,9 @@ function revoke() {
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="session.staff">
           <p v-if="session.staff.canManageOrganisation && page !== '/setup' && typeof route.query.setup === 'string'">
-            <RouterLink :to="{ path: '/setup', query: { step: route.query.setup } }">Return to guided setup</RouterLink>
+            <RouterLink :to="{ path: '/setup', query: { mode: 'guided', step: route.query.setup } }">Return to guided setup</RouterLink>
           </p>
+          <SetupWizard v-if="page === '/' && session.staff.verified && session.staff.canManageOrganisation" banner :industries="[]" />
           <FeedbackInbox v-if="page === '/feedback-inbox' && session.staff.verified" :key="route.fullPath + ':' + (branchScope ?? 0)" :default-branch="branchScope" />
           <WorkflowNotices v-else-if="page === '/workflow-notices' && session.staff.verified" />
           <WorkflowPolicies v-else-if="page === '/workflow-policies' && session.staff.canManageOrganisation" />
@@ -518,7 +519,7 @@ function revoke() {
           <ImprovementPlans v-else-if="page === '/improvement' && session.staff.canViewCapa" />
           <ScheduledReports v-else-if="page === '/scheduled-reports' && session.staff.verified && session.staff.features.scheduled_reports" />
           <ManagementAssistant v-else-if="page === '/management-assistant' && session.staff.canViewReports && session.staff.features.management_assistant" />
-          <SetupWizard :industries="settingsOptions?.industries ?? []" v-else-if="page === '/setup' && session.staff.canManageOrganisation" />
+          <SetupWizard :industries="settingsOptions?.industries ?? []" v-else-if="page === '/setup' && session.staff.verified && session.staff.canManageOrganisation" />
           <NotificationTemplates v-else-if="page === '/notification-templates' && session.staff.canManageOrganisation" />
           <OperationsConsole :key="String(route.query.section)" v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />

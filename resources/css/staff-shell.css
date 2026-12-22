@@ -299,10 +299,10 @@
   .staff-shell #content .reports-page .report-scope { padding-block: 4px; margin-block: 4px; }
   .staff-shell #content .reports-page .report-overview { grid-template-columns: 39fr 61fr; }
   .staff-shell #content .staff-feedback-split { grid-template-columns: minmax(0, 1fr) minmax(340px, 36%); gap: var(--space-4); }
-  .staff-shell #content .setup-layout { grid-template-columns: 210px minmax(0, 760px); gap: 32px; }
+  .staff-shell #content .setup-layout { grid-template-columns: minmax(230px, 1fr) minmax(0, 3fr); gap: 32px; }
   .staff-shell #content .setup-steps a { border: 0; background: transparent; padding: 8px 12px; color: var(--staff-muted); }
   .staff-shell #content .setup-steps a[aria-current=step] { background: var(--staff-accent-soft); color: var(--staff-accent); }
-  .staff-shell #content .setup-layout .ui-card { background: transparent; border: 0; padding: 0; box-shadow: none; }
+
   .staff-shell #content .industry-options { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
   .staff-shell #content .industry-options button { min-height: 48px; padding-inline: 16px; }
 }

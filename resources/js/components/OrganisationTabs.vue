@@ -2,6 +2,7 @@
 import { useRoute } from 'vue-router'
 const route = useRoute()
 const tabs = [
+  ['Overview', '/setup'],
   ['Organisation', '/settings'],
   ['Branches and departments', '/organisation'],
   ['Categories', '/organisation?section=categories'],

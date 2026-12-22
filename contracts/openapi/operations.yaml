@@ -13,12 +13,13 @@ paths:
         '403': {description: Organisation administration or MFA verification required}
   /api/v1/operations/setup:
     get:
-      summary: Inspect available configuration for guided installation setup
+      summary: Inspect organisation configuration and onboarding progress
       description: Requires installation-wide organisation administration and MFA. The response does not contain provider credentials.
       responses:
         '200': {description: Verified account status, organisation configuration, active structure and channel counts, service settings and default workflow}
         '401': {description: Staff authentication required}
         '403': {description: Organisation administration or MFA verification required}
+        '429': {description: Setup checks exceeded the separate limit of 30 reads per administrator per minute}
   /api/v1/operations/reviews:
     post:
       summary: Save a classifier review version or request a retention or deletion decision

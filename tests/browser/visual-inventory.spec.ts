@@ -41,10 +41,7 @@ test('screen inventory renders at the viewport width', async ({ page }, testInfo
   for (const path of staffScreens) {
     const name = path.slice(1) || 'workspace'
     await page.goto(path)
-    const navigation = path === '/setup'
-      ? page.getByRole('navigation', { name: 'Setup steps' })
-      : page.locator('.staff-shell').getByRole('navigation', { name: 'Breadcrumb' })
-    await expect(navigation).toBeVisible()
+    await expect(page.locator('.staff-shell').getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
     const main = page.getByRole('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(main.getByRole('status').filter({ hasText: /^(Loading|Checking|Working on)/ })).toHaveCount(0)

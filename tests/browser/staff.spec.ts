@@ -15,7 +15,7 @@ async function openStaffScreen(page: Page, name: string) {
     'Reports and actions': 'Reporting',
     'Organisation structure': 'Organisation',
     'Organisation settings': 'Organisation',
-    'Guided setup': 'Organisation',
+    'Configuration overview': 'Organisation',
     Operations: 'System settings',
     'Integration connections': 'System settings',
     'Workflow policies': 'System settings',
@@ -275,7 +275,11 @@ test.describe.serial('verified administrator workflow', () => {
     await expect(page.getByLabel('Staff interface font')).toHaveValue('serif')
     await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-family', /^Georgia/)
     await page.screenshot({ path: testInfo.outputPath('organisation-settings.png') })
-    await openStaffScreen(page, 'Guided setup')
+    await openStaffScreen(page, 'Configuration overview')
+    await expect(page.getByRole('heading', { name: 'Configuration overview' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
+    await expect(page.locator('.configuration-row')).toHaveCount(11)
+    await page.getByRole('link', { name: /Review organisation setup|Resume setup/ }).click()
     await expect(page.getByRole('heading', { name: 'Guided setup' })).toBeVisible()
     const setupSteps = page.getByRole('navigation', { name: 'Setup steps' })
     await expect(setupSteps.locator('ol a')).toHaveCount(11)
