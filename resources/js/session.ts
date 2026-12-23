@@ -17,12 +17,17 @@ export type EditionFeatures = {
 
 export type Staff = { id: number; realtime: { key: string; port: number } | null; name: string; email: string; administrator: boolean; features: EditionFeatures; mfaEnabled: boolean; canManageOrganisation: boolean; canViewReports: boolean; canViewCapa: boolean; verified: boolean; preferred_locale: string; email_notifications: boolean; branches?: { id: number; name: string; active: boolean }[]; branding: { timezone?: string; display_name: string | null; accent_colour: string | null; logo: string | null; font: string | null } }
 
+export async function fetchStaff(signal?: AbortSignal) {
+  const { data } = await api.get<{ data: Staff }>('/api/v1/staff/me', { signal, params: { navigation: 1 } })
+  return data.data
+}
+
 export const useSession = defineStore('session', {
   state: () => ({ staff: null as Staff | null }),
   actions: {
-    async load(signal?: AbortSignal) {
-      const { data } = await api.get<{ data: Staff }>('/api/v1/staff/me', { signal, params: { navigation: 1 } })
-      if (!signal?.aborted) this.staff = data.data
+    async load(signal?: AbortSignal, prepared?: Promise<Staff>) {
+      const staff = await (prepared ?? fetchStaff(signal))
+      if (!signal?.aborted) this.staff = staff
     },
     async signOut() {
       await api.post('/logout')

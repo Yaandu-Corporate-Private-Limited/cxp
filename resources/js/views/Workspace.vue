@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { takeWorkspaceSession } from '../workspace-session'
 import { feedbackCopy } from '../feedback-copy'
 import ConfirmDialog from '../components/staff-ui/ConfirmDialog.vue'
 import EmptyState from '../components/staff-ui/EmptyState.vue'
@@ -201,7 +202,7 @@ onMounted(async () => {
   mobile.addEventListener('change', syncNavigation)
   document.addEventListener('visibilitychange', refreshUnread)
   try {
-    await session.load(workspaceRequest.signal)
+    await session.load(workspaceRequest.signal, takeWorkspaceSession(route.meta, workspaceRequest.signal))
     if (workspaceRequest.signal.aborted) return
     if (session.staff?.verified) {
       void refreshUnread()

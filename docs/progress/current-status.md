@@ -4,6 +4,8 @@
 
 ## Built and verified
 
+[Cached navigation](../qa/cached-navigation.md) covers 72 authenticated page loads, earlier staff session checks and concurrent organisation reads.
+
 [Hostinger performance audit](../qa/hostinger-performance.md) records authenticated timings for 24 staff views at three widths and the follow-up work on startup, notices, dashboards and feedback analysis.
 
 [API performance and pagination](../qa/api-performance.md) reduced six local navigation samples from 66 requests to 27. The preview uses the existing PostgreSQL database. Production timings remain unverified.
