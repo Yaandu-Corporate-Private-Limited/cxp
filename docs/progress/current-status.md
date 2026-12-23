@@ -96,3 +96,7 @@ Local preview updated at http://localhost:8080/login using compose.preview.yaml.
 21 December 2026 · C12 reporting screens 12–18 deployed locally. See [checks and schedule limitations](ui-redesign-2.md#c12--21-december-2026).
 
 19 December 2026 · C11 case resolution, validation and ticket queues deployed locally. See [scope, remaining dependencies and checks](ui-redesign-2.md#c11--19-december-2026).
+
+## Reports performance follow-up
+
+[Production baseline and verification procedure](../qa/reports-latency.md) for the scoped Reports summary and compact notices. Sprint approval status is unchanged.

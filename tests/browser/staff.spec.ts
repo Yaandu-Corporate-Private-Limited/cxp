@@ -152,6 +152,17 @@ test('workspace reconciles ticket milestones and the recent notice feed', async 
   await button('List').click()
   await expect(notices).toHaveCount(12)
   await expect(button('Mark as read')).toHaveCount(0)
+  const comparisons: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/reports/comparison/')) comparisons.push(request.url())
+  })
+  const report = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/reports')
+  await page.goto('/reports')
+  expect((await (await report).json()).previous_feedback_count).toEqual(expect.any(Number))
+  await expect(page.locator('.report-overview .report-value').first()).toBeVisible()
+  await expect(page.locator('.volume-chart')).toBeVisible()
+  expect(comparisons).toHaveLength(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
 })
 
 test('staff shell navigation works at the viewport width', async ({ page }, testInfo) => {

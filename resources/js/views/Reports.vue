@@ -19,6 +19,7 @@ type Outcome = { label: string; metric: string; value: number | null } & (
   { unit: 'rating' | 'minutes'; count: number }
 )
 type Summary = {
+  previous_feedback_count?: number
   filters: Filters; metrics: Metric[]; actions: string[]; can_export: boolean
   outcomes: Outcome[]
   sentiment_distribution: { total: number; metrics: string[] }
@@ -36,7 +37,7 @@ type Detail = { data: Row[]; total: number; page: number; has_more: boolean; exp
 type Period = { filters: Filters; count: number; daily: { date: string; count: number }[] }
 type Comparison = { current: Period; previous: Period; difference: number; change_percent: number | null }
 const comparison = ref<Comparison>()
-const previousVolume = ref<number>()
+const previousVolume = computed(() => summary.value?.previous_feedback_count)
 const comparing = ref(false)
 const props = defineProps<{ defaultBranch?: number }>()
 const route = useRoute()
@@ -157,7 +158,9 @@ async function syncReport() {
   if (!summary.value || scopeKey !== lastScope) {
     loading.value = true
     try {
-      const { data } = await api.get<Summary>('/api/v1/reports', { params: scope })
+      const { data } = await api.get<Summary>('/api/v1/reports', {
+        params: { ...scope, include_previous: session.staff?.features.report_comparisons ? 1 : undefined },
+      })
       if (version !== requestVersion) return
       const applied = { ...data.filters }
       for (const key of ['branch_id', 'department_id'] as const) {
@@ -174,14 +177,6 @@ async function syncReport() {
     }
   }
 
-  if (view === 'overview') {
-    previousVolume.value = undefined
-    if (session.staff?.features.report_comparisons && summary.value && feedbackReceived.value) {
-      void api.get<Comparison>('/api/v1/reports/comparison/feedback_received', { params: summary.value.filters })
-        .then(({ data }) => { if (version === requestVersion) previousVolume.value = data.previous.count })
-        .catch(() => { if (version === requestVersion) previousVolume.value = undefined })
-    }
-  }
   if (view !== 'records') {
     active.value = undefined
     details.value = undefined
