@@ -3,7 +3,7 @@ import type { WorkflowNotice } from './components/WorkflowNoticeSummary.vue'
 import { api } from './session'
 import { caseError } from './casework/types'
 
-function noticeFeed(preview: boolean) {
+function noticeFeed(preview: () => boolean) {
   const unreadIds = ref<number[]>([])
   const notices = ref<WorkflowNotice[]>([])
   const page = ref(1)
@@ -16,6 +16,7 @@ function noticeFeed(preview: boolean) {
   const reading = ref(false)
   const updateError = ref('')
   let lastRequest = -Infinity
+  let needsDetails = false
   let pending: Promise<void> | undefined
 
   function refresh(afterWrite = false, target = page.value): Promise<void> | undefined {
@@ -24,8 +25,9 @@ function noticeFeed(preview: boolean) {
     if (afterWrite) updateError.value = ''
     lastRequest = Date.now()
     paging.value = true
+    const compact = !needsDetails && preview() ? 1 : undefined
     const fetchPage = (number: number) => api.get<{ data: WorkflowNotice[]; has_more: boolean; unread_ids?: number[] }>(
-      '/api/v1/workflow-notices', { params: { preview: preview ? 1 : undefined, page: number > 1 ? number : undefined } },
+      '/api/v1/workflow-notices', { params: { preview: compact, compact, page: number > 1 ? number : undefined } },
     )
     pending = Promise.all([fetchPage(target), target > 1 && (!afterWrite || reading.value) ? fetchPage(1) : undefined])
       .then(([{ data }, first]) => {
@@ -51,6 +53,13 @@ function noticeFeed(preview: boolean) {
     return pending
   }
 
+  // A failed report must fall back to all scoped notices, including those outside the header.
+  function loadDetails() {
+    const upgrade = !needsDetails && preview()
+    needsDetails = true
+    return refresh(upgrade, 1)
+  }
+
   async function markRead(ids: number[]) {
     if (reading.value || !ids.length) return
     reading.value = true
@@ -70,14 +79,14 @@ function noticeFeed(preview: boolean) {
   }
 
   return {
-    unreadIds, page, hasMore, paging, recent: readonly(recent),
+    loadDetails, unreadIds, page, hasMore, paging, recent: readonly(recent),
     notices: readonly(notices), loaded: readonly(loaded), denied: readonly(denied),
     error: computed(() => updateError.value || error.value), refresh, reading, markRead,
   }
 }
 
 const key: InjectionKey<ReturnType<typeof noticeFeed>> = Symbol('workflow notices')
-export function provideWorkflowNotices(preview: boolean) {
+export function provideWorkflowNotices(preview: () => boolean) {
   const feed = noticeFeed(preview)
   provide(key, feed)
   return feed

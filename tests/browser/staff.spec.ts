@@ -96,9 +96,18 @@ async function signInVisualAuditor(page: Page, device: string) {
 test('workspace reconciles ticket milestones and the recent notice feed', async ({ page }, testInfo) => {
   test.skip(process.env.YAANDU_WORKSPACE_FIXTURE !== '1', 'Requires the isolated WorkspaceSeeder fixtures.')
   expect(new URL(testInfo.project.use.baseURL!).hostname).toBe('localhost')
+  const homePreview = page.waitForResponse(response => response.url().includes('/api/v1/workflow-notices?preview=1&compact=1'))
   await signInVisualAuditor(page, testInfo.project.name)
+  const header = await (await homePreview).json()
+  expect(header.data.length).toBe(4)
+  expect(header.data[0].ticket).toBeNull()
+  // Simulate a report outage when switching branches. The fallback needs the full page.
+  await page.route('**/api/v1/reports/tickets_overdue?*', route => route.fulfill({ status: 503, json: {} }))
+  const fallback = page.waitForResponse(response => response.url().endsWith('/api/v1/workflow-notices'))
   const branch = page.getByRole('combobox', { name: 'Switch branch' })
   await branch.selectOption({ label: 'Synthetic analysis ' + testInfo.project.name })
+  const full = await (await fallback).json()
+  expect(full.data.length).toBeGreaterThan(4)
   const rows = page.locator('.staff-workday a[href*="section=deadlines"]')
   await expect(rows).toHaveCount(2)
   const links = await rows.evaluateAll(items => items.map(item => item.getAttribute('href')))

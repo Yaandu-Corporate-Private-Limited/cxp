@@ -153,6 +153,10 @@ class WorkflowTest extends TestCase
         $this->putJson('/api/v1/workflow-notices/'.$id)->assertNotFound();
 
         $this->signIn($reviewer);
+        $this->getJson('/api/v1/workflow-notices?preview=1&compact=1')->assertOk()
+            ->assertJsonPath('unread_ids', [$id])->assertJsonPath('data.0.ticket_reference', basename($ticket))
+            ->assertJsonPath('data.0.ticket', null)->assertJsonPath('data.0.sla', null)
+            ->assertJsonMissingPath('data.0.ticket_id')->assertJsonMissingPath('data.0.event_key');
         $this->getJson('/api/v1/workflow-notices?preview=1')->assertOk()->assertJsonPath('unread_ids', [$id]);
         $this->getJson('/api/v1/workflow-notices?page=2')->assertJsonCount(0, 'data')->assertJsonPath('has_more', false);
         $this->getJson('/api/v1/workflow-notices')->assertJsonCount(1, 'data')
@@ -207,6 +211,8 @@ class WorkflowTest extends TestCase
         ]);
         app(WorkflowNotices::class)->escalated($ticketRow, $escalation, 4);
         $this->signIn($executive);
+        $this->getJson('/api/v1/workflow-notices?preview=1&compact=1')->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.ticket_reference', null)->assertJsonMissingPath('data.0.ticket_id');
         $this->getJson('/api/v1/workflow-notices')->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.ticket_reference', null)->assertJsonPath('data.0.template', 'sla_breached')
             ->assertJsonPath('data.0.sla.level', 4)

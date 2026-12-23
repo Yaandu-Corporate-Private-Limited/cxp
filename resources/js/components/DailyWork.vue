@@ -76,7 +76,7 @@ async function deadlineCandidates() {
       // Direct ticket and SLA access is still available for candidates from notices.
     }
   }
-  await noticeFeed.refresh()
+  await noticeFeed.loadDetails()
   if (noticeFeed.error.value) throw new Error(noticeFeed.error.value)
   const candidates = new Map<string, { reference: string; department: string; level: number }>()
   for (const notice of noticeFeed.notices.value) {

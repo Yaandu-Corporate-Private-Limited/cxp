@@ -126,7 +126,9 @@ const breadcrumbs: Record<string, string> = {
   '/notification-templates': 'Notification templates', '/account': 'My account',
 }
 const breadcrumb = computed(() => page.value === '/casework' ? (ticketsSelected.value ? 'Tickets' : 'Cases') : breadcrumbs[page.value])
-const noticeFeed = provideWorkflowNotices(!['/', '/workflow-notices'].includes(page.value))
+const noticeFeed = provideWorkflowNotices(() =>
+  page.value !== '/workflow-notices' && (page.value !== '/' || !!session.staff?.canViewReports),
+)
 const unreadIds = noticeFeed.unreadIds
 const hasUnread = computed(() => unreadIds.value.length > 0)
 const recentNotices = ref<HTMLElement>()

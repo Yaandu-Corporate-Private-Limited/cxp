@@ -28,6 +28,23 @@ class NoticeController
             // The header shows four items but marks all unread notices in the latest 50.
             $extra['unread_ids'] = $rows->whereNull('read_at')->pluck('id');
             $rows = $rows->take(4);
+            if ($request->boolean('compact')) {
+                // A recipient may see an executive alert without access to the ticket.
+                $ids = $rows->pluck('ticket_id')->filter();
+                $references = $ids->isEmpty() ? collect() : $tickets->scope($request)
+                    ->whereIn('ticket.id', $ids)->pluck('ticket.reference', 'ticket.id');
+                $rows->transform(function (object $row) use ($references): object {
+                    $row->ticket_reference = $references->get($row->ticket_id);
+                    $row->ticket = $row->case = $row->feedback = $row->sla = null;
+                    $row->created_at = Carbon::parse($row->created_at, 'UTC')->toISOString();
+                    $row->read_at = $row->read_at === null ? null : Carbon::parse($row->read_at, 'UTC')->toISOString();
+                    unset($row->ticket_id, $row->event_key);
+
+                    return $row;
+                });
+
+                return response()->json(['data' => $rows, 'has_more' => $page->hasMorePages()] + $extra);
+            }
         }
         $work = $tickets->scope($request)->whereIn('ticket.id', $rows->pluck('ticket_id'))
             ->join('departments', 'departments.id', '=', 'ticket.department_id')

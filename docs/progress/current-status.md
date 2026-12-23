@@ -4,6 +4,8 @@
 
 ## Built and verified
 
+[Post-deployment cached comparison](../qa/post-deployment-navigation.md) covers 72 staff navigations and scoped header previews with a report-outage fallback.
+
 [Cached navigation](../qa/cached-navigation.md) covers 72 authenticated page loads, earlier staff session checks and concurrent organisation reads.
 
 [Hostinger performance audit](../qa/hostinger-performance.md) records authenticated timings for 24 staff views at three widths and the follow-up work on startup, notices, dashboards and feedback analysis.
