@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
+import { prepareWorkspace } from './workspace-session'
 import '../css/app.css'
 import '../css/staff-theme.css'
 import '../css/entry-redesign.css'
@@ -54,6 +55,14 @@ const router = createRouter({
     { path: '/feedback-analysis', component: Workspace },
     { path: '/feedback-channels', component: Workspace },
   ],
+})
+
+// Start authentication while Vue Router is resolving the staff shell.
+const staffRoutes = new Set(router.getRoutes().filter(route => route.components?.default === Workspace))
+router.beforeEach((to, from) => {
+  if (to.path !== from.path || !from.matched.length) {
+    if (to.matched.some(record => staffRoutes.has(record))) prepareWorkspace(to.meta)
+  }
 })
 
 createApp(App).use(createPinia()).use(router).mount('#app')

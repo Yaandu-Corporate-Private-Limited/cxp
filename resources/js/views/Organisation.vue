@@ -165,7 +165,10 @@ async function load() {
 
 onMounted(async () => {
   try {
-    await load()
+    const [, templateResult] = await Promise.all([
+      load(),
+      manager.value ? api.get('/api/v1/organisation/templates').catch(() => null) : undefined,
+    ])
     const requested = Number(route.query.branch)
     if (route.query.branch !== undefined) {
       if (branches.value.some(item => item.id === requested)) branchId.value = requested
@@ -174,10 +177,11 @@ onMounted(async () => {
         error.value = 'The requested branch is unavailable. Select another branch.'
       }
     }
-    if (manager.value) {
-      const { data } = await api.get('/api/v1/organisation/templates')
-      templates.value = data.templates
-      previews.value = data.previews ?? {}
+    if (templateResult) {
+      templates.value = templateResult.data.templates
+      previews.value = templateResult.data.previews ?? {}
+    } else if (templateResult === null && !error.value) {
+      error.value = 'Industry templates could not be loaded. Refresh to try again.'
     }
   } catch (failure) {
     error.value = errorMessage(failure, 'The organisation structure could not be loaded.')
