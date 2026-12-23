@@ -104,8 +104,17 @@ test('workspace reconciles ticket milestones and the recent notice feed', async 
   const links = await rows.evaluateAll(items => items.map(item => item.getAttribute('href')))
   expect(new Set(links).size).toBe(2)
   await expect(page.getByText('2 milestones breached')).toHaveCount(2)
+  const preview = page.waitForResponse(response => response.url().includes('/api/v1/workflow-notices?preview=1'))
+  let dashboards = 0
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/v1/role-dashboards') dashboards++
+  })
   await page.goto('/dashboards')
+  const summary = await (await preview).json()
+  expect(summary.data.length).toBe(4)
+  expect(summary.unread_ids.length).toBeGreaterThan(4)
   await page.getByRole('button', { name: 'Executive management', exact: true }).click()
+  expect(dashboards).toBe(1)
   const roles = page.getByRole('dialog', { name: 'Executive management' })
   await expect(roles.getByRole('button', { pressed: true })).toHaveText(/Executive management/)
   await roles.getByRole('button', { name: 'Branch management' }).click()

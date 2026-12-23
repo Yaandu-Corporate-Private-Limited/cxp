@@ -4,6 +4,8 @@
 
 ## Built and verified
 
+[Hostinger performance audit](../qa/hostinger-performance.md) records authenticated timings for 24 staff views at three widths and the follow-up work on startup, notices, dashboards and feedback analysis.
+
 [API performance and pagination](../qa/api-performance.md) reduced six local navigation samples from 66 requests to 27. The preview uses the existing PostgreSQL database. Production timings remain unverified.
 
 22 December 2026 · [Organisation onboarding and ongoing configuration](../qa/organisation-onboarding.md) separated and verified on the local preview.

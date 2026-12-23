@@ -14,6 +14,7 @@ type Dashboard = {
   metrics: { key: string; label: string; definition: string; count: number }[]
 }
 
+const emit = defineEmits<{ initial: [dashboard: Dashboard] }>()
 const dashboard = ref<Dashboard>()
 const busy = ref(false)
 const error = ref('')
@@ -37,6 +38,7 @@ async function load(role?: string) {
   error.value = ''
   try {
     dashboard.value = (await api.get<Dashboard>('/api/v1/role-dashboards', { params: { role, branch_id: props.branchId } })).data
+    if (!role) emit('initial', dashboard.value)
   } catch (failure) {
     error.value = errorMessage(failure, 'Could not load this dashboard.')
   } finally {
