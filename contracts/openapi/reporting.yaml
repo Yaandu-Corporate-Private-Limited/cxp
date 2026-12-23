@@ -56,6 +56,7 @@ paths:
       - $ref: '#/components/parameters/Department'
     get:
       parameters:
+        - {name: include_previous, in: query, schema: {type: integer, enum: [0, 1]}, description: Include scoped previous_feedback_count on full summaries when comparisons are enabled}
         - {name: workspace, in: query, schema: {type: integer, enum: [0, 1]}, description: Return only the reporting period and five workspace metrics}
       summary: Read scoped counts, sentiment distribution, response coverage, satisfaction, outcome measures and action queues
       responses:

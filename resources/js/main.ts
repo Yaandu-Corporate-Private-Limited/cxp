@@ -61,7 +61,11 @@ const router = createRouter({
 const staffRoutes = new Set(router.getRoutes().filter(route => route.components?.default === Workspace))
 router.beforeEach((to, from) => {
   if (to.path !== from.path || !from.matched.length) {
-    if (to.matched.some(record => staffRoutes.has(record))) prepareWorkspace(to.meta)
+    if (to.matched.some(record => staffRoutes.has(record))) {
+      prepareWorkspace(to.meta)
+      // Fetch only the component during sign-in checks. Scoped data waits for access.
+      if (to.path === '/reports') void import('./views/Reports.vue').catch(() => undefined)
+    }
   }
 })
 

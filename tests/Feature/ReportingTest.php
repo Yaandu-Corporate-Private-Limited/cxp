@@ -38,6 +38,8 @@ class ReportingTest extends TestCase
             ->assertJsonPath('response_coverage.percentage', 66.7)
             ->assertJsonPath('satisfaction.rated', 1)->assertJsonPath('satisfaction.average', 5)
             ->json('metrics');
+        $previous = $this->getJson('/api/v1/reports/comparison/feedback_received')->assertOk()->json('previous.count');
+        $this->getJson('/api/v1/reports?include_previous=1')->assertOk()->assertJsonPath('previous_feedback_count', $previous);
         foreach ($metrics as $metric) {
             $this->getJson('/api/v1/reports/'.$metric['key'])->assertOk()
                 ->assertJsonPath('total', $metric['count'])->assertJsonCount($metric['count'], 'data');

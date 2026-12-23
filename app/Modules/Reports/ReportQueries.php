@@ -28,6 +28,29 @@ class ReportQueries
         return $this->build($request, $filters, $metric, $export);
     }
 
+    public function validationSummary(Request $request, array $filters): array
+    {
+        $states = $this->rows($request, $filters, 'validation_eligible')
+            ->select('validation.state')
+            ->selectRaw('count(*) as total, count(validation.rating) as rated, sum(validation.rating) as points')
+            ->groupBy('validation.state')->get()->keyBy('state');
+        $decisions = $states->only(['confirmed', 'partly_resolved', 'rejected']);
+        $rated = (int) $decisions->sum('rated');
+
+        return [
+            'counts' => [
+                'validation_eligible' => (int) $states->sum('total'),
+                'validation_pending' => (int) ($states['pending']->total ?? 0),
+                'validation_decided' => (int) $decisions->sum('total'),
+                'validation_confirmed' => (int) ($states['confirmed']->total ?? 0),
+                'validation_rejected' => (int) $states->only(['partly_resolved', 'rejected'])->sum('total'),
+                'validation_unverified' => (int) ($states['unverified_closed']->total ?? 0),
+                'validation_rated' => $rated,
+            ],
+            'average' => $rated ? round($decisions->sum('points') / $rated, 2) : null,
+        ];
+    }
+
     public function sentimentCounts(Request $request, array $filters): array
     {
         return $this->rows($request, $filters, 'feedback_received')

@@ -4,6 +4,7 @@ namespace App\Modules\Reports;
 
 use App\Modules\Access\StaffAccess;
 use App\Modules\Intelligence\LanguageRules;
+use App\Modules\Operations\ProductEdition;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -31,21 +32,28 @@ class ReportController
         $metrics = [];
         $sentimentMetrics = config('reporting.sentiment_metrics');
         $sentimentCounts = $this->reports->sentimentCounts($request, $filters);
+        $validation = $this->reports->validationSummary($request, $filters);
+        $counts = $validation['counts'] + ['feedback_received' => (int) array_sum($sentimentCounts)];
+        $extra = [];
+        if ($request->boolean('include_previous') && app(ProductEdition::class)->includes('report_comparisons')) {
+            $extra['previous_feedback_count'] = $this->reports->rows($request, $this->previousRange($filters), 'feedback_received')->count();
+        }
         foreach (config('reporting.metrics') as $key => [$label, $kind, $definition]) {
             $metrics[$key] = [
                 'key' => $key, 'label' => $label, 'kind' => $kind, 'definition' => $definition,
                 'count' => isset($sentimentMetrics[$key])
                     ? (int) ($sentimentCounts[$sentimentMetrics[$key]] ?? 0)
-                    : $this->reports->rows($request, $filters, $key)->count(),
+                    : ($counts[$key] ?? $this->reports->rows($request, $filters, $key)->count()),
             ];
         }
         $eligible = $metrics['validation_eligible']['count'];
         $decided = $metrics['validation_decided']['count'];
         $rated = $metrics['validation_rated']['count'];
-        $average = $rated === 0 ? null : round((float) $this->reports->rows($request, $filters, 'validation_rated')->avg('validation.rating'), 2);
+        $average = $validation['average'];
         $user = $request->user();
 
         return $this->json([
+            ...$extra,
             'filters' => $filters, 'metrics' => array_values($metrics), 'actions' => config('reporting.actions'),
             'sentiment_distribution' => [
                 'total' => array_sum($sentimentCounts), 'metrics' => array_keys($sentimentMetrics),
@@ -96,17 +104,23 @@ class ReportController
         return $this->json($charts->build($request, $this->filters($request), $chart));
     }
 
-    public function comparison(Request $request, string $metric): JsonResponse
+    private function previousRange(array $filters): array
     {
-        $filters = $this->filters($request);
         $start = Carbon::parse($filters['from'], 'UTC');
         $end = Carbon::parse($filters['to'], 'UTC');
         $days = (int) $start->diffInDays($end) + 1;
-        $prior = [
+
+        return [
             ...$filters,
             'from' => $start->copy()->subDays($days)->toDateString(),
             'to' => $start->copy()->subDay()->toDateString(),
         ];
+    }
+
+    public function comparison(Request $request, string $metric): JsonResponse
+    {
+        $filters = $this->filters($request);
+        $prior = $this->previousRange($filters);
         $period = function (array $range) use ($request, $metric): array {
             $rows = $this->reports->rows($request, $range, $metric);
             $counts = DB::query()->fromSub($rows, 'records')
