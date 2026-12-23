@@ -23,6 +23,12 @@ class NoticeController
         $page = $this->visible($request, $tickets, $access)->orderByDesc('id')
             ->simplePaginate(50, ['id', 'ticket_id', 'message', 'template', 'created_at', 'read_at', 'event_key']);
         $rows = $page->getCollection();
+        $extra = [];
+        if ($request->boolean('preview') && $page->currentPage() === 1) {
+            // The header shows four items but marks all unread notices in the latest 50.
+            $extra['unread_ids'] = $rows->whereNull('read_at')->pluck('id');
+            $rows = $rows->take(4);
+        }
         $work = $tickets->scope($request)->whereIn('ticket.id', $rows->pluck('ticket_id'))
             ->join('departments', 'departments.id', '=', 'ticket.department_id')
             ->join('cases', 'cases.id', '=', 'ticket.case_id')
@@ -68,7 +74,7 @@ class NoticeController
             return $row;
         });
 
-        return response()->json(['data' => $rows, 'has_more' => $page->hasMorePages()]);
+        return response()->json(['data' => $rows, 'has_more' => $page->hasMorePages()] + $extra);
     }
 
     public function read(Request $request, int $notice, StaffAccess $access, TicketController $tickets): JsonResponse

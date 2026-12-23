@@ -94,7 +94,7 @@ const singleBranch = computed(() => branchName.value ?? (permittedBranches.value
 
 watch([branchScope, () => loaded.value && !guided.value && session.staff?.verified && session.staff.canViewReports], ([branch, allowed], _, onCleanup) => {
   performance.value = undefined
-  if (!allowed) return
+  if (!allowed || page.value === '/dashboards') return
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   void api.get<WorkdayPerformance>('/api/v1/role-dashboards', {
@@ -125,8 +125,8 @@ const breadcrumbs: Record<string, string> = {
   '/notification-templates': 'Notification templates', '/account': 'My account',
 }
 const breadcrumb = computed(() => page.value === '/casework' ? (ticketsSelected.value ? 'Tickets' : 'Cases') : breadcrumbs[page.value])
-const noticeFeed = provideWorkflowNotices()
-const unreadIds = computed(() => noticeFeed.recent.value.filter(item => !item.read_at).map(item => item.id))
+const noticeFeed = provideWorkflowNotices(!['/', '/workflow-notices'].includes(page.value))
+const unreadIds = noticeFeed.unreadIds
 const hasUnread = computed(() => unreadIds.value.length > 0)
 const recentNotices = ref<HTMLElement>()
 function closeNotices() {
@@ -520,7 +520,7 @@ function revoke() {
           <NotificationTemplates v-else-if="page === '/notification-templates' && session.staff.canManageOrganisation" />
           <OperationsConsole :key="String(route.query.section)" v-else-if="page === '/operations' && session.staff.canManageOrganisation" />
           <IntegrationConnections v-else-if="page === '/integration-connections' && session.staff.canManageOrganisation && session.staff.features.managed_connections" />
-          <RoleDashboards :key="branchScope ?? 0" :branch-id="branchScope" v-else-if="page === '/dashboards' && session.staff.canViewReports" />
+          <RoleDashboards @initial="performance = $event" :key="branchScope ?? 0" :branch-id="branchScope" v-else-if="page === '/dashboards' && session.staff.canViewReports" />
           <ReportBuilder v-else-if="page === '/report-builder' && session.staff.canViewReports && session.staff.features.report_builder" />
           <Reports v-else-if="page === '/reports' && session.staff.canViewReports" :default-branch="branchScope" />
           <Casework v-else-if="page === '/casework' && session.staff.verified" :key="route.fullPath + ':' + (branchScope ?? 0)" :default-branch="branchScope" />

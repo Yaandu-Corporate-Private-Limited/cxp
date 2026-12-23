@@ -153,6 +153,7 @@ class WorkflowTest extends TestCase
         $this->putJson('/api/v1/workflow-notices/'.$id)->assertNotFound();
 
         $this->signIn($reviewer);
+        $this->getJson('/api/v1/workflow-notices?preview=1')->assertOk()->assertJsonPath('unread_ids', [$id]);
         $this->getJson('/api/v1/workflow-notices?page=2')->assertJsonCount(0, 'data')->assertJsonPath('has_more', false);
         $this->getJson('/api/v1/workflow-notices')->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.ticket_reference', basename($ticket))

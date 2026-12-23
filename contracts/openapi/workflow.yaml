@@ -129,6 +129,7 @@ paths:
   /api/v1/workflow-notices:
     get:
       parameters:
+        - {name: preview, in: query, schema: {type: integer, enum: [0, 1]}, description: On page one return four recent notices and unread_ids for the entire scoped page of 50}
         - {name: page, in: query, schema: {type: integer, minimum: 1}, description: Newest first in pages of 50 with has_more}
       summary: List the signed-in MFA-verified staff member's recent notices
       responses:
